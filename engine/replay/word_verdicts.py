@@ -357,6 +357,27 @@ def madd_equivalent(a, b):
     return ca is not None and ca == _madd_class(b)
 
 
+def wrong_at_madd(ref, wrong, unit_word, nwords):
+    """Per word, True when its FIRST contradicted unit is a free-choice madd.
+
+    Mirrors PhonemeMapper's `wrongAtMadd`: the register lists several legal
+    lengths at ~19% of madd sites and the table asserts one, so a reciter who
+    chose a different legal realisation is charged on a sound the engine cannot
+    represent. The verdict guard demotes on this; it never accuses. Derived from
+    the same `wrong`/`ref`/`unit_word` the verdict already uses, so it cannot
+    disagree with the alignment that produced the verdict.
+    """
+    out = [False] * nwords
+    seen = set()
+    for k, owner in enumerate(unit_word):
+        if owner in seen or not wrong[k]:
+            continue
+        seen.add(owner)
+        if _madd_class(ref[k]) is not None:
+            out[owner] = True
+    return out
+
+
 # Letters measured to end a word BARE in the table while the mushaf prints a
 # vowel on them: nun 2,936, ha 2,169, ra 248, mim 228, dal 104, ba 93, ta 49,
 # lam 41, qaf 24, alef-maqsura 21, kaf 13, sin 10. Waw and ya are deliberately

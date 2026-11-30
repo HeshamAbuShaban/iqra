@@ -53,6 +53,7 @@
 
     <string name="advisory_missed_ruling">ربما وقع هنا وقفٌ مشروع؛ والمحرك لا يستطيع تمثيل الوصل</string>
     <string name="advisory_unmodelled_final">تنتهي هذه الكلمة بحرفٍ غير لازم نطقه؛ فلا تُحاسَب</string>
+    <string name="advisory_madd_free">في هذه الكلمة مدٌّ اختياريٌّ يثبّته الجدول على طولٍ واحد؛ فلا تُحاسَب</string>
     <string name="advisory_unsupported_realisation">ربما وقعت قراءةٌ لا يستطيع المحرك تمثيلها</string>
     <string name="advisory_no_audio_window">لم يملك المحرك صوتاً لهذه الكلمة</string>
     <string name="advisory_low_evidence">سمع المحرك تناقضاً لم يقف خلفه</string>

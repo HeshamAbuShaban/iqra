@@ -117,6 +117,8 @@ CHECKS = [
      "the documents name the same number of checks the gate runs"),
     ("final_vowel_parity", "none",
      "a word-final consonant cannot decide a verdict, and the rule stays narrow"),
+    ("madd_free_parity", "none",
+     "a free-choice madd cannot decide a verdict; a real consonant charge still accuses"),
     ("selection_parity", "none",
      "long-press selects then extends a range, order kept, tap or chrome ends it"),
     ("paint_scope_parity", "none",

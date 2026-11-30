@@ -61,6 +61,7 @@
          these display sentences are localized. -->
     <string name="advisory_missed_ruling">A legal stop may have happened here; the engine cannot model the join</string>
     <string name="advisory_unmodelled_final">This word ends in a letter that need not be sounded; not accused</string>
+    <string name="advisory_madd_free">This word holds a free-choice elongation the table fixes at one length; not accused</string>
     <string name="advisory_unsupported_realisation">A reading the engine cannot represent may have occurred</string>
     <string name="advisory_no_audio_window">The engine had no audio for this word</string>
     <string name="advisory_low_evidence">The engine heard a contradiction it would not stand behind</string>

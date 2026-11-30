@@ -49,6 +49,19 @@ private val YAA_MADD = setOf(
     "ۦ", "ۦۦ", "ۦۦۦ", "ۦۦۦۦ", "ۦۦۦۦۦ", "ۦۦۦۦۦۦ",
 )
 
+/**
+ * True when a unit is a free-choice madd bearer of any class.
+ *
+ * Used by the verdict guard, not by the matcher: [canonicalId] already interns
+ * the LENGTHS of one bearer so a held-4 against a held-2 matches. What it does
+ * not do is stop a madd unit being charged when the reciter chose a legal
+ * NON-elongated realisation the table does not assert - the register lists
+ * several lengths at ~19% of madd sites and the table stores one. That charge
+ * is a difference the engine cannot represent, so it must not accuse.
+ */
+private fun isMaddUnit(u: String): Boolean =
+    u in ALEF_MADD || u in WAW_MADD || u in YAA_MADD
+
 @Volatile var maddEquivalenceMatching: Boolean = true
     private set
 
@@ -475,6 +488,16 @@ object PhonemeMapper {
          */
         val wrongStartFrac: FloatArray = FloatArray(0),
         /**
+         * For each word, true when its FIRST contradicted unit is a free-choice
+         * madd bearer (alef/waw/ya elongation). The register lists several legal
+         * lengths at ~19% of madd sites and the table asserts one, so a reciter
+         * who chose a different legal realisation is charged on a sound the
+         * engine cannot represent - the same shape as [wrongAtWordEnd] and the
+         * optional-final guard. Set inside align from the same traceback; the
+         * verdict guard demotes on it, it never accuses.
+         */
+        val wrongAtMadd: BooleanArray = BooleanArray(0),
+        /**
          * Per expected word, the kind split of its units: how many the emission
          * answered with a DIFFERENT sound, how many it answered with nothing,
          * and the word's own unit count. Derived from the same traceback as
@@ -584,14 +607,23 @@ object PhonemeMapper {
         // the consumer the information a waqf policy needs.
         val wrongAtWordStart = BooleanArray(m)
         val wrongAtWordEnd = BooleanArray(m)
+        // First CONTRADICTED unit per word, and whether it is a free-choice madd
+        // bearer. Distinct from wrongAtWordStart (which fires only when the very
+        // first unit is wrong): a word can match its opening and be charged on a
+        // madd in the middle or at the end, and that charge is the one the guard
+        // must see. Blame removed, never added.
+        val wrongAtMadd = BooleanArray(m)
+        val firstWrong = HashMap<Int, Int>(m)
         val lastOwner = HashMap<Int, Int>(m)
         val seenOwner = HashSet<Int>(m)
         for (k in flat.indices) {
             val owner = wordOf[k]
             if (owner !in 0 until m) continue
             if (seenOwner.add(owner) && wrong[k]) wrongAtWordStart[owner] = true
+            if (wrong[k] && !firstWrong.containsKey(owner)) firstWrong[owner] = k
             lastOwner[owner] = k
         }
+        for ((owner, k) in firstWrong) if (isMaddUnit(flat[k])) wrongAtMadd[owner] = true
         for ((owner, k) in lastOwner) if (wrong[k]) wrongAtWordEnd[owner] = true
         // Where inside each word the contradiction begins, normalised. Built
         // here because `wrong` is local to align and the caller needs the value
@@ -697,7 +729,7 @@ object PhonemeMapper {
         }
         return Alignment(
             statuses, emitWord, wordProb, unitsMatched, len, wordHeard,
-            wrongAtWordStart, wrongAtWordEnd, wrongStartFrac,
+            wrongAtWordStart, wrongAtWordEnd, wrongStartFrac, wrongAtMadd,
             wordSubstituted, wordMissed, wordUnitsTotal,
         )
     }

@@ -654,14 +654,11 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun archiveVerdict(key: String, v: WordStatus) {
         val prev = sessionArchive[key]
-        // A real verdict is sticky: once a word has been decided, a later
-        // absence of evidence must not strip it out. "First terminal verdict
-        // wins" is what the comment said, but the condition it guarded allowed
-        // a CORRECT to be overwritten by UNKNOWN - which is what below. Then
-        // the archive ended all-UNKNOWN while the counter kept counting every
-        // word it had ever marked, so the record reported 7002 judged words over
-        // a session that, by the archive, judged zero.
-        val sticky = prev == WordStatus.CORRECT || prev == WordStatus.WRONG
+        // A real verdict is sticky: an absence of evidence must not strip
+        // it out. CORRECT is absolute. WRONG is acquitted by a live CORRECT
+        // (the reciter proved the word right) but not by SKIPPED or UNKNOWN.
+        val sticky = prev == WordStatus.CORRECT ||
+            (prev == WordStatus.WRONG && v != WordStatus.CORRECT)
         if (!sticky) {
             sessionArchive[key] = v
         }
@@ -3937,6 +3934,19 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                         s = WordStatus.UNKNOWN
                         addAdvisory(key, AdvisoryKind.UNMODELLED_FINAL)
                     }
+                    // The word's first contradiction is on a free-choice madd.
+                    // The register lists several legal lengths at ~19% of madd
+                    // sites and the table asserts one, so a reciter who chose a
+                    // different legal realisation is charged on a sound the
+                    // engine cannot represent - madd length must never decide a
+                    // verdict. Same shape as the optional-final guard above:
+                    // blame removed, never added.
+                    if (s == WordStatus.WRONG &&
+                        al.wrongAtMadd.getOrElse(i) { false }
+                    ) {
+                        s = WordStatus.UNKNOWN
+                        addAdvisory(key, AdvisoryKind.MADD_FREE)
+                    }
                     // An ayah whose previous ayah has no arrival has no
                     // anchor: its window's left edge is the log's start,
                     // where any earlier audio can sit - another surah's
@@ -4009,22 +4019,28 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 // 0 CORRECT, 0 WRONG over a 302 s recitation of 2:59-2:76 that
                 // reached 0.933 coverage. Recognition was never the problem.
                 //
-                // A terminal verdict is final, first one wins - the same contract
-                // the session archive already uses (archiveVerdict) - and final
-                // at EVERY position: behind, on, and ahead of the lock. The
-                // locked ayah used to be provisional, with a live SKIPPED or
+                // CORRECT is final; WRONG is acquitted by a live CORRECT
+                // (ok == total — every unit matched, the strongest evidence
+                // the engine can produce) but not by SKIPPED or UNKNOWN.
+                // Position-independent: behind, on and ahead of the lock.
+                // The locked ayah used to be provisional, with a live SKIPPED or
                 // UNKNOWN deleting the retained verdict on the reasoning that
                 // the ayah could be re-judged while the lock sat on it. But the
                 // painter prefers the engine's live map over the reader's own
                 // record ("the live map first ... never the other way round",
                 // MushafPageView), so every deletion was a green word going grey
                 // again mid-ayah - the "paint and unpaint" reported on the
-                // phone. The archive never revoked; only the paint disagreed.
+                // phone. The acquittal avoids that defect because only CORRECT
+                // - a terminal verdict with proof - can override WRONG.
                 // Ahead of the lock the same rule lets the next ayah colour
                 // while it is being recited (ayahObs serves it) instead of the
                 // batch arriving with the lock move.
                 val retained = sessionStatuses[key]
-                if (retained == WordStatus.CORRECT || retained == WordStatus.WRONG) {
+                if (retained == WordStatus.CORRECT) {
+                    s = retained
+                } else if (retained == WordStatus.WRONG && s == WordStatus.CORRECT) {
+                    sessionStatuses[key] = s
+                } else if (retained == WordStatus.WRONG) {
                     s = retained
                 } else if (s == WordStatus.CORRECT || s == WordStatus.WRONG) {
                     sessionStatuses[key] = s

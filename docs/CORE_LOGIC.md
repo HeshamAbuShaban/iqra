@@ -163,6 +163,15 @@ The register lists 51,395 madd sites. 9,706 of them let you choose the length.
 of the same madd bearer match. The setting `Madd length` controls this.
 Turning it off makes a length accusable, and it is for measurement only.
 
+There is a second madd guard, and it is not a setting. Matching lengths still
+charges a word when the reciter chose a legal NON-elongated realisation the
+table does not assert - the table stores one length, the reciter is free to hold
+another. On the user's #336 device records that was 13 of 67 charged
+substitutions (surah 9, 17->18, 67, 18-22 November), every one a false
+accusation. When a word's FIRST contradiction sits on a free-choice madd bearer,
+the app removes the blame and writes a `MADD_FREE` note. Same shape as the
+optional-final guard: blame removed, never added.
+
 **3. A stop at a mark is not an accusation.**
 When a word begins after a mark, and the mismatch sits on that word's first
 unit, the app removes the blame. It writes an advisory instead.
@@ -186,6 +195,7 @@ paint red, and never show up in hide mode.
 |---|---|
 | `MISSED_RULING_POSSIBLE` | A legal stop may have occurred, and the engine cannot model the join. |
 | `UNMODELLED_FINAL` | The word ends in a letter that need not be said. |
+| `MADD_FREE` | The word holds a free-choice elongation the table fixes at one length. |
 | `NO_AUDIO_WINDOW` | The engine had no audio for the word. |
 | `LOW_EVIDENCE` | The engine heard a contradiction, but it does not have enough evidence. |
 | `DECODER_STARVATION` | The audio stream reset before the engine heard the word. |
@@ -285,16 +295,19 @@ engine had a note about.
 
 ### A verdict is final for the session
 
-Once a word has a terminal verdict — CORRECT or WRONG — nothing in the session
-takes it back. The engine keeps it (the paint map is seeded from the retained
-verdicts every poll and pruned only to the lock ± 2 to bound memory), the
-record keeps it (`archiveVerdict`, first terminal wins), and the reader keeps
-its own copy so the colour survives even that prune. The locked ayah used to
-be provisional — a frame with no evidence could delete a verdict already
-earned — but the painter prefers the engine's live map over the reader's
-record, so every deletion was a green word going grey again: the "paint and
-unpaint" reported on the phone. The archive never revoked; only the paint
-disagreed.
+CORRECT is final: once a word is heard with every unit matched, nothing in the
+session takes it back. WRONG can be acquitted: if a later poll produces CORRECT
+(every unit matched), the word is cleared and the accusation is withdrawn.
+SKIPPED and UNKNOWN can never revoke a terminal verdict. The engine keeps
+verdicts (the paint map is seeded from the retained verdicts every poll and
+pruned only to the lock ± 2 to bound memory), the record keeps them
+(`archiveVerdict`), and the reader keeps its own copy so the colour survives
+even that prune. The locked ayah used to be provisional — a frame with no
+evidence could delete a verdict already earned — but the painter prefers the
+engine's live map over the reader's record, so every deletion was a green word
+going grey again: the "paint and unpaint" reported on the phone. The acquittal
+avoids that defect because only CORRECT — a terminal verdict with the strongest
+possible evidence — can override WRONG.
 
 The ayah being recited next is judged while it is being recited. The lock only
 moves at 60% coverage of its target, so waiting for the lock - which the
@@ -546,7 +559,7 @@ Run the gate:
 python3 engine/replay/run_checks.py
 ```
 
-It runs 44 checks. Every check must be shown able to fail. Break the thing that
+It runs 45 checks. Every check must be shown able to fail. Break the thing that
 a check measures, and see the check go red. A check that cannot fail measures
 nothing.
 
@@ -576,6 +589,7 @@ nothing.
 | `page_turn_boundary` | A swipe that arms a handoff while the reciter is still mid-surah |
 | `doc_check_count` | This document claiming a number of checks that the gate does not run |
 | `final_vowel_parity` | A word-final consonant deciding a verdict, or the rule leaking inside a word |
+| `madd_free_parity` | A free-choice madd deciding a verdict, a real consonant charge hidden, or the guard wired inert |
 | `selection_parity` | A long-press range that cannot open, or a reversed one |
 | `paint_scope_parity` | A verdict that dies when the lock moves on, or hide revealing on the layer |
 | `hide_mask_parity` | Hide mode printing a hidden word: the standing word, the play-head, the selection, the recite bar's expected-words line, or the live screen |

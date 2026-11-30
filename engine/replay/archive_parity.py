@@ -162,7 +162,11 @@ def check(src, name="PracticeViewModel.kt"):
 # grey mid-ayah ("paint and unpaint"), and the archive never revokes.
 def retention(a, locked, live, held):
     """(status after the chain, what stays retained)."""
-    if held in ("CORRECT", "WRONG"):
+    if held == "CORRECT":
+        return held, held
+    if held == "WRONG" and live == "CORRECT":
+        return live, live
+    if held == "WRONG":
         return held, held
     if live in ("CORRECT", "WRONG"):
         return live, live
@@ -186,6 +190,12 @@ RETENTION_CASES = [
      "an ayah ahead of a backward move keeps what it earned"),
     (61, 60, "SKIPPED", None, "SKIPPED", None,
      "ahead of the lock nothing is earned yet"),
+    (60, 60, "CORRECT", "WRONG", "CORRECT", "CORRECT",
+     "100% matched acquits a prior wrong — the evidence says the word is correct"),
+    (60, 60, "UNKNOWN", "WRONG", "WRONG", "WRONG",
+     "UNKNOWN cannot revoke WRONG — only CORRECT can"),
+    (60, 61, "CORRECT", "WRONG", "CORRECT", "CORRECT",
+     "acquittal is position-independent — behind the lock too"),
 ]
 
 

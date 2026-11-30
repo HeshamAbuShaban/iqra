@@ -71,6 +71,12 @@ enum class AdvisoryKind(
         4,
         AdvisoryCounting.PER_EVENT,
     ),
+    /** A free-choice madd was realised at a length the table does not assert; not an error. */
+    MADD_FREE(
+        R.string.advisory_madd_free,
+        4,
+        AdvisoryCounting.PER_EVENT,
+    ),
     /** Audio matched neither the expected nor any supported competing form. */
     UNSUPPORTED_REALISATION(
         R.string.advisory_unsupported_realisation,
