@@ -207,6 +207,20 @@ object ReaderPrefs {
     fun setMaddNeverAccuses(ctx: Context, v: Boolean) = write(ctx) { putBoolean("recNoMadd", v) }
 
     /**
+     * Never mark a word WRONG because a MARKED qalqalah unit was answered by
+     * the SAME letter's plain vowelled form. The table asserts the bounce; the
+     * recogniser cannot always hear it inside an otherwise-passing word.
+     * Measured on the reference corpus (tajweed_sites.py): 59 of 2,115 charges
+     * removed, zero added. An amber QALQALAH_FORM note is written; blame is
+     * removed, never added. Default true. Turning it off restores the ordinary
+     * substitution accusation for measurement.
+     */
+    fun qalqalahFormNeverAccuses(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("recNoQalqalahForm", true)
+
+    fun setQalqalahFormNeverAccuses(ctx: Context, v: Boolean) = write(ctx) { putBoolean("recNoQalqalahForm", v) }
+
+    /**
      * Never mark a word WRONG because the reciter stopped on a waqf mark.
      *
      * The expected table is ONE realisation per ayah: waqf at every ayah end,

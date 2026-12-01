@@ -62,6 +62,43 @@ private val YAA_MADD = setOf(
 private fun isMaddUnit(u: String): Boolean =
     u in ALEF_MADD || u in WAW_MADD || u in YAA_MADD
 
+// ---- qalqalah form: a marked qalqalah read as its plain self ----------------
+// The table asserts the MARKED qalqalah unit (a letter carrying U+0687
+// TCHEHEH, e.g. `قڇ`/`بڇ`/`جڇ`/`دڇ`/`طڇ`). The recogniser often answers with
+// the SAME letter's plain vowelled form (`قَ`, `بَ`, ...). That charge is a
+// difference the engine cannot represent - qalqalah bounce is not reliably
+// separable inside an otherwise-passing word - so it must not accuse. Measured
+// on the reference corpus (tajweed_sites.py): 59 of 2,115 charges are this
+// exact shape, zero are added. Same family shape as the madd guard above.
+private const val QALQALAH_MARK = "\u0687"
+private val QALQALAH_TAILS = setOf(
+    "\u064e", "\u064f", "\u0650", "\u064b", "\u064c", "\u064d", "\u0652",
+)
+
+/** Unit minus a trailing harakah/tanwin/sukun and a trailing U+0687 marker. */
+private fun qalqalahBody(u: String): Pair<String, Boolean> {
+    var body = u
+    if (body.isNotEmpty() && body.last().toString() in QALQALAH_TAILS) body = body.dropLast(1)
+    var flagged = false
+    if (body.isNotEmpty() && body.last() == QALQALAH_MARK[0]) {
+        body = body.dropLast(1)
+        flagged = true
+    }
+    return body to flagged
+}
+
+/**
+ * True when a charged unit's expectation is a MARKED qalqalah unit and the
+ * emission that answered it carries the same letter body WITHOUT the mark.
+ * Blame removed, never added; a different letter body still accuses.
+ */
+private fun isQalqalahFormSubstitution(expected: String, heard: String): Boolean {
+    val (expBody, expFlagged) = qalqalahBody(expected)
+    if (!expFlagged) return false
+    val (heardBody, heardFlagged) = qalqalahBody(heard)
+    return !heardFlagged && expBody == heardBody
+}
+
 @Volatile var maddEquivalenceMatching: Boolean = true
     private set
 
@@ -509,6 +546,16 @@ object PhonemeMapper {
         val wordSubstituted: IntArray = IntArray(0),
         val wordMissed: IntArray = IntArray(0),
         val wordUnitsTotal: IntArray = IntArray(0),
+        /**
+         * For each word, true when EVERY contradiction is a charged unit
+         * whose expectation is a MARKED qalqalah unit (U+0687) answered by the
+         * same letter body WITHOUT the mark - a recogniser failure to hear the
+         * bounce inside an otherwise-passing word, not evidence of a mistake.
+         * Measured (tajweed_sites.py): 59 of 2,115 corpus charges, zero added.
+         * The verdict guard demotes on it; it never accuses. A word with any
+         * other substitution is NOT flagged, so blame is not hidden.
+         */
+        val wrongAtQalqalahForm: BooleanArray = BooleanArray(0),
     ) {
         /** Fraction of this ayah's phonemes the emission accounts for. */
         val coverage: Float
@@ -613,6 +660,11 @@ object PhonemeMapper {
         // madd in the middle or at the end, and that charge is the one the guard
         // must see. Blame removed, never added.
         val wrongAtMadd = BooleanArray(m)
+        // QALQALAH_FORM: a charged unit whose expectation is a MARKED qalqalah
+        // unit answered by the same letter body WITHOUT the mark. Blame removed,
+        // never added; a different letter body still accuses.
+        val wrongAtQalqalahForm = BooleanArray(m)
+        val qalqalahFormCount = IntArray(m)
         val firstWrong = HashMap<Int, Int>(m)
         val lastOwner = HashMap<Int, Int>(m)
         val seenOwner = HashSet<Int>(m)
@@ -624,6 +676,22 @@ object PhonemeMapper {
             lastOwner[owner] = k
         }
         for ((owner, k) in firstWrong) if (isMaddUnit(flat[k])) wrongAtMadd[owner] = true
+        // Scan every charged unit, not only the first: a word can match its
+        // opening and be charged on a marked qalqalah in the middle or at the
+        // end. Count QALQALAH_FORM charges, then flag only if EVERY contradiction
+        // in the word is that class - removing blame must not hide another
+        // real substitution. wordSubstituted holds the word's total bad count.
+        for (k in flat.indices) {
+            val owner = wordOf[k]
+            if (owner !in 0 until m || !wrong[k]) continue
+            val qi = refToQuery[k]
+            if (qi < 0 || qi >= emitted.size) continue
+            if (isQalqalahFormSubstitution(flat[k], emitted[qi])) qalqalahFormCount[owner]++
+        }
+        for (owner in 0 until m) {
+            wrongAtQalqalahForm[owner] =
+                qalqalahFormCount[owner] > 0 && wordSubstituted[owner] == qalqalahFormCount[owner]
+        }
         for ((owner, k) in lastOwner) if (wrong[k]) wrongAtWordEnd[owner] = true
         // Where inside each word the contradiction begins, normalised. Built
         // here because `wrong` is local to align and the caller needs the value
@@ -730,7 +798,7 @@ object PhonemeMapper {
         return Alignment(
             statuses, emitWord, wordProb, unitsMatched, len, wordHeard,
             wrongAtWordStart, wrongAtWordEnd, wrongStartFrac, wrongAtMadd,
-            wordSubstituted, wordMissed, wordUnitsTotal,
+            wordSubstituted, wordMissed, wordUnitsTotal, wrongAtQalqalahForm,
         )
     }
 

@@ -119,6 +119,8 @@ CHECKS = [
      "a word-final consonant cannot decide a verdict, and the rule stays narrow"),
     ("madd_free_parity", "none",
      "a free-choice madd cannot decide a verdict; a real consonant charge still accuses"),
+    ("qalqalah_form_parity", "none",
+     "a marked qalqalah answered by its plain self cannot accuse; a different body still accuses"),
     ("selection_parity", "none",
      "long-press selects then extends a range, order kept, tap or chrome ends it"),
     ("paint_scope_parity", "none",

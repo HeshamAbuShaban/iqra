@@ -67,4 +67,5 @@
     <string name="advisory_low_evidence">The engine heard a contradiction it would not stand behind</string>
     <string name="advisory_unanchored_audio">No audio anchors this ayah\'s window; the engine cannot say the audio is yours, so it is not accused</string>
     <string name="advisory_decoder_starvation">The audio stream reset before the engine heard this</string>
+    <string name="advisory_qalqalah_form">A marked qalqalah was answered by the same letter\'s plain form; not accused</string>
 </resources>

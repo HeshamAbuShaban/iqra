@@ -59,4 +59,5 @@
     <string name="advisory_low_evidence">سمع المحرك تناقضاً لم يقف خلفه</string>
     <string name="advisory_unanchored_audio">لا صوت يرسم بداية نافذة هذه الآية؛ فلا يستطيع المحرك أن يقول إن الصوت لك، ولذلك لا تُحاسَب</string>
     <string name="advisory_decoder_starvation">أُعيد ضبط مجرى الصوت قبل أن يسمع المحرك هذه الكلمة</string>
+    <string name="advisory_qalqalah_form">أُجيبتْ قلقلةٌ معلَّمة بشكلِ الحرفِ المجرَّد؛ فلا تُحاسَب</string>
 </resources>

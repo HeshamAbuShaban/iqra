@@ -88,7 +88,15 @@ def main() -> int:
 
     for name, ok in [
         ("archiveVerdict never sees an Advisory", "Advisory" not in archive_fn()),
-        ("addAdvisory never writes a verdict", "WordStatus" not in addadvisory_fn() and "wrongStreak" not in addadvisory_fn()),
+        ("addAdvisory never writes a verdict",
+         "WordStatus" not in addadvisory_fn()
+         and "wrongStreak" not in addadvisory_fn()
+         and "sessionTerminalCount" not in addadvisory_fn()
+         and "sessionArchive" not in addadvisory_fn()
+         and "mistakeShapeOf" not in addadvisory_fn()
+         and "wrongStartOf" not in addadvisory_fn()
+         and "sessionStatuses" not in addadvisory_fn()
+         and "_verdictTimeline" not in addadvisory_fn()),
         ("waqf downgrade before streak", VM.index("MISSED_RULING_POSSIBLE") < VM.index("wrongStreak[key] = streak")),
         ("waqf downgrade writes UNKNOWN", "s = WordStatus.UNKNOWN\n                        addAdvisory(key, AdvisoryKind.MISSED_RULING_POSSIBLE)" in VM),
         ("waqf guard demotes the verdict", demotes_to_unknown(waqf_block)),
@@ -113,7 +121,7 @@ def main() -> int:
         ("cue suppressed in hide mode", "!hide && ReaderPrefs.advisoryDisplay" in MAIN),
         ("session record carries advisories", '\\"advisories\\":[' in VM and '\\"kind\\":\\"' in VM),
         ("enum separate from WordStatus", "enum class AdvisoryKind" in ADVISORY and "WordStatus" not in ADVISORY),
-        ("all emissions present", all(f"AdvisoryKind.{k}" in VM for k in ("NO_AUDIO_WINDOW", "LOW_EVIDENCE", "DECODER_STARVATION", "MISSED_RULING_POSSIBLE", "UNANCHORED_AUDIO"))),
+        ("all emissions present", all(f"AdvisoryKind.{k}" in VM for k in ("NO_AUDIO_WINDOW", "LOW_EVIDENCE", "DECODER_STARVATION", "MISSED_RULING_POSSIBLE", "UNANCHORED_AUDIO", "QALQALAH_FORM"))),
         ("settings expose advisory rows", "AdvisoryAlarm" in SETTINGS and "AdvisoryDisplay" in SETTINGS),
         # A session record that browsed its way to zero. endSession used to call
         # resetSessionCounters(), and endSession also runs for every page jump

@@ -500,6 +500,22 @@ private fun ayahSnippet(hit: com.iqra.quran.data.AyahSearch.Hit): String {
     return text
 }
 
+/** Append text; separately tint tajweed marks (harakat/diacritics) only. */
+private fun appendWithTajweed(b: AnnotatedString.Builder, text: String) {
+    var i = 0
+    while (i < text.length) {
+        val ch = text[i]
+        if (isTajweedMark(ch)) {
+            b.pushStyle(SpanStyle(color = tajweedColor))
+            b.append(ch.toString())
+            b.pop()
+        } else {
+            b.append(ch.toString())
+        }
+        i++
+    }
+}
+
 @Composable
 private fun ExpectedWordsLine(
     words: List<MushafWord>,
@@ -554,7 +570,7 @@ private fun ExpectedWordsLine(
                 fontWeight = if (isCur || isHead) FontWeight.SemiBold else FontWeight.Normal,
             ),
         )
-        b.append(w.text)
+        appendWithTajweed(b, w.text)
         b.pop()
         if (i < words.lastIndex) b.append(" ")
     }
@@ -3031,6 +3047,8 @@ private data class WordStyle(
 )
 
 private val amberColor = Color(0xFFE09112)
+// Tajweed guidance colour is on harakat only, never a WRONG verdict.
+private val tajweedColor = Color(0xFF6FAFC0)
 
 /**
  * The colour a masked word has to be filled with so the hole is invisible.

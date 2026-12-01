@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/platform-Android_8.0%2B-0F1A1A?style=flat-square" alt="Android 8.0+">
   <img src="https://img.shields.io/badge/mushaf-Madinah_604_pages-D9B36B?style=flat-square" alt="604-page Madinah mushaf">
   <a href="https://github.com/HeshamAbuShaban/iqra/actions/workflows/build.yml"><img src="https://github.com/HeshamAbuShaban/iqra/actions/workflows/build.yml/badge.svg" alt="CI build"></a>
-  <img src="https://img.shields.io/badge/gate-44_checks-2BB6A0?style=flat-square" alt="44-check recognition gate">
+  <img src="https://img.shields.io/badge/gate-46_checks-2BB6A0?style=flat-square" alt="46-check recognition gate">
 </p>
 
 <p align="center">
@@ -225,7 +225,7 @@ cd engine
 uv venv .venv-replay --python 3.12
 uv pip install --python .venv-replay/bin/python sherpa-onnx numpy
 
-# the gate — 44 checks; the model-free subset runs in CI in seconds,
+# the gate — 46 checks; the model-free subset runs in CI in seconds,
 # the full local run (with the corpus dumps) takes about two minutes
 python3 engine/replay/run_checks.py
 

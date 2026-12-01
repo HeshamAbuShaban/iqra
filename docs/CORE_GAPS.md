@@ -65,7 +65,7 @@ Handled by guards/advisories today, never a wrong-verdict surface:
 | Ta marbuta hub in wasl | 1,709 mid-ayah positions | **Unmodelled** — a real gap the register carries nothing for |
 | Madd 'iwad at fathatan stop | 1,823 | Never (the seat alif is silent in wasl) |
 | Ghunna length | 5,304 | Never; both counts attested |
-| Qalqalah readings | 3,837 sites; 68 charged (2.60× baseline) | **QALQALAH_FORM guard designed, not built** — would remove 59 of 2,115 corpus charges, zero added |
+| Qalqalah readings | 3,837 sites; 68 charged (2.60× baseline) | **QALQALAH_FORM guard built** — removes 59 of 2,115 corpus charges, zero added |
 | Saktah | 7 sites (4 obligatory) | Carried, unused — mode evidence only |
 | Silent alefs / taa mabsuta list | 7 + a fixed word list | In no source; would be guaranteed false WRONGs |
 | Ikhfa heavy/light, rawm/ishmam, imala | ~0 app-visible | Nothing to model |
@@ -108,8 +108,8 @@ letter→class table exists (the census), and the corpus rates are measured
 3. **Peek accounting in hide mode** — record peeks (word/ayah scope) as
    honest events, never as red; the memorisation-mode truth the competitor
    already keeps.
-4. **QALQALAH_FORM guard** — designed, measured (59 of 2,115 corpus charges
-   removed, zero added), family shape fixed; the build decision is his.
+4. **QALQALAH_FORM guard** — built, measured (59 of 2,115 corpus charges
+   removed, zero added), family shape fixed; behind a consumed setting.
 5. **Whole-session listen-back seat** — the WAV exists; a play-through with
    the verdict timeline is the memoriser's documented step of hearing
    themselves.

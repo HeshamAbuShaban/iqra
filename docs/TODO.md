@@ -387,9 +387,9 @@ Next: attribute the 68 charged qalqalah sites to their words, then design the
 advisory family (demote, never accuse) like the waqf junctions.
 **DONE 31 October — attributed (TAJWEED §8.2): 68 sites / 68 words / 62 ayat,
 59 sub + 9 unheard, the uniform shape "expected marked ڇ unit, heard the same
-letter's plain vowelled form". The guard design is written there and waits
-for the user's go: a never-accuse family member (QALQALAH_FORM advisory,
-toggle-consumed, fault-injected), corpus before/after is one census run.**
+letter's plain vowelled form". The guard design is written there and is
+BUILT: a never-accuse family member (QALQALAH_FORM advisory,
+toggle-consumed, fault-injected `qalqalah_form_parity`), corpus before/after is one census run.**
 
 (That is "if we aren't already on some bases with this": A is ~80% data-complete,
 0% UI; B is ~30% — the alignment and the channel exist, the class table does

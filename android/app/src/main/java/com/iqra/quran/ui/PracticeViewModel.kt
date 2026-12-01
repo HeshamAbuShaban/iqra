@@ -607,6 +607,12 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         val prev = sessionAdvisories[key]
         sessionAdvisories[key] = if (prev == null) {
             Advisory(kind)
+        } else if (kind.counting == AdvisoryCounting.ONCE_PER_WORD &&
+            prev.kind == kind && prev.kind.counting == AdvisoryCounting.ONCE_PER_WORD
+        ) {
+            // A frame-shaped condition is a property of the word, not a tally of
+            // how long the microphone stayed open. Count once per word per kind.
+            prev
         } else if (prev.shouldCount(Advisory(kind))) {
             prev.merge(Advisory(kind))
         } else {
@@ -628,6 +634,24 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     data class MistakeShape(val substituted: Int, val missed: Int, val units: Int)
 
     private val mistakeShapeOf = HashMap<String, MistakeShape>()
+
+    /**
+     * UNKNOWN key -> why there is no terminal verdict, plus the alignment
+     * structure behind it. Report data; no verdict rule reads it; no-data is
+     * not 0%; UNKNOWN/SKIPPED stay non-verdicts.
+     */
+    data class UnknownShape(
+        val why: String,
+        val coverage: Float,
+        val substituted: Int,
+        val missed: Int,
+        val units: Int,
+        val window: Boolean,
+        val anchored: Boolean,
+        val retained: Boolean,
+    )
+
+    private val unknownShapeOf = HashMap<String, UnknownShape>()
 
     /** Word key -> ms from session start at which it first earned a verdict. */
     private val sessionTerminalAt = HashMap<String, Long>()
@@ -1069,6 +1093,21 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
             }
             sessionTerminalAt[k]?.let {
                 sb.append(",\"wt\":").append(it)
+            }
+            // UNKNOWN rows carry their own structure, never WRONG kind fields:
+            // why no terminal verdict, unit coverage, sub/missed/total, window
+            // and anchor availability. Report-only; not counted as verdict.
+            if (v == WordStatus.UNKNOWN) {
+                unknownShapeOf[k]?.let { u ->
+                    sb.append(",\"uwhy\":\"").append(u.why).append('\"')
+                        .append(",\"ucov\":").append(if (u.coverage < 0f) -1f else u.coverage)
+                        .append(",\"usub\":").append(u.substituted)
+                        .append(",\"umiss\":").append(u.missed)
+                        .append(",\"utot\":").append(u.units)
+                        .append(",\"uwin\":").append(u.window)
+                        .append(",\"uanchor\":").append(u.anchored)
+                        .append(",\"uret\":").append(u.retained)
+                }
             }
             sb.append("}")
         }
@@ -2936,6 +2975,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         sessionAdvisories.clear()
         wrongStartOf.clear()
         mistakeShapeOf.clear()
+        unknownShapeOf.clear()
         sessionTerminalAt.clear()
         _verdictTimeline.value = emptyList()
         _advisoryMap.value = emptyMap()
@@ -3947,6 +3987,22 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                         s = WordStatus.UNKNOWN
                         addAdvisory(key, AdvisoryKind.MADD_FREE)
                     }
+                    // Qalqalah form: every contradiction is a charged unit
+                    // whose expectation is a MARKED qalqalah unit (U+0687)
+                    // answered by the same letter body WITHOUT the mark. The
+                    // table asserts the bounce; the recogniser cannot always
+                    // hear it inside an otherwise-passing word. Measured: 59 of
+                    // 2,115 corpus charges removed, zero added. Blame removed,
+                    // never added; any other substitution still accuses; a
+                    // different letter body still accuses. Behind a consumed
+                    // setting. Same shape as the madd guard above.
+                    if (s == WordStatus.WRONG &&
+                        ReaderPrefs.qalqalahFormNeverAccuses(getApplication()) &&
+                        al.wrongAtQalqalahForm.getOrElse(i) { false }
+                    ) {
+                        s = WordStatus.UNKNOWN
+                        addAdvisory(key, AdvisoryKind.QALQALAH_FORM)
+                    }
                     // An ayah whose previous ayah has no arrival has no
                     // anchor: its window's left edge is the log's start,
                     // where any earlier audio can sit - another surah's
@@ -4046,6 +4102,37 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     sessionStatuses[key] = s
                 } else {
                     sessionStatuses.remove(key)
+                }
+                if (s == WordStatus.UNKNOWN) {
+                    val total = if (al != null) al.wordUnitsTotal.getOrElse(i) { 0 } else 0
+                    val substituted = if (al != null) al.wordSubstituted.getOrElse(i) { 0 } else 0
+                    val missed = if (al != null) al.wordMissed.getOrElse(i) { 0 } else 0
+                    val cov = if (al != null) al.wordCoverage.getOrElse(i) { -1f } else -1f
+                    val noWindow = aObs == null
+                    val noAudio = aObs != null && aObs.isEmpty()
+                    val why = when {
+                        noWindow -> "no-window"
+                        noAudio -> "no-audio-window"
+                        al == null -> "no-align"
+                        substituted > 0 && cov < 1f -> "not-enough-heard"
+                        substituted > 0 -> "no-terminal"
+                        missed > 0 -> "nothing-matched"
+                        total == 0 -> "no-data"
+                        cov >= 1f -> "no-terminal"
+                        else -> "no-evidence"
+                    }
+                    unknownShapeOf[key] = UnknownShape(
+                        why = why,
+                        coverage = if (total == 0) -1f else cov,
+                        substituted = substituted,
+                        missed = missed,
+                        units = total,
+                        window = aObs?.isNotEmpty() == true,
+                        anchored = ayahArrival["$activeSurah:$a"] != null,
+                        retained = retained != null,
+                    )
+                } else {
+                    unknownShapeOf.remove(key)
                 }
                 newMap[key] = s
                     // Archive every verdict as it is reached, including SKIPPED.

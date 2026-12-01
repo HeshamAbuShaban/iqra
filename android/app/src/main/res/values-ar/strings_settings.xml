@@ -146,4 +146,6 @@
     <string name="audio_delete_all_title_one">حذف السورة المحفوظة؟</string>
     <string name="audio_delete_all_title">حذف كل السور المحفوظة (%1$d)؟</string>
     <string name="audio_delete_all_text">سيُحذف %1$s. أي سورة تُشغَّل بعدها تُبثّ وتُحفظ من جديد.</string>
+    <string name="settings_qalqalah_title">شكل القلقلة</string>
+    <string name="settings_qalqalah_never_subtitle">الإجابة بشكلِ الحرفِ المجرَّد على قلقلةٍ معلَّمة ليست خطأً أبداً.</string>
 </resources>

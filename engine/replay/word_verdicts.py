@@ -802,3 +802,54 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+# ---- qalqalah form ---------------------------------------------------------
+# The table asserts the MARKED qalqalah unit (letter + U+0687 TCHEHEH, e.g.
+# `قڇ`). The recogniser often answers with the SAME letter's plain vowelled
+# form. That charge is a difference the engine cannot represent - qalqalah
+# bounce is not reliably separable inside an otherwise-passing word - so it
+# must not accuse. Measured (tajweed_sites.py): 59 of 2,115 charges, zero added.
+QALQ_MARK = "\u0687"
+QALQ_TAILS = {"\u064e", "\u064f", "\u0650", "\u064b", "\u064c", "\u064d", "\u0652"}
+
+
+def qalqalah_body(u):
+    """(body, flagged): unit minus trailing harakah/tanwin/sukun and U+0687."""
+    body = u
+    if body and body[-1] in QALQ_TAILS:
+        body = body[:-1]
+    flagged = False
+    if body and body[-1] == QALQ_MARK:
+        body = body[:-1]
+        flagged = True
+    return body, flagged
+
+
+def wrong_at_qalqalah_form(ref, wrong, ref_to_query, query, unit_word, nwords):
+    """Per word, True when EVERY contradiction is a charged unit whose
+    expectation is a MARKED qalqalah unit and the emission that answered it
+    carries the same letter body WITHOUT the mark. Mirrors PhonemeMapper's
+    `wrongAtQalqalahForm`. Scans every charged unit; blame removed, never
+    added; a different body still accuses; any other substitution still accuses.
+    """
+    out = [False] * nwords
+    qalq = [0] * nwords
+    bad = [0] * nwords
+    n = len(ref)
+    for k in range(min(len(wrong), n, len(unit_word))):
+        owner = unit_word[k]
+        if owner < 0 or owner >= nwords or not wrong[k]:
+            continue
+        bad[owner] += 1
+        qi = ref_to_query[k] if k < len(ref_to_query) else -1
+        if qi < 0 or qi >= len(query):
+            continue
+        exp_body, exp_flagged = qalqalah_body(ref[k])
+        if not exp_flagged:
+            continue
+        heard_body, heard_flagged = qalqalah_body(query[qi])
+        if not heard_flagged and exp_body == heard_body:
+            qalq[owner] += 1
+    for owner in range(nwords):
+        out[owner] = qalq[owner] > 0 and bad[owner] == qalq[owner]
+    return out

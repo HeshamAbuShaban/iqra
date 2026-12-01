@@ -249,6 +249,13 @@ SwitchRow(
                 )
                 SettingDivider()
                 SwitchRow(
+                    title = stringResource(R.string.settings_qalqalah_title),
+                    subtitle = stringResource(R.string.settings_qalqalah_never_subtitle),
+                    checked = remember(tick) { ReaderPrefs.qalqalahFormNeverAccuses(ctx) },
+                    onChange = { ReaderPrefs.setQalqalahFormNeverAccuses(ctx, it) },
+                )
+                SettingDivider()
+                SwitchRow(
                     title = stringResource(R.string.settings_waqf_title),
                     subtitle = stringResource(R.string.settings_waqf_never_subtitle),
                     checked = remember(tick) { ReaderPrefs.waqfNeverAccuses(ctx) },

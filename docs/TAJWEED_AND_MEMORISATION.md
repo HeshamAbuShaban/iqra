@@ -1104,8 +1104,8 @@ coverage passed the 0.90 gate. The same-letter body test the census itself
 uses (`_body()` in tajweed_sites.py) is the checked mapping §8 asked for,
 measured, not guessed.
 
-**The guard this design points at (NOT BUILT — engine verdict path, the
-user decides):** when a charged unit's expectation is a MARKED qalqalah
+**The guard this design points at (BUILT — `QALQALAH_FORM`, never a verdict,
+behind a consumed setting; checked by `qalqalah_form_parity`):** when a charged unit's expectation is a MARKED qalqalah
 unit and the emission that answered it carries the same letter body without
 the mark, the charge is not evidence of a mistake — it is the recogniser
 failing to hear the qalqalah bounce inside an otherwise-passing word. The

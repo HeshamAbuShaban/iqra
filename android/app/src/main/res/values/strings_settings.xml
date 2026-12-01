@@ -147,4 +147,6 @@
     <string name="audio_delete_all_title_one">Delete the saved surah?</string>
     <string name="audio_delete_all_title">Delete all %1$d saved surahs?</string>
     <string name="audio_delete_all_text">%1$s will be removed. A surah played afterwards streams and saves again.</string>
+    <string name="settings_qalqalah_title">Qalqalah form</string>
+    <string name="settings_qalqalah_never_subtitle">Answering a marked qalqalah with the same letter\'s plain form is never an error.</string>
 </resources>

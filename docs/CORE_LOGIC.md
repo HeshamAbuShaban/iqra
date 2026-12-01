@@ -172,6 +172,20 @@ accusation. When a word's FIRST contradiction sits on a free-choice madd bearer,
 the app removes the blame and writes a `MADD_FREE` note. Same shape as the
 optional-final guard: blame removed, never added.
 
+**Qalqalah form is not an accusation.**
+The table asserts the MARKED qalqalah unit (a letter carrying U+0687, e.g.
+`قڇ`/`بڇ`/`جڇ`/`دڇ`/`طڇ`). The recogniser often answers with the SAME letter's
+plain vowelled form. Measured on the reference corpus (`tajweed_sites.py`): 59
+of 2,115 charges are this exact shape, zero are added; the 68 attributed sites
+are in `docs/TAJWEED_AND_MEMORISATION.md` §8.2. When EVERY contradiction in a
+word is a charged unit whose expectation is a marked qalqalah unit and the
+emission that answered it carries the same letter body WITHOUT the mark, the
+app removes the blame and writes a `QALQALAH_FORM` note. A different letter
+body still accuses; ANY other substitution still accuses. Behind the consumed
+setting `Qalqalah form` (`recNoQalqalahForm`, default true); turning it off
+restores ordinary substitution accusation for measurement. Checked by
+`qalqalah_form_parity`. Same family shape: blame removed, never added.
+
 **3. A stop at a mark is not an accusation.**
 When a word begins after a mark, and the mismatch sits on that word's first
 unit, the app removes the blame. It writes an advisory instead.
@@ -196,6 +210,7 @@ paint red, and never show up in hide mode.
 | `MISSED_RULING_POSSIBLE` | A legal stop may have occurred, and the engine cannot model the join. |
 | `UNMODELLED_FINAL` | The word ends in a letter that need not be said. |
 | `MADD_FREE` | The word holds a free-choice elongation the table fixes at one length. |
+| `QALQALAH_FORM` | A marked qalqalah was answered by the same letter's plain form; not accused. |
 | `NO_AUDIO_WINDOW` | The engine had no audio for the word. |
 | `LOW_EVIDENCE` | The engine heard a contradiction, but it does not have enough evidence. |
 | `DECODER_STARVATION` | The audio stream reset before the engine heard the word. |
@@ -559,7 +574,7 @@ Run the gate:
 python3 engine/replay/run_checks.py
 ```
 
-It runs 45 checks. Every check must be shown able to fail. Break the thing that
+It runs 46 checks. Every check must be shown able to fail. Break the thing that
 a check measures, and see the check go red. A check that cannot fail measures
 nothing.
 
@@ -590,6 +605,7 @@ nothing.
 | `doc_check_count` | This document claiming a number of checks that the gate does not run |
 | `final_vowel_parity` | A word-final consonant deciding a verdict, or the rule leaking inside a word |
 | `madd_free_parity` | A free-choice madd deciding a verdict, a real consonant charge hidden, or the guard wired inert |
+| `qalqalah_form_parity` | A marked qalqalah answered by its plain self accusing, a real body hidden, or the guard wired inert |
 | `selection_parity` | A long-press range that cannot open, or a reversed one |
 | `paint_scope_parity` | A verdict that dies when the lock moves on, or hide revealing on the layer |
 | `hide_mask_parity` | Hide mode printing a hidden word: the standing word, the play-head, the selection, the recite bar's expected-words line, or the live screen |
