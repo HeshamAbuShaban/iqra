@@ -1,0 +1,2908 @@
+{
+  "generated_at": "2026-12-02T00:27:02+02:00",
+  "source": {
+    "commit": "3fdd3fc5164c474ed1745ee7bd7f0925bf3ec118",
+    "commit_short": "3fdd3fc",
+    "branch": "main",
+    "dirty": true,
+    "head_at": 1796140483,
+    "head_date": "2026-12-01",
+    "head_iso": "2026-12-01T17:54:43+02:00",
+    "repo": "HeshamAbuShaban/iqra"
+  },
+  "project": {
+    "name": "Iqra",
+    "tagline": "recite, and be followed",
+    "description": "A second pair of eyes for the hours you practise alone."
+  },
+  "git": {
+    "commits": 340,
+    "first": {
+      "at": 1787762380,
+      "date": "2026-08-26",
+      "iso": "2026-08-26T19:39:40+03:00"
+    },
+    "last": {
+      "at": 1796140483,
+      "date": "2026-12-01",
+      "iso": "2026-12-01T17:54:43+02:00"
+    },
+    "days": 97,
+    "weeks": [
+      {
+        "week": "2026-08-24",
+        "commits": 40,
+        "add": 5280,
+        "del": 1420,
+        "areas": {
+          "app": 38,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 2,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 3834,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 26,
+          "web": 0,
+          "other": 0
+        }
+      },
+      {
+        "week": "2026-08-31",
+        "commits": 0,
+        "add": 0,
+        "del": 0,
+        "areas": {
+          "app": 0,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 0,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 3834,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 26,
+          "web": 0,
+          "other": 0
+        }
+      },
+      {
+        "week": "2026-09-07",
+        "commits": 0,
+        "add": 0,
+        "del": 0,
+        "areas": {
+          "app": 0,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 0,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 3834,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 26,
+          "web": 0,
+          "other": 0
+        }
+      },
+      {
+        "week": "2026-09-14",
+        "commits": 9,
+        "add": 907,
+        "del": 174,
+        "areas": {
+          "app": 8,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 1,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 4561,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 32,
+          "web": 0,
+          "other": 0
+        }
+      },
+      {
+        "week": "2026-09-21",
+        "commits": 42,
+        "add": 4488,
+        "del": 1700,
+        "areas": {
+          "app": 38,
+          "engine": 3,
+          "docs": 0,
+          "tooling": 1,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 6013,
+          "engine": 1333,
+          "docs": 0,
+          "tooling": 35,
+          "web": 0,
+          "other": 0
+        }
+      },
+      {
+        "week": "2026-09-28",
+        "commits": 38,
+        "add": 12454,
+        "del": 1396,
+        "areas": {
+          "app": 19,
+          "engine": 11,
+          "docs": 5,
+          "tooling": 2,
+          "web": 0,
+          "other": 1
+        },
+        "cumulative": {
+          "app": 9354,
+          "engine": 7545,
+          "docs": 977,
+          "tooling": 555,
+          "web": 0,
+          "other": 8
+        }
+      },
+      {
+        "week": "2026-10-05",
+        "commits": 44,
+        "add": 20665,
+        "del": 3175,
+        "areas": {
+          "app": 16,
+          "engine": 16,
+          "docs": 7,
+          "tooling": 5,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 15401,
+          "engine": 14870,
+          "docs": 4557,
+          "tooling": 1093,
+          "web": 0,
+          "other": 8
+        }
+      },
+      {
+        "week": "2026-10-12",
+        "commits": 72,
+        "add": 21842,
+        "del": 1700,
+        "areas": {
+          "app": 17,
+          "engine": 27,
+          "docs": 24,
+          "tooling": 4,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 17963,
+          "engine": 19646,
+          "docs": 5780,
+          "tooling": 12674,
+          "web": 0,
+          "other": 8
+        }
+      },
+      {
+        "week": "2026-10-19",
+        "commits": 36,
+        "add": 7689,
+        "del": 1058,
+        "areas": {
+          "app": 15,
+          "engine": 6,
+          "docs": 15,
+          "tooling": 0,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 22054,
+          "engine": 21069,
+          "docs": 6897,
+          "tooling": 12674,
+          "web": 0,
+          "other": 8
+        }
+      },
+      {
+        "week": "2026-10-26",
+        "commits": 47,
+        "add": 5503,
+        "del": 1963,
+        "areas": {
+          "app": 24,
+          "engine": 3,
+          "docs": 14,
+          "tooling": 3,
+          "web": 0,
+          "other": 3
+        },
+        "cumulative": {
+          "app": 24336,
+          "engine": 21693,
+          "docs": 7647,
+          "tooling": 12476,
+          "web": 0,
+          "other": 90
+        }
+      },
+      {
+        "week": "2026-11-02",
+        "commits": 10,
+        "add": 661,
+        "del": 36,
+        "areas": {
+          "app": 8,
+          "engine": 0,
+          "docs": 2,
+          "tooling": 0,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 24809,
+          "engine": 21693,
+          "docs": 7799,
+          "tooling": 12476,
+          "web": 0,
+          "other": 90
+        }
+      },
+      {
+        "week": "2026-11-09",
+        "commits": 0,
+        "add": 0,
+        "del": 0,
+        "areas": {
+          "app": 0,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 0,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 24809,
+          "engine": 21693,
+          "docs": 7799,
+          "tooling": 12476,
+          "web": 0,
+          "other": 90
+        }
+      },
+      {
+        "week": "2026-11-16",
+        "commits": 0,
+        "add": 0,
+        "del": 0,
+        "areas": {
+          "app": 0,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 0,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 24809,
+          "engine": 21693,
+          "docs": 7799,
+          "tooling": 12476,
+          "web": 0,
+          "other": 90
+        }
+      },
+      {
+        "week": "2026-11-23",
+        "commits": 0,
+        "add": 0,
+        "del": 0,
+        "areas": {
+          "app": 0,
+          "engine": 0,
+          "docs": 0,
+          "tooling": 0,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 24809,
+          "engine": 21693,
+          "docs": 7799,
+          "tooling": 12476,
+          "web": 0,
+          "other": 90
+        }
+      },
+      {
+        "week": "2026-11-30",
+        "commits": 2,
+        "add": 902,
+        "del": 48,
+        "areas": {
+          "app": 1,
+          "engine": 1,
+          "docs": 0,
+          "tooling": 0,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 25420,
+          "engine": 21936,
+          "docs": 7799,
+          "tooling": 12476,
+          "web": 0,
+          "other": 90
+        }
+      }
+    ],
+    "total_add": 80391,
+    "total_del": 12670
+  },
+  "tags": [
+    {
+      "tag": "v0.1.0",
+      "at": 1787785399,
+      "date": "2026-08-27",
+      "iso": "2026-08-27T02:03:19+03:00",
+      "type": "commit",
+      "subject": "Fix launch crash (manifest activity name); lazy model load w/ first-launch download; hide/peek + score summary; shrink CI artifact (skip model, arm64/armeabi-v7a)",
+      "build": 0
+    },
+    {
+      "tag": "v0.2.0-build236",
+      "at": 1792300169,
+      "date": "2026-10-18",
+      "iso": "2026-10-18T08:09:29+03:00",
+      "type": "commit",
+      "subject": "CI: the red streak was device_blame.py needing the model's token table",
+      "build": 236
+    },
+    {
+      "tag": "v0.2.0-build237",
+      "at": 1792301251,
+      "date": "2026-10-18",
+      "iso": "2026-10-18T08:27:31+03:00",
+      "type": "commit",
+      "subject": "The record times its emissions, so the latency floor splits into engine and paint",
+      "build": 237
+    },
+    {
+      "tag": "v0.2.0-build238",
+      "at": 1792303684,
+      "date": "2026-10-18",
+      "iso": "2026-10-18T09:08:04+03:00",
+      "type": "commit",
+      "subject": "The no-mark final-unit class, read to its letters: 17 endings, one table defect",
+      "build": 238
+    },
+    {
+      "tag": "v0.2.0-build239",
+      "at": 1792342983,
+      "date": "2026-10-18",
+      "iso": "2026-10-18T20:03:03+03:00",
+      "type": "commit",
+      "subject": "The ahead ayah's window is its own audio, and a dead poll cannot erase a verdict",
+      "build": 239
+    },
+    {
+      "tag": "v0.2.0-build242",
+      "at": 1792345943,
+      "date": "2026-10-18",
+      "iso": "2026-10-18T20:52:23+03:00",
+      "type": "commit",
+      "subject": "The observer written down, the latency floor measured, and the list's denominator",
+      "build": 242
+    },
+    {
+      "tag": "v0.2.0-build249",
+      "at": 1792377229,
+      "date": "2026-10-19",
+      "iso": "2026-10-19T05:33:49+03:00",
+      "type": "commit",
+      "subject": "The ayah seek writes what it resolved, and STATUS records the phone result",
+      "build": 249
+    },
+    {
+      "tag": "v0.2.0-build250",
+      "at": 1792380950,
+      "date": "2026-10-19",
+      "iso": "2026-10-19T06:35:50+03:00",
+      "type": "commit",
+      "subject": "A jump with no session ends nothing, and the log stops saying otherwise",
+      "build": 250
+    },
+    {
+      "tag": "v0.2.0-build252",
+      "at": 1792383194,
+      "date": "2026-10-19",
+      "iso": "2026-10-19T07:13:14+03:00",
+      "type": "commit",
+      "subject": "The library says \"1 surah\", and the emulator pass is written down",
+      "build": 252
+    },
+    {
+      "tag": "v0.2.0-build253",
+      "at": 1792385922,
+      "date": "2026-10-19",
+      "iso": "2026-10-19T07:58:42+03:00",
+      "type": "commit",
+      "subject": "The reference apps are leads the user names, and the REA MCP is not here yet",
+      "build": 253
+    },
+    {
+      "tag": "v0.2.0-build254",
+      "at": 1792441689,
+      "date": "2026-10-19",
+      "iso": "2026-10-19T23:28:09+03:00",
+      "type": "commit",
+      "subject": "A hidden word is a word the app does not print, and Tarteel's protocol is written down",
+      "build": 254
+    },
+    {
+      "tag": "v0.2.0-build256",
+      "at": 1792460780,
+      "date": "2026-10-20",
+      "iso": "2026-10-20T04:46:20+03:00",
+      "type": "commit",
+      "subject": "A hidden word's mask also takes the ink no glyph row describes",
+      "build": 256
+    },
+    {
+      "tag": "v0.2.0-build257",
+      "at": 1792469340,
+      "date": "2026-10-20",
+      "iso": "2026-10-20T07:09:00+03:00",
+      "type": "commit",
+      "subject": "The corpus has been reporting the harness's rule, not the phone's",
+      "build": 257
+    },
+    {
+      "tag": "v0.2.0-build258",
+      "at": 1792470077,
+      "date": "2026-10-20",
+      "iso": "2026-10-20T07:21:17+03:00",
+      "type": "commit",
+      "subject": "The blame tool judged a window the phone never saw",
+      "build": 258
+    },
+    {
+      "tag": "v0.2.0-build279",
+      "at": 1792865296,
+      "date": "2026-10-24",
+      "iso": "2026-10-24T21:08:16+03:00",
+      "type": "commit",
+      "subject": "The borrow test is closed by measurement at the honest boundary: 221 charges, zero borrowed",
+      "build": 279
+    },
+    {
+      "tag": "v0.2.0-build280",
+      "at": 1792931735,
+      "date": "2026-10-25",
+      "iso": "2026-10-25T15:35:35+03:00",
+      "type": "commit",
+      "subject": "The app speaks Arabic, and the pages load in every language",
+      "build": 280
+    },
+    {
+      "tag": "v0.2.0-build281",
+      "at": 1792935327,
+      "date": "2026-10-25",
+      "iso": "2026-10-25T16:35:27+03:00",
+      "type": "commit",
+      "subject": "Resume that remembers the act, sheets in the app's own clothes",
+      "build": 281
+    },
+    {
+      "tag": "v0.2.0-build285",
+      "at": 1792976452,
+      "date": "2026-10-26",
+      "iso": "2026-10-26T04:00:52+03:00",
+      "type": "commit",
+      "subject": "The lens passes its own gates: paused amplitude flat, Latin runs isolated, the wpm stand-in gone",
+      "build": 285
+    },
+    {
+      "tag": "v0.2.0-build286",
+      "at": 1793032421,
+      "date": "2026-10-26",
+      "iso": "2026-10-26T19:33:41+03:00",
+      "type": "commit",
+      "subject": "The engine console: what the model heard, live",
+      "build": 286
+    },
+    {
+      "tag": "v0.2.0-build287",
+      "at": 1793059434,
+      "date": "2026-10-27",
+      "iso": "2026-10-27T03:03:54+03:00",
+      "type": "commit",
+      "subject": "ICON_BRIEF: the professional brief and prompt kit for the icon reopening",
+      "build": 287
+    },
+    {
+      "tag": "v0.2.0-build288",
+      "at": 1793118395,
+      "date": "2026-10-27",
+      "iso": "2026-10-27T19:26:35+03:00",
+      "type": "commit",
+      "subject": "The console v2: the reciter's instrument, from the confirmed prototype",
+      "build": 288
+    },
+    {
+      "tag": "v0.2.0-build289",
+      "at": 1793123091,
+      "date": "2026-10-27",
+      "iso": "2026-10-27T20:44:51+03:00",
+      "type": "commit",
+      "subject": "The console lives where the watching happens",
+      "build": 289
+    },
+    {
+      "tag": "v0.2.0-build290",
+      "at": 1793127017,
+      "date": "2026-10-27",
+      "iso": "2026-10-27T21:50:17+03:00",
+      "type": "commit",
+      "subject": "The record night completed: the frames were always in the record",
+      "build": 290
+    },
+    {
+      "tag": "v0.2.0-build291",
+      "at": 1793456571,
+      "date": "2026-10-31",
+      "iso": "2026-10-31T16:22:51+02:00",
+      "type": "commit",
+      "subject": "The URL keeps its Latin digits, the video brief ships, and the open list matches the measurements again",
+      "build": 291
+    },
+    {
+      "tag": "v0.2.0-build292",
+      "at": 1793460134,
+      "date": "2026-10-31",
+      "iso": "2026-10-31T17:22:14+02:00",
+      "type": "commit",
+      "subject": "A wrong word can now say what kind of mistake it charged, and nothing in the verdict path moved",
+      "build": 292
+    },
+    {
+      "tag": "v0.2.0-build293",
+      "at": 1793465405,
+      "date": "2026-10-31",
+      "iso": "2026-10-31T18:50:05+02:00",
+      "type": "commit",
+      "subject": "The kind split follows the watching: the console hero and the desktop replay print it too",
+      "build": 293
+    },
+    {
+      "tag": "v0.2.0-build294",
+      "at": 1793480315,
+      "date": "2026-10-31",
+      "iso": "2026-10-31T22:58:35+02:00",
+      "type": "commit",
+      "subject": "The 68 charged qalqalah sites are named, and they are one shape: the mark versus its own plain letter",
+      "build": 294
+    },
+    {
+      "tag": "v0.2.0-build295",
+      "at": 1793485008,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T00:16:48+02:00",
+      "type": "commit",
+      "subject": "The idle console rests: the night's clock only ticks while a session records",
+      "build": 295
+    },
+    {
+      "tag": "v0.2.0-build296",
+      "at": 1793488591,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T01:16:31+02:00",
+      "type": "commit",
+      "subject": "The session row and the pasted summary say what the session found, in the units a plan is made of",
+      "build": 296
+    },
+    {
+      "tag": "v0.2.0-build298",
+      "at": 1793488916,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T01:21:56+02:00",
+      "type": "commit",
+      "subject": "The door a Muslim developer needs: contributors' entry in the README",
+      "build": 298
+    },
+    {
+      "tag": "v0.2.0-build299",
+      "at": 1793502272,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T05:04:32+02:00",
+      "type": "commit",
+      "subject": "The kind split verified in the field: session #298 wrote it on the phone",
+      "build": 299
+    },
+    {
+      "tag": "v0.2.0-build301",
+      "at": 1793503647,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T05:27:27+02:00",
+      "type": "commit",
+      "subject": "The language round documented, and the deeper direction awaits his eye",
+      "build": 301
+    },
+    {
+      "tag": "v0.2.0-build303",
+      "at": 1793506705,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T06:18:25+02:00",
+      "type": "commit",
+      "subject": "The prototype became the build, with his go",
+      "build": 303
+    },
+    {
+      "tag": "v0.2.0-build304",
+      "at": 1793512140,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T07:49:00+02:00",
+      "type": "commit",
+      "subject": "The launcher wears the user's own mark: the eight-point star, generated as a full adaptive set",
+      "build": 304
+    },
+    {
+      "tag": "v0.2.0-build305",
+      "at": 1793514013,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T08:20:13+02:00",
+      "type": "commit",
+      "subject": "Latin digits by standing policy, Arabic names to the last card, the session delete, and two live crashes buried",
+      "build": 305
+    },
+    {
+      "tag": "v0.2.0-build307",
+      "at": 1793516380,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T08:59:40+02:00",
+      "type": "commit",
+      "subject": "The two re-pointings the drill-down owed: the pins follow the behaviour into its new shape",
+      "build": 307
+    },
+    {
+      "tag": "v0.2.0-build310",
+      "at": 1793518767,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T09:39:27+02:00",
+      "type": "commit",
+      "subject": "Settings in reasoned groups, and the gate read BEFORE the push this time",
+      "build": 310
+    },
+    {
+      "tag": "v0.2.0-build311",
+      "at": 1793519232,
+      "date": "2026-11-01",
+      "iso": "2026-11-01T09:47:12+02:00",
+      "type": "commit",
+      "subject": "The new kind-summary resource joins the Latin policy it was born into",
+      "build": 311
+    },
+    {
+      "tag": "v0.2.0-build334",
+      "at": 1793910075,
+      "date": "2026-11-05",
+      "iso": "2026-11-05T22:21:15+02:00",
+      "type": "commit",
+      "subject": "The pause is honest on the surface too: the dot stops pulsing and the bar says what happened",
+      "build": 334
+    },
+    {
+      "tag": "v0.2.0-build335",
+      "at": 1793914889,
+      "date": "2026-11-05",
+      "iso": "2026-11-05T23:41:29+02:00",
+      "type": "commit",
+      "subject": "The letters count, silent",
+      "build": 335
+    },
+    {
+      "tag": "v0.2.0-build338",
+      "at": 1793987115,
+      "date": "2026-11-06",
+      "iso": "2026-11-06T19:45:15+02:00",
+      "type": "commit",
+      "subject": "Ayat completed, and the time it took - the same silent family",
+      "build": 338
+    }
+  ],
+  "latest_build": {
+    "tag": "v0.2.0-build338",
+    "at": 1793987115,
+    "date": "2026-11-06",
+    "iso": "2026-11-06T19:45:15+02:00",
+    "type": "commit",
+    "subject": "Ayat completed, and the time it took - the same silent family",
+    "build": 338
+  },
+  "checks": {
+    "total": 46,
+    "model_free": 39,
+    "dumps": 7,
+    "with_mutants": 4,
+    "mutants": 31,
+    "domains": [
+      {
+        "key": "engine",
+        "label": "Engine",
+        "checks": 20,
+        "mutants": 6,
+        "dumps": 7
+      },
+      {
+        "key": "record",
+        "label": "Record",
+        "checks": 10,
+        "mutants": 0,
+        "dumps": 0
+      },
+      {
+        "key": "reader",
+        "label": "Reader",
+        "checks": 10,
+        "mutants": 25,
+        "dumps": 0
+      },
+      {
+        "key": "text",
+        "label": "Text",
+        "checks": 2,
+        "mutants": 0,
+        "dumps": 0
+      },
+      {
+        "key": "tooling",
+        "label": "Tooling",
+        "checks": 4,
+        "mutants": 0,
+        "dumps": 0
+      }
+    ],
+    "items": [
+      {
+        "name": "dp_source_parity",
+        "needs": "none",
+        "about": "the DP is unbanded, fill and backtrace agree, tie-break intact",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 233,
+        "file": "engine/replay/dp_source_parity.py"
+      },
+      {
+        "name": "dp_equivalence",
+        "needs": "none",
+        "about": "optimised DP is value-identical to the shipped one (5473 alignments)",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 436,
+        "file": "engine/replay/dp_equivalence.py"
+      },
+      {
+        "name": "archive_parity",
+        "needs": "none",
+        "about": "the session record is not pruned by the paint window or wiped by a handoff",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 267,
+        "file": "engine/replay/archive_parity.py"
+      },
+      {
+        "name": "emission_log_replay",
+        "needs": "none",
+        "about": "the emission log grows across the stream resets a real session performs",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 153,
+        "file": "engine/replay/emission_log_replay.py"
+      },
+      {
+        "name": "evidence_window_parity",
+        "needs": "none",
+        "about": "each ayah is judged against its own audio, red means a real WRONG, and the lock policy is unchanged",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 515,
+        "file": "engine/replay/evidence_window_parity.py"
+      },
+      {
+        "name": "ui_state_parity",
+        "needs": "none",
+        "about": "every reader remember() keys the navigation values it reads",
+        "domain": "reader",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 187,
+        "file": "engine/replay/ui_state_parity.py"
+      },
+      {
+        "name": "word_alignment_parity",
+        "needs": "none",
+        "about": "how many ayat get no word verdict, and that it is not getting worse",
+        "domain": "text",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 131,
+        "file": "engine/replay/word_alignment_parity.py"
+      },
+      {
+        "name": "search_parity",
+        "needs": "none",
+        "about": "search tables match the validated dual-reading behaviour",
+        "domain": "text",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 151,
+        "file": "engine/replay/search_parity.py"
+      },
+      {
+        "name": "ring_buffer",
+        "needs": "none",
+        "about": "ring wrap-around, eviction and resync behave as the loop expects",
+        "domain": "tooling",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 210,
+        "file": "engine/replay/ring_buffer.py"
+      },
+      {
+        "name": "session_stream",
+        "needs": "none",
+        "about": "every session gets a live native stream; the log cannot claim audio",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 174,
+        "file": "engine/replay/session_stream.py"
+      },
+      {
+        "name": "word_rule_sweep",
+        "needs": "dumps",
+        "about": "per-word status rule measured over 163 real word observations",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 255,
+        "file": "engine/replay/word_rule_sweep.py"
+      },
+      {
+        "name": "word_verdicts",
+        "needs": "dumps",
+        "about": "per-word CORRECT/WRONG/SKIPPED on labelled mutations",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 856,
+        "file": "engine/replay/word_verdicts.py"
+      },
+      {
+        "name": "lock_trace",
+        "needs": "dumps",
+        "about": "the app's own lock policy over the recorded surahs",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 922,
+        "file": "engine/replay/lock_trace.py"
+      },
+      {
+        "name": "back_policy_sweep",
+        "needs": "dumps",
+        "about": "BACK/STUCK thresholds measured, including false back-moves",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 341,
+        "file": "engine/replay/back_policy_sweep.py"
+      },
+      {
+        "name": "hesitation_policy",
+        "needs": "dumps",
+        "about": "repeat and backtrack scenarios built from real emissions",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 470,
+        "file": "engine/replay/hesitation_policy.py"
+      },
+      {
+        "name": "pinned_escape",
+        "needs": "dumps",
+        "about": "the deadlock state has an exit: Ar-Rahman 55 freezes without it",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 120,
+        "file": "engine/replay/pinned_escape.py"
+      },
+      {
+        "name": "handoff_boundary",
+        "needs": "dumps",
+        "about": "surah handoff is reachable, and the page can show what it waits for",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 244,
+        "file": "engine/replay/handoff_boundary.py"
+      },
+      {
+        "name": "advisory_parity",
+        "needs": "none",
+        "about": "advisories inform, they never accuse: not red, not streaked, not in hide",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 170,
+        "file": "engine/replay/advisory_parity.py"
+      },
+      {
+        "name": "jump_rejudge_parity",
+        "needs": "none",
+        "about": "a jump past an ayah re-judges it against its own window, CORRECT-only",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 62,
+        "file": "engine/replay/jump_rejudge_parity.py"
+      },
+      {
+        "name": "pref_consumption",
+        "needs": "none",
+        "about": "every Settings toggle is consumed beyond the settings UI, and the vibrate buzz is composed wherever a session records",
+        "domain": "reader",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 127,
+        "file": "engine/replay/pref_consumption.py"
+      },
+      {
+        "name": "session_record_integrity",
+        "needs": "none",
+        "about": "a session's counters survive browsing; only the next startRecite clears them",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 132,
+        "file": "engine/replay/session_record_integrity.py"
+      },
+      {
+        "name": "record_flush_guard",
+        "needs": "none",
+        "about": "a record is written only for a session that ran, and its header describes its own session, not the previous one's tail",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 66,
+        "file": "engine/replay/record_flush_guard.py"
+      },
+      {
+        "name": "dead_code",
+        "needs": "none",
+        "about": "nothing in the recognition surface is declared and never referenced",
+        "domain": "tooling",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 134,
+        "file": "engine/replay/dead_code.py"
+      },
+      {
+        "name": "honest_numbers",
+        "needs": "none",
+        "about": "no data and zero percent stay distinct, and the live list paints one word index",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 137,
+        "file": "engine/replay/honest_numbers.py"
+      },
+      {
+        "name": "tone_measurement",
+        "needs": "none",
+        "about": "the crest reads a measured tone, not words-per-minute: judged audio, as a ratio, one-pole, brightness only",
+        "domain": "reader",
+        "mutants": 7,
+        "asserts": 19,
+        "lines": 195,
+        "file": "engine/replay/tone_measurement.py"
+      },
+      {
+        "name": "latin_wrap_parity",
+        "needs": "none",
+        "about": "every Latin string on a right-to-left screen is bidi-isolated, so a trailing full stop cannot migrate to the left",
+        "domain": "reader",
+        "mutants": 3,
+        "asserts": 0,
+        "lines": 199,
+        "file": "engine/replay/latin_wrap_parity.py"
+      },
+      {
+        "name": "mic_gate",
+        "needs": "none",
+        "about": "the speech-admission path nothing else tests: the gate stays an OR, a missing VAD means no opinion, and a quiet reciter is not gated shut",
+        "domain": "engine",
+        "mutants": 6,
+        "asserts": 0,
+        "lines": 153,
+        "file": "engine/replay/mic_gate.py"
+      },
+      {
+        "name": "pause_scope_report",
+        "needs": "none",
+        "about": "pause is visible, the default scope is non-empty, and a record carries its denominator",
+        "domain": "reader",
+        "mutants": 15,
+        "asserts": 0,
+        "lines": 310,
+        "file": "engine/replay/pause_scope_report.py"
+      },
+      {
+        "name": "unused_imports",
+        "needs": "none",
+        "about": "no import names a component that is not used - the residue of deleted features",
+        "domain": "tooling",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 71,
+        "file": "engine/replay/unused_imports.py"
+      },
+      {
+        "name": "device_blame_parity",
+        "needs": "none",
+        "about": "the record says WHERE a word was blamed, and the reader buckets it",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 337,
+        "file": "engine/replay/device_blame_parity.py"
+      },
+      {
+        "name": "session_wav_parity",
+        "needs": "none",
+        "about": "the session WAV is written outside the lock, named by the record, aligned to its clock, and dies with its record",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 272,
+        "file": "engine/replay/session_wav_parity.py"
+      },
+      {
+        "name": "arrival_retention_parity",
+        "needs": "none",
+        "about": "the arrival retention spans every ayah still in the emission log",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 109,
+        "file": "engine/replay/arrival_retention_parity.py"
+      },
+      {
+        "name": "window_anchor_parity",
+        "needs": "none",
+        "about": "the window's leading edge is trimmed by the alignment and never by a default",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 168,
+        "file": "engine/replay/window_anchor_parity.py"
+      },
+      {
+        "name": "ahead_window_parity",
+        "needs": "none",
+        "about": "the ahead ayah is judged against its own audio only, and a dead poll cannot erase a retained verdict",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 138,
+        "file": "engine/replay/ahead_window_parity.py"
+      },
+      {
+        "name": "standing_word",
+        "needs": "none",
+        "about": "the standing word is never null, and the verdict walk still leads",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 104,
+        "file": "engine/replay/standing_word.py"
+      },
+      {
+        "name": "page_turn_boundary",
+        "needs": "none",
+        "about": "a page opens a new surah only when it starts one, not when it holds one",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 85,
+        "file": "engine/replay/page_turn_boundary.py"
+      },
+      {
+        "name": "doc_check_count",
+        "needs": "none",
+        "about": "the documents name the same number of checks the gate runs",
+        "domain": "tooling",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 69,
+        "file": "engine/replay/doc_check_count.py"
+      },
+      {
+        "name": "final_vowel_parity",
+        "needs": "none",
+        "about": "a word-final consonant cannot decide a verdict, and the rule stays narrow",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 153,
+        "file": "engine/replay/final_vowel_parity.py"
+      },
+      {
+        "name": "madd_free_parity",
+        "needs": "none",
+        "about": "a free-choice madd cannot decide a verdict; a real consonant charge still accuses",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 140,
+        "file": "engine/replay/madd_free_parity.py"
+      },
+      {
+        "name": "qalqalah_form_parity",
+        "needs": "none",
+        "about": "a marked qalqalah answered by its plain self cannot accuse; a different body still accuses",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 226,
+        "file": "engine/replay/qalqalah_form_parity.py"
+      },
+      {
+        "name": "selection_parity",
+        "needs": "none",
+        "about": "long-press selects then extends a range, order kept, tap or chrome ends it",
+        "domain": "reader",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 140,
+        "file": "engine/replay/selection_parity.py"
+      },
+      {
+        "name": "paint_scope_parity",
+        "needs": "none",
+        "about": "a verdict is permanent for the session, and hide reveals on the verdict",
+        "domain": "reader",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 130,
+        "file": "engine/replay/paint_scope_parity.py"
+      },
+      {
+        "name": "hide_mask_parity",
+        "needs": "none",
+        "about": "hide mode prints only a word's own verdict: no position, outline or side row opens a mask",
+        "domain": "reader",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 252,
+        "file": "engine/replay/hide_mask_parity.py"
+      },
+      {
+        "name": "session_epoch_parity",
+        "needs": "none",
+        "about": "the reader drops its verdicts exactly where the engine drops its own",
+        "domain": "reader",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 108,
+        "file": "engine/replay/session_epoch_parity.py"
+      },
+      {
+        "name": "live_scope_inherit_parity",
+        "needs": "none",
+        "about": "a session that never began cannot be finished, nor a finished scope inherited",
+        "domain": "reader",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 128,
+        "file": "engine/replay/live_scope_inherit_parity.py"
+      },
+      {
+        "name": "mistake_kind_parity",
+        "needs": "none",
+        "about": "a WRONG row can say what kind of mistake it charged, from the one traceback, to the record and the report",
+        "domain": "record",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 226,
+        "file": "engine/replay/mistake_kind_parity.py"
+      }
+    ]
+  },
+  "gate": {
+    "ran_at": "2026-12-01T18:32:23+02:00",
+    "ran_day": "2026-12-01",
+    "stale": false,
+    "total": 46,
+    "pass": 46,
+    "fail": 0,
+    "skip": 0,
+    "seconds": 131.0,
+    "items": {
+      "dp_source_parity": {
+        "status": "PASS",
+        "detail": "PASS: the DP is unbanded, its fill and backtrace index the direction"
+      },
+      "dp_equivalence": {
+        "status": "PASS",
+        "detail": "PASS: optimised DP is value-identical to the shipped DP on coverage, matched, wrong and emitWord"
+      },
+      "archive_parity": {
+        "status": "PASS",
+        "detail": "PASS: the session archive is cleared once per session and is untouched by loadSurah and by the paint"
+      },
+      "emission_log_replay": {
+        "status": "PASS",
+        "detail": "PASS: the session log grows across the resets a real session performs."
+      },
+      "evidence_window_parity": {
+        "status": "PASS",
+        "detail": "PASS: each ayah is judged against its own audio window, the lock policy is untouched, red is reserve"
+      },
+      "ui_state_parity": {
+        "status": "PASS",
+        "detail": "PASS: 35 remember blocks inspected; every navigation value read in a body is keyed"
+      },
+      "word_alignment_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "search_parity": {
+        "status": "PASS",
+        "detail": "PASS: Kotlin search tables match the validated dual-reading behaviour"
+      },
+      "ring_buffer": {
+        "status": "PASS",
+        "detail": "PASS: ring wrap-around, eviction and resync behave as the loop expects"
+      },
+      "session_stream": {
+        "status": "PASS",
+        "detail": "PASS: every session gets a live stream, and the log cannot claim"
+      },
+      "word_rule_sweep": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "word_verdicts": {
+        "status": "PASS",
+        "detail": "314 cases across 6 clips, 0 failed"
+      },
+      "lock_trace": {
+        "status": "PASS",
+        "detail": "6/6 clips reached their last ayah, 0 oscillations"
+      },
+      "back_policy_sweep": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "hesitation_policy": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "pinned_escape": {
+        "status": "PASS",
+        "detail": "PASS: with the escape off the lock freezes at 55:63; with it on the surah completes, one step at a t"
+      },
+      "handoff_boundary": {
+        "status": "PASS",
+        "detail": "PASS: handoff is evidence-gated, fires on a real boundary, carries no stale counters, and the reader"
+      },
+      "advisory_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "jump_rejudge_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "pref_consumption": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "session_record_integrity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "record_flush_guard": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "dead_code": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "honest_numbers": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "tone_measurement": {
+        "status": "PASS",
+        "detail": "PASS tone_measurement"
+      },
+      "latin_wrap_parity": {
+        "status": "PASS",
+        "detail": "PASS latin_wrap_parity"
+      },
+      "mic_gate": {
+        "status": "PASS",
+        "detail": "PASS mic_gate"
+      },
+      "pause_scope_report": {
+        "status": "PASS",
+        "detail": "PASS pause_scope_report"
+      },
+      "unused_imports": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "device_blame_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "session_wav_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "arrival_retention_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "window_anchor_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "ahead_window_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "standing_word": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "page_turn_boundary": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "doc_check_count": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "final_vowel_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "madd_free_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "qalqalah_form_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "selection_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "paint_scope_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "hide_mask_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "session_epoch_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "live_scope_inherit_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
+      "mistake_kind_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      }
+    }
+  },
+  "code": {
+    "files": 259,
+    "loc": {
+      "Config": 161,
+      "Python": 19084,
+      "Kotlin": 24610,
+      "XML": 1333,
+      "Shell": 158,
+      "JavaScript": 360
+    },
+    "files_by_lang": {
+      "Config": 3,
+      "Python": 88,
+      "Kotlin": 47,
+      "XML": 17,
+      "Shell": 2,
+      "JavaScript": 1
+    },
+    "composition": [
+      {
+        "label": "Kotlin",
+        "lines": 24610,
+        "files": 47
+      },
+      {
+        "label": "Python",
+        "lines": 19084,
+        "files": 88
+      },
+      {
+        "label": "XML",
+        "lines": 1333,
+        "files": 17
+      },
+      {
+        "label": "JavaScript",
+        "lines": 360,
+        "files": 1
+      },
+      {
+        "label": "Config",
+        "lines": 161,
+        "files": 3
+      },
+      {
+        "label": "Shell",
+        "lines": 158,
+        "files": 2
+      }
+    ],
+    "areas": [
+      {
+        "key": "app",
+        "label": "App",
+        "lines": 25955
+      },
+      {
+        "key": "engine",
+        "label": "Engine",
+        "lines": 16840
+      },
+      {
+        "key": "tooling",
+        "label": "Tooling",
+        "lines": 2911
+      }
+    ],
+    "markdown": {
+      "files": 49,
+      "words": 110523
+    },
+    "assets": {
+      "files": 3,
+      "bytes": 11666648
+    }
+  },
+  "records": {
+    "source_dirs": [
+      "/home/oldbrain_exe/WorkingOn/SideProject/.iqra-records",
+      "/home/oldbrain_exe/WorkingOn/SideProject/iqra/dashboard/records"
+    ],
+    "raw_files": 65,
+    "unreadable": 0,
+    "duplicates": 24,
+    "sessions": [
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#249",
+        "build_no": 249,
+        "at": 1792382240938,
+        "date": "2026-10-19",
+        "iso": "2026-10-19T06:57:20+03:00",
+        "surah": 3,
+        "surah_end": 3,
+        "correct": 172,
+        "wrong": 16,
+        "skipped": 13,
+        "unknown": 75,
+        "judged": 188,
+        "heard": 276,
+        "accuracy": 91.5,
+        "coverage": 62.3,
+        "wpm": 67.4,
+        "duration": 341.4,
+        "ended": true,
+        "reason": "user stop",
+        "words": 276
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#249",
+        "build_no": 249,
+        "at": 1792393114096,
+        "date": "2026-10-19",
+        "iso": "2026-10-19T09:58:34+03:00",
+        "surah": 1,
+        "surah_end": 1,
+        "correct": 29,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 0,
+        "judged": 29,
+        "heard": 29,
+        "accuracy": 100.0,
+        "coverage": 100.0,
+        "wpm": 43.1,
+        "duration": 48.9,
+        "ended": true,
+        "reason": "scope complete",
+        "words": 29
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#249",
+        "build_no": 249,
+        "at": 1792393215177,
+        "date": "2026-10-19",
+        "iso": "2026-10-19T10:00:15+03:00",
+        "surah": 2,
+        "surah_end": 2,
+        "correct": 205,
+        "wrong": 2,
+        "skipped": 0,
+        "unknown": 33,
+        "judged": 207,
+        "heard": 240,
+        "accuracy": 99.0,
+        "coverage": 85.4,
+        "wpm": 62.1,
+        "duration": 210.5,
+        "ended": true,
+        "reason": "user stop",
+        "words": 240
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#249",
+        "build_no": 249,
+        "at": 1792431281407,
+        "date": "2026-10-19",
+        "iso": "2026-10-19T20:34:41+03:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 277,
+        "wrong": 7,
+        "skipped": 0,
+        "unknown": 49,
+        "judged": 284,
+        "heard": 333,
+        "accuracy": 97.5,
+        "coverage": 83.2,
+        "wpm": 116.0,
+        "duration": 879.2,
+        "ended": true,
+        "reason": "scope complete",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#254",
+        "build_no": 254,
+        "at": 1792442541820,
+        "date": "2026-10-19",
+        "iso": "2026-10-19T23:42:21+03:00",
+        "surah": 2,
+        "surah_end": 2,
+        "correct": 0,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 0,
+        "judged": 0,
+        "heard": 0,
+        "accuracy": null,
+        "coverage": null,
+        "wpm": 70.0,
+        "duration": 3.3,
+        "ended": true,
+        "reason": "user stop",
+        "words": 0
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#258",
+        "build_no": 258,
+        "at": 1792489882625,
+        "date": "2026-10-20",
+        "iso": "2026-10-20T12:51:22+03:00",
+        "surah": 1,
+        "surah_end": 2,
+        "correct": 110,
+        "wrong": 3,
+        "skipped": 1,
+        "unknown": 17,
+        "judged": 113,
+        "heard": 131,
+        "accuracy": 97.3,
+        "coverage": 84.0,
+        "wpm": 63.7,
+        "duration": 154.6,
+        "ended": false,
+        "reason": "",
+        "words": 131
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#258",
+        "build_no": 258,
+        "at": 1792492754732,
+        "date": "2026-10-20",
+        "iso": "2026-10-20T13:39:14+03:00",
+        "surah": 2,
+        "surah_end": 2,
+        "correct": 186,
+        "wrong": 7,
+        "skipped": 15,
+        "unknown": 48,
+        "judged": 193,
+        "heard": 256,
+        "accuracy": 96.4,
+        "coverage": 72.7,
+        "wpm": 55.2,
+        "duration": 258.5,
+        "ended": true,
+        "reason": "user stop",
+        "words": 256
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#258",
+        "build_no": 258,
+        "at": 1792493212842,
+        "date": "2026-10-20",
+        "iso": "2026-10-20T13:46:52+03:00",
+        "surah": 1,
+        "surah_end": 2,
+        "correct": 26,
+        "wrong": 1,
+        "skipped": 1,
+        "unknown": 8,
+        "judged": 27,
+        "heard": 36,
+        "accuracy": 96.3,
+        "coverage": 72.2,
+        "wpm": 52.8,
+        "duration": 93.1,
+        "ended": true,
+        "reason": "user stop",
+        "words": 36
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#258",
+        "build_no": 258,
+        "at": 1792493363903,
+        "date": "2026-10-20",
+        "iso": "2026-10-20T13:49:23+03:00",
+        "surah": 112,
+        "surah_end": 112,
+        "correct": 15,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 0,
+        "judged": 15,
+        "heard": 15,
+        "accuracy": 100.0,
+        "coverage": 100.0,
+        "wpm": 66.9,
+        "duration": 19.4,
+        "ended": true,
+        "reason": "scope complete",
+        "words": 15
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#258",
+        "build_no": 258,
+        "at": 1792751495381,
+        "date": "2026-10-23",
+        "iso": "2026-10-23T13:31:35+03:00",
+        "surah": 17,
+        "surah_end": 18,
+        "correct": 1100,
+        "wrong": 100,
+        "skipped": 12,
+        "unknown": 367,
+        "judged": 1200,
+        "heard": 1579,
+        "accuracy": 91.7,
+        "coverage": 69.7,
+        "wpm": 93.2,
+        "duration": 1173.0,
+        "ended": true,
+        "reason": "user stop",
+        "words": 1579
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#260",
+        "build_no": 260,
+        "at": 1792812183048,
+        "date": "2026-10-24",
+        "iso": "2026-10-24T06:23:03+03:00",
+        "surah": 1,
+        "surah_end": 1,
+        "correct": 29,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 0,
+        "judged": 29,
+        "heard": 29,
+        "accuracy": 100.0,
+        "coverage": 100.0,
+        "wpm": 42.1,
+        "duration": 52.0,
+        "ended": true,
+        "reason": "scope complete",
+        "words": 29
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#260",
+        "build_no": 260,
+        "at": 1792816548630,
+        "date": "2026-10-24",
+        "iso": "2026-10-24T07:35:48+03:00",
+        "surah": 76,
+        "surah_end": 76,
+        "correct": 113,
+        "wrong": 7,
+        "skipped": 2,
+        "unknown": 19,
+        "judged": 120,
+        "heard": 141,
+        "accuracy": 94.2,
+        "coverage": 80.1,
+        "wpm": 80.5,
+        "duration": 109.2,
+        "ended": true,
+        "reason": "user stop",
+        "words": 141
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#260",
+        "build_no": 260,
+        "at": 1792817384063,
+        "date": "2026-10-24",
+        "iso": "2026-10-24T07:49:44+03:00",
+        "surah": 74,
+        "surah_end": 75,
+        "correct": 57,
+        "wrong": 3,
+        "skipped": 1,
+        "unknown": 23,
+        "judged": 60,
+        "heard": 84,
+        "accuracy": 95.0,
+        "coverage": 67.9,
+        "wpm": 58.5,
+        "duration": 155.1,
+        "ended": true,
+        "reason": "user stop",
+        "words": 84
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#262",
+        "build_no": 262,
+        "at": 1792819408696,
+        "date": "2026-10-24",
+        "iso": "2026-10-24T08:23:28+03:00",
+        "surah": 1,
+        "surah_end": 1,
+        "correct": 26,
+        "wrong": 1,
+        "skipped": 0,
+        "unknown": 2,
+        "judged": 27,
+        "heard": 29,
+        "accuracy": 96.3,
+        "coverage": 89.7,
+        "wpm": 41.3,
+        "duration": 64.9,
+        "ended": true,
+        "reason": "user stop",
+        "words": 29
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#271",
+        "build_no": 271,
+        "at": 1792846079227,
+        "date": "2026-10-24",
+        "iso": "2026-10-24T15:47:59+03:00",
+        "surah": 1,
+        "surah_end": 2,
+        "correct": 26,
+        "wrong": 1,
+        "skipped": 0,
+        "unknown": 9,
+        "judged": 27,
+        "heard": 36,
+        "accuracy": 96.3,
+        "coverage": 72.2,
+        "wpm": 40.7,
+        "duration": 100.3,
+        "ended": true,
+        "reason": "user stop",
+        "words": 36
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#272",
+        "build_no": 272,
+        "at": 1792849706116,
+        "date": "2026-10-24",
+        "iso": "2026-10-24T16:48:26+03:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 322,
+        "wrong": 4,
+        "skipped": 0,
+        "unknown": 7,
+        "judged": 326,
+        "heard": 333,
+        "accuracy": 98.8,
+        "coverage": 96.7,
+        "wpm": 62.3,
+        "duration": 342.4,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1794503646239,
+        "date": "2026-11-12",
+        "iso": "2026-11-12T19:14:06+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 261,
+        "wrong": 18,
+        "skipped": 3,
+        "unknown": 51,
+        "judged": 279,
+        "heard": 333,
+        "accuracy": 93.5,
+        "coverage": 78.4,
+        "wpm": 102.0,
+        "duration": 242.1,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1794589897844,
+        "date": "2026-11-13",
+        "iso": "2026-11-13T19:11:37+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 6,
+        "wrong": 0,
+        "skipped": 7,
+        "unknown": 7,
+        "judged": 6,
+        "heard": 20,
+        "accuracy": 100.0,
+        "coverage": 30.0,
+        "wpm": 70.0,
+        "duration": 151.5,
+        "ended": true,
+        "reason": "user stop",
+        "words": 20
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1794677007185,
+        "date": "2026-11-14",
+        "iso": "2026-11-14T19:23:27+02:00",
+        "surah": 67,
+        "surah_end": 68,
+        "correct": 536,
+        "wrong": 25,
+        "skipped": 4,
+        "unknown": 68,
+        "judged": 561,
+        "heard": 633,
+        "accuracy": 95.5,
+        "coverage": 84.7,
+        "wpm": 78.2,
+        "duration": 949.6,
+        "ended": true,
+        "reason": "user stop",
+        "words": 633
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1794763010590,
+        "date": "2026-11-15",
+        "iso": "2026-11-15T19:16:50+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 280,
+        "wrong": 12,
+        "skipped": 1,
+        "unknown": 40,
+        "judged": 292,
+        "heard": 333,
+        "accuracy": 95.9,
+        "coverage": 84.1,
+        "wpm": 104.2,
+        "duration": 202.1,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1794848430734,
+        "date": "2026-11-16",
+        "iso": "2026-11-16T19:00:30+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 0,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 23,
+        "judged": 0,
+        "heard": 23,
+        "accuracy": null,
+        "coverage": 0.0,
+        "wpm": 70.0,
+        "duration": 9.9,
+        "ended": true,
+        "reason": "user stop",
+        "words": 23
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1794848442079,
+        "date": "2026-11-16",
+        "iso": "2026-11-16T19:00:42+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 211,
+        "wrong": 8,
+        "skipped": 2,
+        "unknown": 112,
+        "judged": 219,
+        "heard": 333,
+        "accuracy": 96.3,
+        "coverage": 63.4,
+        "wpm": 113.1,
+        "duration": 198.4,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1794934960617,
+        "date": "2026-11-17",
+        "iso": "2026-11-17T19:02:40+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 290,
+        "wrong": 9,
+        "skipped": 0,
+        "unknown": 34,
+        "judged": 299,
+        "heard": 333,
+        "accuracy": 97.0,
+        "coverage": 87.1,
+        "wpm": 120.3,
+        "duration": 237.5,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795021894510,
+        "date": "2026-11-18",
+        "iso": "2026-11-18T19:11:34+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 294,
+        "wrong": 8,
+        "skipped": 0,
+        "unknown": 31,
+        "judged": 302,
+        "heard": 333,
+        "accuracy": 97.4,
+        "coverage": 88.3,
+        "wpm": 89.2,
+        "duration": 256.8,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795107747117,
+        "date": "2026-11-19",
+        "iso": "2026-11-19T19:02:27+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 261,
+        "wrong": 8,
+        "skipped": 1,
+        "unknown": 63,
+        "judged": 269,
+        "heard": 333,
+        "accuracy": 97.0,
+        "coverage": 78.4,
+        "wpm": 108.0,
+        "duration": 212.0,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795171629331,
+        "date": "2026-11-20",
+        "iso": "2026-11-20T12:47:09+02:00",
+        "surah": 9,
+        "surah_end": 9,
+        "correct": 1223,
+        "wrong": 46,
+        "skipped": 7,
+        "unknown": 124,
+        "judged": 1269,
+        "heard": 1400,
+        "accuracy": 96.4,
+        "coverage": 87.4,
+        "wpm": 59.9,
+        "duration": 2159.7,
+        "ended": true,
+        "reason": "user stop",
+        "words": 1400
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795185656536,
+        "date": "2026-11-20",
+        "iso": "2026-11-20T16:40:56+02:00",
+        "surah": 17,
+        "surah_end": 18,
+        "correct": 933,
+        "wrong": 97,
+        "skipped": 23,
+        "unknown": 445,
+        "judged": 1030,
+        "heard": 1498,
+        "accuracy": 90.6,
+        "coverage": 62.3,
+        "wpm": 160.0,
+        "duration": 1016.2,
+        "ended": true,
+        "reason": "user stop",
+        "words": 1498
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795366492088,
+        "date": "2026-11-22",
+        "iso": "2026-11-22T18:54:52+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 238,
+        "wrong": 15,
+        "skipped": 5,
+        "unknown": 75,
+        "judged": 253,
+        "heard": 333,
+        "accuracy": 94.1,
+        "coverage": 71.5,
+        "wpm": 125.6,
+        "duration": 222.3,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795626850017,
+        "date": "2026-11-25",
+        "iso": "2026-11-25T19:14:10+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 285,
+        "wrong": 10,
+        "skipped": 0,
+        "unknown": 38,
+        "judged": 295,
+        "heard": 333,
+        "accuracy": 96.6,
+        "coverage": 85.6,
+        "wpm": 104.1,
+        "duration": 230.5,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795712762675,
+        "date": "2026-11-26",
+        "iso": "2026-11-26T19:06:02+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 0,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 23,
+        "judged": 0,
+        "heard": 23,
+        "accuracy": null,
+        "coverage": 0.0,
+        "wpm": 70.0,
+        "duration": 28.3,
+        "ended": true,
+        "reason": "user stop",
+        "words": 23
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795712798938,
+        "date": "2026-11-26",
+        "iso": "2026-11-26T19:06:38+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 0,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 0,
+        "judged": 0,
+        "heard": 0,
+        "accuracy": null,
+        "coverage": null,
+        "wpm": 70.0,
+        "duration": 19.5,
+        "ended": true,
+        "reason": "user stop",
+        "words": 0
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795712829239,
+        "date": "2026-11-26",
+        "iso": "2026-11-26T19:07:09+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 0,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 0,
+        "judged": 0,
+        "heard": 0,
+        "accuracy": null,
+        "coverage": null,
+        "wpm": 70.0,
+        "duration": 10.8,
+        "ended": true,
+        "reason": "back out of reader",
+        "words": 0
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795712845405,
+        "date": "2026-11-26",
+        "iso": "2026-11-26T19:07:25+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 6,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 14,
+        "judged": 6,
+        "heard": 20,
+        "accuracy": 100.0,
+        "coverage": 30.0,
+        "wpm": 70.0,
+        "duration": 22.7,
+        "ended": true,
+        "reason": "user stop",
+        "words": 20
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795712886383,
+        "date": "2026-11-26",
+        "iso": "2026-11-26T19:08:06+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 277,
+        "wrong": 12,
+        "skipped": 0,
+        "unknown": 44,
+        "judged": 289,
+        "heard": 333,
+        "accuracy": 95.8,
+        "coverage": 83.2,
+        "wpm": 131.6,
+        "duration": 193.5,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795790487748,
+        "date": "2026-11-27",
+        "iso": "2026-11-27T16:41:27+02:00",
+        "surah": 18,
+        "surah_end": 18,
+        "correct": 956,
+        "wrong": 81,
+        "skipped": 4,
+        "unknown": 346,
+        "judged": 1037,
+        "heard": 1387,
+        "accuracy": 92.2,
+        "coverage": 68.9,
+        "wpm": 126.6,
+        "duration": 891.9,
+        "ended": true,
+        "reason": "user stop",
+        "words": 1387
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795799216144,
+        "date": "2026-11-27",
+        "iso": "2026-11-27T19:06:56+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 278,
+        "wrong": 9,
+        "skipped": 1,
+        "unknown": 45,
+        "judged": 287,
+        "heard": 333,
+        "accuracy": 96.9,
+        "coverage": 83.5,
+        "wpm": 121.4,
+        "duration": 183.9,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795885982239,
+        "date": "2026-11-28",
+        "iso": "2026-11-28T19:13:02+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 272,
+        "wrong": 12,
+        "skipped": 0,
+        "unknown": 49,
+        "judged": 284,
+        "heard": 333,
+        "accuracy": 95.8,
+        "coverage": 81.7,
+        "wpm": 90.6,
+        "duration": 256.4,
+        "ended": true,
+        "reason": "user stop",
+        "words": 333
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795915149530,
+        "date": "2026-11-29",
+        "iso": "2026-11-29T03:19:09+02:00",
+        "surah": 86,
+        "surah_end": 87,
+        "correct": 61,
+        "wrong": 2,
+        "skipped": 1,
+        "unknown": 8,
+        "judged": 63,
+        "heard": 72,
+        "accuracy": 96.8,
+        "coverage": 84.7,
+        "wpm": 65.4,
+        "duration": 77.1,
+        "ended": true,
+        "reason": "user stop",
+        "words": 72
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1795915340184,
+        "date": "2026-11-29",
+        "iso": "2026-11-29T03:22:20+02:00",
+        "surah": 109,
+        "surah_end": 109,
+        "correct": 23,
+        "wrong": 1,
+        "skipped": 0,
+        "unknown": 2,
+        "judged": 24,
+        "heard": 26,
+        "accuracy": 95.8,
+        "coverage": 88.5,
+        "wpm": 61.6,
+        "duration": 31.1,
+        "ended": true,
+        "reason": "user stop",
+        "words": 26
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1796049256122,
+        "date": "2026-11-30",
+        "iso": "2026-11-30T16:34:16+02:00",
+        "surah": 15,
+        "surah_end": 15,
+        "correct": 266,
+        "wrong": 20,
+        "skipped": 1,
+        "unknown": 64,
+        "judged": 286,
+        "heard": 351,
+        "accuracy": 93.0,
+        "coverage": 75.8,
+        "wpm": 78.2,
+        "duration": 383.5,
+        "ended": true,
+        "reason": "user stop",
+        "words": 351
+      },
+      {
+        "name": "s-1796059098208-67-#336",
+        "build": "#336",
+        "build_no": 336,
+        "at": 1796059098208,
+        "date": "2026-11-30",
+        "iso": "2026-11-30T19:18:18+02:00",
+        "surah": 67,
+        "surah_end": 67,
+        "correct": 288,
+        "wrong": 7,
+        "skipped": 0,
+        "unknown": 38,
+        "judged": 295,
+        "heard": 333,
+        "accuracy": 97.6,
+        "coverage": 86.5,
+        "wpm": 117.7,
+        "duration": 251.1,
+        "ended": true,
+        "reason": "live done",
+        "words": 333
+      }
+    ],
+    "totals": {
+      "sessions": 41,
+      "correct": 9938,
+      "wrong": 552,
+      "skipped": 105,
+      "unknown": 2401,
+      "judged": 10490,
+      "heard": 12996,
+      "accuracy": 94.7,
+      "coverage": 76.5,
+      "wpm": 82.8,
+      "seconds": 12444.2,
+      "first": "2026-10-19",
+      "last": "2026-11-30"
+    },
+    "builds": [
+      {
+        "sessions": 4,
+        "correct": 683,
+        "wrong": 25,
+        "skipped": 13,
+        "unknown": 157,
+        "judged": 708,
+        "heard": 878,
+        "accuracy": 96.5,
+        "coverage": 77.8,
+        "wpm": 72.2,
+        "seconds": 1480.0,
+        "first": "2026-10-19",
+        "last": "2026-10-19",
+        "build": "#249",
+        "build_no": 249
+      },
+      {
+        "sessions": 1,
+        "correct": 0,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 0,
+        "judged": 0,
+        "heard": 0,
+        "accuracy": null,
+        "coverage": null,
+        "wpm": 70.0,
+        "seconds": 3.3,
+        "first": "2026-10-19",
+        "last": "2026-10-19",
+        "build": "#254",
+        "build_no": 254
+      },
+      {
+        "sessions": 5,
+        "correct": 1437,
+        "wrong": 111,
+        "skipped": 29,
+        "unknown": 440,
+        "judged": 1548,
+        "heard": 2017,
+        "accuracy": 92.8,
+        "coverage": 71.2,
+        "wpm": 66.4,
+        "seconds": 1698.6,
+        "first": "2026-10-20",
+        "last": "2026-10-23",
+        "build": "#258",
+        "build_no": 258
+      },
+      {
+        "sessions": 3,
+        "correct": 199,
+        "wrong": 10,
+        "skipped": 3,
+        "unknown": 42,
+        "judged": 209,
+        "heard": 254,
+        "accuracy": 95.2,
+        "coverage": 78.3,
+        "wpm": 60.4,
+        "seconds": 316.3,
+        "first": "2026-10-24",
+        "last": "2026-10-24",
+        "build": "#260",
+        "build_no": 260
+      },
+      {
+        "sessions": 1,
+        "correct": 26,
+        "wrong": 1,
+        "skipped": 0,
+        "unknown": 2,
+        "judged": 27,
+        "heard": 29,
+        "accuracy": 96.3,
+        "coverage": 89.7,
+        "wpm": 41.3,
+        "seconds": 64.9,
+        "first": "2026-10-24",
+        "last": "2026-10-24",
+        "build": "#262",
+        "build_no": 262
+      },
+      {
+        "sessions": 1,
+        "correct": 26,
+        "wrong": 1,
+        "skipped": 0,
+        "unknown": 9,
+        "judged": 27,
+        "heard": 36,
+        "accuracy": 96.3,
+        "coverage": 72.2,
+        "wpm": 40.7,
+        "seconds": 100.3,
+        "first": "2026-10-24",
+        "last": "2026-10-24",
+        "build": "#271",
+        "build_no": 271
+      },
+      {
+        "sessions": 1,
+        "correct": 322,
+        "wrong": 4,
+        "skipped": 0,
+        "unknown": 7,
+        "judged": 326,
+        "heard": 333,
+        "accuracy": 98.8,
+        "coverage": 96.7,
+        "wpm": 62.3,
+        "seconds": 342.4,
+        "first": "2026-10-24",
+        "last": "2026-10-24",
+        "build": "#272",
+        "build_no": 272
+      },
+      {
+        "sessions": 25,
+        "correct": 7245,
+        "wrong": 400,
+        "skipped": 60,
+        "unknown": 1744,
+        "judged": 7645,
+        "heard": 9449,
+        "accuracy": 94.8,
+        "coverage": 76.7,
+        "wpm": 95.1,
+        "seconds": 8438.4,
+        "first": "2026-11-12",
+        "last": "2026-11-30",
+        "build": "#336",
+        "build_no": 336
+      }
+    ],
+    "weeks": [
+      {
+        "sessions": 16,
+        "correct": 2693,
+        "wrong": 152,
+        "skipped": 45,
+        "unknown": 657,
+        "judged": 2845,
+        "heard": 3547,
+        "accuracy": 94.7,
+        "coverage": 75.9,
+        "wpm": 63.5,
+        "seconds": 4005.8,
+        "first": "2026-10-19",
+        "last": "2026-10-24",
+        "week": "2026-10-19"
+      },
+      {
+        "sessions": 0,
+        "correct": 0,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 0,
+        "judged": 0,
+        "heard": 0,
+        "accuracy": null,
+        "coverage": null,
+        "wpm": null,
+        "seconds": 0,
+        "first": null,
+        "last": null,
+        "week": "2026-10-26"
+      },
+      {
+        "sessions": 0,
+        "correct": 0,
+        "wrong": 0,
+        "skipped": 0,
+        "unknown": 0,
+        "judged": 0,
+        "heard": 0,
+        "accuracy": null,
+        "coverage": null,
+        "wpm": null,
+        "seconds": 0,
+        "first": null,
+        "last": null,
+        "week": "2026-11-02"
+      },
+      {
+        "sessions": 4,
+        "correct": 1083,
+        "wrong": 55,
+        "skipped": 15,
+        "unknown": 166,
+        "judged": 1138,
+        "heard": 1319,
+        "accuracy": 95.2,
+        "coverage": 82.1,
+        "wpm": 88.6,
+        "seconds": 1545.3,
+        "first": "2026-11-12",
+        "last": "2026-11-15",
+        "week": "2026-11-09"
+      },
+      {
+        "sessions": 8,
+        "correct": 3450,
+        "wrong": 191,
+        "skipped": 38,
+        "unknown": 907,
+        "judged": 3641,
+        "heard": 4586,
+        "accuracy": 94.8,
+        "coverage": 75.2,
+        "wpm": 105.8,
+        "seconds": 4312.8,
+        "first": "2026-11-16",
+        "last": "2026-11-22",
+        "week": "2026-11-16"
+      },
+      {
+        "sessions": 11,
+        "correct": 2158,
+        "wrong": 127,
+        "skipped": 6,
+        "unknown": 569,
+        "judged": 2285,
+        "heard": 2860,
+        "accuracy": 94.4,
+        "coverage": 75.5,
+        "wpm": 89.2,
+        "seconds": 1945.7,
+        "first": "2026-11-25",
+        "last": "2026-11-29",
+        "week": "2026-11-23"
+      },
+      {
+        "sessions": 2,
+        "correct": 554,
+        "wrong": 27,
+        "skipped": 1,
+        "unknown": 102,
+        "judged": 581,
+        "heard": 684,
+        "accuracy": 95.4,
+        "coverage": 81.0,
+        "wpm": 98.0,
+        "seconds": 634.6,
+        "first": "2026-11-30",
+        "last": "2026-11-30",
+        "week": "2026-11-30"
+      }
+    ],
+    "ayat_seen": 427,
+    "surahs_seen": 13,
+    "surah_list": [
+      1,
+      2,
+      3,
+      9,
+      15,
+      17,
+      18,
+      67,
+      74,
+      76,
+      86,
+      109,
+      112
+    ],
+    "advisories": [
+      {
+        "kind": "LOW_EVIDENCE",
+        "count": 117548
+      },
+      {
+        "kind": "UNMODELLED_FINAL",
+        "count": 429
+      },
+      {
+        "kind": "UNANCHORED_AUDIO",
+        "count": 240
+      },
+      {
+        "kind": "MISSED_RULING_POSSIBLE",
+        "count": 49
+      },
+      {
+        "kind": "DECODER_STARVATION",
+        "count": 25
+      }
+    ]
+  },
+  "docs": {
+    "items": [
+      {
+        "path": "README.md",
+        "title": "README",
+        "words": 2487,
+        "lines": 331,
+        "at": 1796140483,
+        "date": "2026-12-01"
+      },
+      {
+        "path": "docs/STATUS.md",
+        "title": "STATUS",
+        "words": 25318,
+        "lines": 2589,
+        "at": 1793987115,
+        "date": "2026-11-06"
+      },
+      {
+        "path": "docs/CORE_LOGIC.md",
+        "title": "CORE_LOGIC",
+        "words": 6457,
+        "lines": 649,
+        "at": 1796140483,
+        "date": "2026-12-01"
+      },
+      {
+        "path": "docs/CORE_GAPS.md",
+        "title": "CORE_GAPS",
+        "words": 1351,
+        "lines": 136,
+        "at": 1796140483,
+        "date": "2026-12-01"
+      },
+      {
+        "path": "docs/TODO.md",
+        "title": "TODO",
+        "words": 5410,
+        "lines": 541,
+        "at": 1796140483,
+        "date": "2026-12-01"
+      },
+      {
+        "path": "docs/LESSONS.md",
+        "title": "LESSONS",
+        "words": 2677,
+        "lines": 314,
+        "at": 1793465405,
+        "date": "2026-10-31"
+      },
+      {
+        "path": "docs/DEFECTS_AND_METHOD.md",
+        "title": "DEFECTS_AND_METHOD",
+        "words": 6951,
+        "lines": 839,
+        "at": 1791156946,
+        "date": "2026-10-05"
+      },
+      {
+        "path": "docs/MAINTAINING.md",
+        "title": "MAINTAINING",
+        "words": 1537,
+        "lines": 221,
+        "at": 1796140483,
+        "date": "2026-12-01"
+      },
+      {
+        "path": "docs/DEVICE_TESTS.md",
+        "title": "DEVICE_TESTS",
+        "words": 547,
+        "lines": 73,
+        "at": 1793564193,
+        "date": "2026-11-01"
+      },
+      {
+        "path": "docs/REVERSE_ENGINEERING.md",
+        "title": "REVERSE_ENGINEERING",
+        "words": 3099,
+        "lines": 360,
+        "at": 1792441689,
+        "date": "2026-10-19"
+      }
+    ],
+    "fronts": [
+      {
+        "source": "STATUS.md",
+        "title": "0b. Jump-swallowed ayahs never get judged (found in the verified walk)"
+      },
+      {
+        "source": "STATUS.md",
+        "title": "0. Ground truth on the WRONG verdicts — ask the user"
+      },
+      {
+        "source": "STATUS.md",
+        "title": "1. Page turn at a surah end — still not right"
+      },
+      {
+        "source": "CORE_GAPS.md",
+        "title": "THE BIGGEST CORE GAP — the app judges tilawah; the memoriser's job is muraja'ah"
+      },
+      {
+        "source": "CORE_GAPS.md",
+        "title": "What it handles poorly (measured, open)"
+      },
+      {
+        "source": "CORE_GAPS.md",
+        "title": "Ranked recommendations (core work, in order)"
+      }
+    ]
+  },
+  "headline": {
+    "commits": 340,
+    "builds": 41,
+    "days": 97,
+    "sessions": 41,
+    "words": 12996,
+    "accuracy": 94.7,
+    "checks": 46,
+    "mutants": 31,
+    "gate_failed": 0,
+    "kotlin": 24610,
+    "python": 19084,
+    "ayat_seen": 427
+  }
+}

@@ -2723,11 +2723,16 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val d = QuranData.load(getApplication())
-            com.iqra.quran.data.AyahSearch.build(d.verses).also { searchIndex = it }
+            // Release the first frame as soon as scripture is ready. Search
+            // index, Mushaf pages, and glyph copy are not home prerequisites;
+            // blocking splash on them wastes startup time. No fake progress.
             withContext(Dispatchers.Main) {
                 _data.value = d
                 _loading.value = false
             }
+            // Build search independently; publish it when done. `searchIndex`
+            // has a safe default; home can paint first.
+            com.iqra.quran.data.AyahSearch.build(d.verses).also { searchIndex = it }
             // Reader pages + glyph copy finish in background after first
             // frame. Home is already up. No recognition index anymore.
             val m = Mushaf.load(getApplication())

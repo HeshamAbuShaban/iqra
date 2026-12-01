@@ -40,7 +40,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -133,9 +132,16 @@ fun SessionReportScreen(
     }
     val player = remember { android.media.MediaPlayer() }
     var playingKey by remember { mutableStateOf<String?>(null) }
+    var sessionPaused by remember { mutableStateOf(false) }
+    var sessionSpeed by remember { mutableStateOf(1f) }
+    var sessionVolume by remember { mutableStateOf(1f) }
+    var sessionMuted by remember { mutableStateOf(false) }
+    var sessionLoop by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val hear: (String, Int, Int) -> Unit = hear@{ key, startMs, durMs ->
-        if (playingKey == key) {
+        // Only one-shot word clips toggle. Full-session transport uses the
+        // explicit pause/stop/seek API below; it must not die at end of WAV.
+        if (playingKey == key && key != "session") {
             runCatching { player.stop() }
             playingKey = null
             return@hear
@@ -148,16 +154,21 @@ fun SessionReportScreen(
                 player.setDataSource(f.absolutePath)
                 player.prepare()
                 player.seekTo(startMs.coerceIn(0, maxMs.coerceAtLeast(0)))
+                applyPlayerSettings(player, sessionSpeed, if (sessionMuted) 0f else sessionVolume, sessionLoop)
+                sessionPaused = false
                 player.start()
             }.onSuccess {
                 playingKey = key
-                delay(durMs.toLong())
-                if (playingKey == key) {
-                    runCatching { player.stop() }
-                    playingKey = null
+                if (key != "session") {
+                    delay(durMs.toLong())
+                    if (playingKey == key) {
+                        runCatching { player.stop() }
+                        playingKey = null
+                    }
                 }
             }.onFailure {
                 playingKey = null
+                sessionPaused = false
             }
         }
     }
@@ -166,22 +177,71 @@ fun SessionReportScreen(
     // plays. A clip ("hear it") does not move the session scrubber: it is a
     // window into the middle of the recording, not the transport.
     var sessionPosMs by remember { mutableStateOf(0) }
-    LaunchedEffect(playingKey) {
-        if (playingKey == "session") {
+    LaunchedEffect(playingKey, sessionPaused) {
+        if (playingKey == "session" && !sessionPaused) {
             while (isActive) {
-                sessionPosMs = runCatching { player.currentPosition }.getOrDefault(0)
+                sessionPosMs = runCatching { player.currentPosition }.getOrDefault(sessionPosMs)
                 delay(200)
             }
-        } else {
-            sessionPosMs = 0
         }
     }
     val sessionDurMs = ((rec?.audioSamples ?: 0L) / 16L).toInt()
+    // Separate full-page session sound dashboard, not a small card inside the
+    // long report. `remember`, not `rememberSaveable`.
+    var showAudio by remember { mutableStateOf(false) }
     // Scrub from the dashboard: seek the running transport, or start one from
     // the chosen moment - a control that does nothing when stopped is a lie.
     val seekSession: (Int) -> Unit = { ms ->
-        if (playingKey == "session") runCatching { player.seekTo(ms) }
-        else hear("session", ms, (sessionDurMs - ms).coerceAtLeast(0) + 500)
+        val target = ms.coerceIn(0, sessionDurMs)
+        sessionPosMs = target
+        if (playingKey == "session") {
+            runCatching { player.seekTo(target) }
+        } else {
+            hear("session", target, (sessionDurMs - target).coerceAtLeast(0) + 500)
+        }
+    }
+
+    fun toggleSessionPause() {
+        if (playingKey != "session") {
+            seekSession(sessionPosMs.coerceIn(0, sessionDurMs))
+            return
+        }
+        sessionPosMs = runCatching { player.currentPosition }.getOrDefault(sessionPosMs)
+        if (sessionPaused) {
+            runCatching { player.start() }
+            sessionPaused = false
+        } else {
+            runCatching { player.pause() }
+            sessionPaused = true
+        }
+    }
+
+    fun stopSession() {
+        runCatching { player.stop() }
+        playingKey = null
+        sessionPaused = false
+        sessionPosMs = 0
+    }
+
+    fun setSessionSpeed(v: Float) {
+        sessionSpeed = v
+        applyPlayerSettings(player, sessionSpeed, if (sessionMuted) 0f else sessionVolume, sessionLoop)
+    }
+
+    fun setSessionVolume(v: Float) {
+        sessionVolume = v.coerceIn(0f, 1f)
+        sessionMuted = false
+        applyPlayerSettings(player, sessionSpeed, sessionVolume, sessionLoop)
+    }
+
+    fun toggleSessionMute() {
+        sessionMuted = !sessionMuted
+        applyPlayerSettings(player, sessionSpeed, if (sessionMuted) 0f else sessionVolume, sessionLoop)
+    }
+
+    fun toggleSessionLoop() {
+        sessionLoop = !sessionLoop
+        applyPlayerSettings(player, sessionSpeed, if (sessionMuted) 0f else sessionVolume, sessionLoop)
     }
 
     Scaffold(
@@ -214,6 +274,35 @@ fun SessionReportScreen(
         },
     ) { pad ->
         val r = rec
+        if (showAudio && r != null && r.audioFile != null) {
+            SessionAudioDashboardScreen(
+                r = r,
+                data = data,
+                c = c,
+                wavFile = wavFile,
+                playingKey = playingKey,
+                hear = hear,
+                sessionPosMs = sessionPosMs,
+                sessionDurMs = sessionDurMs,
+                seekSession = seekSession,
+                onBack = { showAudio = false },
+                onOpenConsole = onOpenConsole,
+                isPaused = sessionPaused,
+                isPlaying = playingKey == "session" && !sessionPaused,
+                speed = sessionSpeed,
+                volume = sessionVolume,
+                muted = sessionMuted,
+                loop = sessionLoop,
+                onTogglePause = ::toggleSessionPause,
+                onStop = ::stopSession,
+                onSetSpeed = ::setSessionSpeed,
+                onSetVolume = ::setSessionVolume,
+                onToggleMute = ::toggleSessionMute,
+                onToggleLoop = ::toggleSessionLoop,
+                modifier = Modifier.padding(pad),
+            )
+            return@Scaffold
+        }
         when {
             !loaded -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Text(stringResource(R.string.report_loading), color = c.inkFaint, fontSize = 13.sp)
@@ -232,15 +321,22 @@ fun SessionReportScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item { VerdictCard(r, c) }
-                // The sound dashboard sits directly under the verdicts: the
-                // user's first question after the score is "play me my
-                // recitation", and the ticks show where the mistakes live in
-                // the recording.
+                // Full session-sound dashboard. Keep the long report short;
+                // audio + recitation log move to their own page.
                 if (r.audioFile != null) {
                     item {
-                        SessionAudioCard(
-                            r, c, wavFile, playingKey, hear, sessionPosMs, sessionDurMs, seekSession,
-                        )
+                        Panel(c) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(R.string.report_audio_title),
+                                    fontSize = 13.sp, color = c.ink,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { showAudio = true }) {
+                                    Text(stringResource(R.string.report_open), color = c.accent, fontSize = 14.sp)
+                                }
+                            }
+                        }
                     }
                 }
                 if (r.frames > 0 || r.wordRows.any { it.wt != null }) {
@@ -673,8 +769,8 @@ private fun AyahCard(r: PracticeLog.Record, c: IqraColors) {
             }
             passes[key]?.let { p ->
                 Text(
-                    if (p.lastClean) stringResource(R.string.report_pass_clean, n(p.visits))
-                    else stringResource(R.string.report_pass_dirty, n(p.visits)),
+                    if (p.lastClean) stringResource(R.string.report_pass_clean, p.visits)
+                    else stringResource(R.string.report_pass_dirty, p.visits),
                     fontSize = 9.sp, color = c.inkFaint,
                     modifier = Modifier.padding(start = 64.dp, top = 1.dp),
                 )
@@ -823,6 +919,123 @@ private fun MissesCard(r: PracticeLog.Record, data: QuranData, c: IqraColors) {
  * rather than offering a button that does nothing.
  */
 @Composable
+private fun SessionAudioDashboardScreen(
+    r: PracticeLog.Record,
+    data: QuranData,
+    c: IqraColors,
+    wavFile: File?,
+    playingKey: String?,
+    hear: (String, Int, Int) -> Unit,
+    sessionPosMs: Int,
+    sessionDurMs: Int,
+    seekSession: (Int) -> Unit,
+    onBack: () -> Unit,
+    onOpenConsole: () -> Unit,
+    isPaused: Boolean,
+    isPlaying: Boolean,
+    speed: Float,
+    volume: Float,
+    muted: Boolean,
+    loop: Boolean,
+    onTogglePause: () -> Unit,
+    onStop: () -> Unit,
+    onSetSpeed: (Float) -> Unit,
+    onSetVolume: (Float) -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleLoop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Dedicated session sound dashboard: not a section buried in the long
+    // report. One transport, one main timeline, measured stats, linked log.
+    Scaffold(
+        modifier = modifier,
+        containerColor = c.ground,
+        topBar = {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = c.inkMuted)
+                }
+                Text(
+                    stringResource(R.string.report_audio_title),
+                    fontSize = 17.sp,
+                    color = c.ink,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+    ) { pad ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(pad),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                SessionAudioCard(
+                    r, c, wavFile, playingKey, hear, sessionPosMs, sessionDurMs, seekSession,
+                    isPaused = isPaused,
+                    isPlaying = isPlaying,
+                    speed = speed,
+                    volume = volume,
+                    muted = muted,
+                    loop = loop,
+                    onTogglePause = onTogglePause,
+                    onStop = onStop,
+                    onSetSpeed = onSetSpeed,
+                    onSetVolume = onSetVolume,
+                    onToggleMute = onToggleMute,
+                    onToggleLoop = onToggleLoop,
+                    onRestart = { seekSession(0) },
+                    onSeekBack = { seekSession((sessionPosMs - 10_000).coerceAtLeast(0)) },
+                    onSeekForward = { seekSession((sessionPosMs + 10_000).coerceAtMost(sessionDurMs)) },
+                    onReplay = { seekSession(0); if (playingKey != "session") seekSession(0); if (isPaused) onTogglePause() },
+                    onPreviousMistake = {
+                        val anchors = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
+                            .map { (it.wt!!.toLong() - (r.audioStartMs - r.startedAt)).coerceIn(0, sessionDurMs.toLong()).toInt() }
+                            .distinct().sorted()
+                        val prev = anchors.lastOrNull { it < sessionPosMs - 1200 } ?: anchors.firstOrNull() ?: 0
+                        seekSession(prev)
+                    },
+                    onNextMistake = {
+                        val anchors = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
+                            .map { (it.wt!!.toLong() - (r.audioStartMs - r.startedAt)).coerceIn(0, sessionDurMs.toLong()).toInt() }
+                            .distinct().sorted()
+                        val next = anchors.firstOrNull { it > sessionPosMs + 1200 } ?: sessionPosMs
+                        seekSession(next)
+                    },
+                    onFirstMistake = {
+                        val first = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
+                            .minOfOrNull { (it.wt!!.toLong() - (r.audioStartMs - r.startedAt)).coerceIn(0, sessionDurMs.toLong()).toInt() }
+                        if (first != null) seekSession(first)
+                    },
+                )
+            }
+            if (r.wordRows.isNotEmpty()) {
+                item {
+                    RecitationLogCard(r, data, c, wavFile != null, playingKey, hear, onOpenConsole)
+                }
+            }
+            item {
+                Panel(c) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.console_report_card),
+                            fontSize = 13.sp, color = c.ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onOpenConsole) {
+                            Text(stringResource(R.string.report_open), color = c.accent, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SessionAudioCard(
     r: PracticeLog.Record,
     c: IqraColors,
@@ -832,111 +1045,86 @@ private fun SessionAudioCard(
     posMs: Int,
     durMs: Int,
     onSeek: (Int) -> Unit,
+    isPaused: Boolean = false,
+    isPlaying: Boolean = false,
+    speed: Float = 1f,
+    volume: Float = 1f,
+    muted: Boolean = false,
+    loop: Boolean = false,
+    onTogglePause: () -> Unit = {},
+    onStop: () -> Unit = {},
+    onSetSpeed: (Float) -> Unit = {},
+    onSetVolume: (Float) -> Unit = {},
+    onToggleMute: () -> Unit = {},
+    onToggleLoop: () -> Unit = {},
+    onRestart: () -> Unit = {},
+    onSeekBack: () -> Unit = {},
+    onSeekForward: () -> Unit = {},
+    onReplay: () -> Unit = {},
+    onPreviousMistake: () -> Unit = {},
+    onNextMistake: () -> Unit = {},
+    onFirstMistake: () -> Unit = {},
 ) {
+    // Session-only sound dashboard. It is intentionally inside this report,
+    // not a separate claim to a new product: one wide timeline, transport,
+    // measured stats, and the real WAV. Nothing here changes a verdict.
     Panel(c) {
-        Text(stringResource(R.string.report_audio_title), fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp)
-        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.report_audio_title),
+                fontSize = 13.sp,
+                color = c.ink,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                formatClock(durMs),
+                fontSize = 11.sp,
+                color = c.inkFaint,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
         if (wavFile == null) {
             Text(
                 stringResource(R.string.report_audio_missing, r.audioFile ?: ""),
-                fontSize = 11.sp, color = c.inkFaint,
+                fontSize = 11.sp,
+                color = c.inkFaint,
             )
             return@Panel
         }
-        // The mistake anchors, computed once for both the skip buttons and
-        // the map below: every WRONG verdict at its own instant on the WAV's
-        // clock. The skip buttons are the cheap way to hear each mistake in
-        // order without hunting a slider - jump, hear, jump.
+
+        // Every WRONG verdict at its own instant on the WAV clock. The same
+        // anchors drive previous/next-mistake transport and the visible map.
         val anchor0 = r.audioStartMs - r.startedAt
-        val mistakeAnchors = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
-            .map { (it.wt!!.toLong() - anchor0).coerceIn(0, durMs.toLong()).toInt() }
-            .distinct().sorted()
+        val wrongs = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
+            .map {
+                Triple(
+                    (it.wt!!.toLong() - anchor0).coerceIn(0, durMs.toLong()).toInt(),
+                    it.wu == 0,
+                    it.key,
+                )
+            }
+        val mistakeAnchors = wrongs.map { it.first }.distinct().sorted()
+        val firstLetterCount = wrongs.count { it.second }
         fun jumpTo(target: Int) {
             val around = 2600
             val remaining = (durMs - target).coerceAtLeast(around)
             hear("session", target, remaining + 500)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = {
-                    val prev = mistakeAnchors.lastOrNull { it < posMs - 1200 }
-                        ?: mistakeAnchors.firstOrNull() ?: 0
-                    jumpTo(prev)
-                },
-                modifier = Modifier.size(44.dp),
-            ) {
-                Icon(
-                    Icons.Filled.SkipPrevious,
-                    stringResource(R.string.report_skip_prev_mistake),
-                    tint = c.inkMuted,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            IconButton(
-                onClick = { hear("session", 0, durMs + 500) },
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    if (playingKey == "session") Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    if (playingKey == "session") stringResource(R.string.report_pause)
-                    else stringResource(R.string.report_play),
-                    tint = c.accent,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-            IconButton(
-                onClick = {
-                    val next = mistakeAnchors.firstOrNull { it > posMs + 1200 } ?: posMs
-                    jumpTo(next)
-                },
-                modifier = Modifier.size(44.dp),
-            ) {
-                Icon(
-                    Icons.Filled.SkipNext,
-                    stringResource(R.string.report_skip_next_mistake),
-                    tint = c.inkMuted,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(
-                    java.lang.String.format(java.util.Locale.US, "%.1f s / %.0f s", posMs / 1000f, durMs / 1000f),
-                    fontSize = 15.sp, color = c.ink, fontFamily = FontFamily.Monospace,
-                )
-                Text(
-                    stringResource(R.string.report_audio_caption),
-                    fontSize = 10.sp, color = c.inkFaint,
-                )
-            }
-        }
+
         if (durMs > 0) {
-            val wrongs = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
-                .map {
-                    Triple(
-                        (it.wt!!.toLong() - anchor0).coerceIn(0, durMs.toLong()).toInt(),
-                        it.wu == 0,
-                        it.key,
-                    )
-                }
-            // The mistake map. A display element, like ScopeProgressStrip:
-            // scrubbing belongs to the slider below, which carries the 48.dp
-            // target this strip should not duplicate.
             val playing = playingKey == "session"
-            // stringResource is composable-only, so resolve the description here,
-            // before the semantics block (which is not a composable context).
             val mistakeMapDesc = stringResource(
                 R.string.report_mistake_map_cd, wrongs.size, durMs / 1000,
             )
             Canvas(
                 Modifier
                     .fillMaxWidth()
-                    .height(14.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(c.hairline)
-                    .semantics {
-                        contentDescription = mistakeMapDesc
-                    },
+                    .semantics { contentDescription = mistakeMapDesc },
             ) {
                 for ((t, firstLetter, _) in wrongs) {
                     val x = t / durMs.toFloat() * size.width
@@ -946,8 +1134,6 @@ private fun SessionAudioCard(
                         size = Size(3.dp.toPx(), size.height),
                     )
                     if (firstLetter) {
-                        // Gold caps the first-letter blames: the borrow shape
-                        // the desktop replay marks the same way.
                         drawRect(
                             c.gold,
                             topLeft = Offset(x - 1.5.dp.toPx(), 0f),
@@ -964,7 +1150,115 @@ private fun SessionAudioCard(
                     )
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(formatClock(posMs), fontSize = 12.sp, color = c.inkMuted, fontFamily = FontFamily.Monospace)
+            Text(stringResource(R.string.report_audio_caption), fontSize = 10.sp, color = c.inkFaint)
+            Text(formatClock(durMs), fontSize = 12.sp, color = c.inkMuted, fontFamily = FontFamily.Monospace)
+        }
+        Spacer(Modifier.height(8.dp))
+
+        // Real audio controller, not just skip-to-mistake. Primary transport
+        // is compact; secondary actions are quiet icon buttons. Speed, volume,
+        // mute, loop, restart, seek, pause, stop, replay, and mistake jumps.
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            IconButton(onClick = onRestart, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.SkipPrevious, "Restart", tint = c.inkMuted, modifier = Modifier.size(24.dp))
+            }
+            IconButton(onClick = onSeekBack, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.SkipPrevious, "Back 10 seconds", tint = c.inkMuted, modifier = Modifier.size(24.dp))
+            }
+            IconButton(onClick = onTogglePause, modifier = Modifier.size(56.dp)) {
+                Icon(
+                    if (isPaused || !isPlaying) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                    if (isPaused || !isPlaying) stringResource(R.string.report_play)
+                    else stringResource(R.string.report_pause),
+                    tint = c.accent,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+            IconButton(onClick = onSeekForward, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.SkipNext, "Forward 10 seconds", tint = c.inkMuted, modifier = Modifier.size(24.dp))
+            }
+            IconButton(onClick = onStop, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.SkipNext, "Stop", tint = c.inkMuted, modifier = Modifier.size(24.dp))
+            }
+            IconButton(onClick = onReplay, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.PlayArrow, "Replay", tint = c.inkMuted, modifier = Modifier.size(24.dp))
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            IconButton(onClick = onPreviousMistake, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.SkipPrevious, stringResource(R.string.report_skip_prev_mistake), tint = c.inkMuted, modifier = Modifier.size(24.dp))
+            }
+            TextButton(onClick = onFirstMistake) {
+                Text("First mistake", color = c.accent, fontSize = 12.sp)
+            }
+            IconButton(onClick = onNextMistake, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.Filled.SkipNext, stringResource(R.string.report_skip_next_mistake), tint = c.inkMuted, modifier = Modifier.size(24.dp))
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { onSetSpeed(0.75f) }) { Text("0.75x", color = if (speed == 0.75f) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = { onSetSpeed(1f) }) { Text("1x", color = if (speed == 1f) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = { onSetSpeed(1.25f) }) { Text("1.25x", color = if (speed == 1.25f) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = { onSetSpeed(1.5f) }) { Text("1.5x", color = if (speed == 1.5f) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = { onSetSpeed(2f) }) { Text("2x", color = if (speed == 2f) c.accent else c.inkMuted, fontSize = 11.sp) }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onToggleLoop) { Text(if (loop) "Loop on" else "Loop", color = if (loop) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = onToggleMute) { Text(if (muted) "Muted" else "Volume", color = if (muted) c.accent else c.inkMuted, fontSize = 11.sp) }
+            Slider(
+                value = if (muted) 0f else volume,
+                onValueChange = onSetVolume,
+                valueRange = 0f..1f,
+                enabled = !muted,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AudioStat(
+                label = stringResource(R.string.report_stat_duration),
+                value = formatClock(durMs),
+                c = c,
+                modifier = Modifier.weight(1f),
+            )
+            AudioStat(
+                label = stringResource(R.string.report_legend_wrong),
+                value = wrongs.size.toString(),
+                c = c,
+                modifier = Modifier.weight(1f),
+            )
+            AudioStat(
+                label = stringResource(R.string.report_band_first),
+                value = firstLetterCount.toString(),
+                c = c,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (durMs > 0) {
+            Spacer(Modifier.height(12.dp))
             var scrub by remember { mutableStateOf<Float?>(null) }
             Slider(
                 value = (scrub ?: posMs.toFloat()).coerceIn(0f, durMs.toFloat()),
@@ -975,11 +1269,56 @@ private fun SessionAudioCard(
                 },
                 valueRange = 0f..durMs.toFloat(),
                 enabled = true,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
 }
 
+@Composable
+private fun AudioStat(
+    label: String,
+    value: String,
+    c: IqraColors,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.ground)
+            .padding(10.dp),
+    ) {
+        Text(label, fontSize = 10.sp, color = c.inkFaint, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            value,
+            fontSize = 14.sp,
+            color = c.ink,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun formatClock(ms: Int): String {
+    val totalSec = ms.coerceAtLeast(0) / 1000
+    val min = totalSec / 60
+    val sec = totalSec % 60
+    return "$min:" + sec.toString().padStart(2, '0')
+}
+
+private fun applyPlayerSettings(
+    player: android.media.MediaPlayer,
+    speed: Float,
+    volume: Float,
+    loop: Boolean,
+) {
+    runCatching {
+        player.setPlaybackParams(android.media.PlaybackParams().setSpeed(speed))
+    }
+    runCatching { player.setVolume(volume, volume) }
+    runCatching { player.isLooping = loop }
+}
 
 /**
  * Where in their words the blame landed, on a v2 record - the card the
@@ -1068,14 +1407,14 @@ private fun RecitationLogCard(
     hear: (String, Int, Int) -> Unit,
     onOpenConsole: () -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
     // The log's control: a review pass usually wants the misses; the full
     // walk stays one tap away. Off by default, so the card opens exactly as
     // it always did.
-    var wrongOnly by rememberSaveable { mutableStateOf(false) }
+    var wrongOnly by remember { mutableStateOf(false) }
     // The drill-down: one wrong word unfolds its evidence at a time - the
     // list stays scannable, the proof one tap deep. (توسيعًا وتدليلًا)
-    var openKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var openKey by remember { mutableStateOf<String?>(null) }
     val timedAll = r.wordRows.filter { it.wt != null }.sortedBy { it.wt }
     val untimedAll = r.wordRows.filter { it.wt == null }
     val timed = if (wrongOnly) timedAll.filter { it.st == "WRONG" } else timedAll

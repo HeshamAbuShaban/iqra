@@ -1,6 +1,5 @@
 package com.iqra.quran.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -58,9 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -599,31 +596,16 @@ private fun TestHeroCard(surah: Int, onTest: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = c.accent.copy(alpha = 0.10f)),
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(48.dp)) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        0f to c.goldBright,
-                        0.20f to c.accent.copy(alpha = 0.85f),
-                        1f to Color.Transparent,
-                        center = center,
-                        radius = size.minDimension * 0.5f,
-                    ),
-                    radius = size.minDimension * 0.32f,
-                )
-                drawCircle(
-                    color = c.accent.copy(alpha = 0.5f),
-                    radius = size.minDimension * 0.46f,
-                    center = center,
-                    style = Stroke(width = 1.5.dp.toPx()),
-                )
-                drawCircle(
-                    color = c.gold.copy(alpha = 0.32f),
-                    radius = size.minDimension * 0.37f,
-                    center = center,
-                    style = Stroke(width = 1.dp.toPx()),
-                )
+            Surface(
+                shape = IqraShape.card,
+                color = c.surfaceHigh,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Mic, null, tint = c.accent, modifier = Modifier.size(22.dp))
+                }
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     stringResource(R.string.home_test_title),
@@ -654,7 +636,7 @@ fun SectionHeader(title: String, count: Int, madani: Boolean) {
             modifier = Modifier.size(10.dp),
         ) {}
         Spacer(Modifier.width(8.dp))
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.width(8.dp))
         Text("· $count", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
     }
@@ -677,7 +659,7 @@ fun SurahRow(
         Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onOpen(s.number, openPage) },
         shape = IqraShape.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = CircleShape, color = accent.copy(alpha = 0.16f), modifier = Modifier.size(42.dp)) {
@@ -750,7 +732,7 @@ fun JuzList(
                     .clickable { onOpen(surah?.number ?: 1, j.startPage) },
                 shape = IqraShape.card,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
@@ -853,7 +835,7 @@ fun BookmarkList(
                     },
                     shape = IqraShape.card,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Bookmark, null, tint = MaterialTheme.colorScheme.secondary)
@@ -901,7 +883,7 @@ fun BookmarkList(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onOpen(info?.number ?: 1, page) },
                 shape = IqraShape.card,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Bookmark, null, tint = MaterialTheme.colorScheme.secondary)

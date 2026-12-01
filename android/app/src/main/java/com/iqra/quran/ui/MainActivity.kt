@@ -538,6 +538,10 @@ private fun ExpectedWordsLine(
     // are the two places the setting applies, and they must agree.
     val scale = ReaderPrefs.fontScale(LocalContext.current)
     val b = AnnotatedString.Builder()
+    // Hoist stable reads out of the per-word loop: one prefs read, one
+    // advisory policy, one scale. Keeps `ExpectedWordsLine` cheap on scroll.
+    val ctx = LocalContext.current
+    val showInFlowNotes = ReaderPrefs.advisoryDisplay(ctx) == ReaderPrefs.AdvisoryDisplay.IN_FLOW
     words.forEachIndexed { i, w ->
         val key = "${w.surah}:${w.verse}:${w.wordInVerse}"
         val st = statusMap[key]
@@ -545,8 +549,7 @@ private fun ExpectedWordsLine(
         val isPlayed = gi != null && gi <= playHead
         val isHead = gi != null && gi == playHead
         val isCur = key == currentKey
-        val hasNote = advisories[key] != null &&
-            ReaderPrefs.advisoryDisplay(LocalContext.current) == ReaderPrefs.AdvisoryDisplay.IN_FLOW
+        val hasNote = advisories[key] != null && showInFlowNotes
         val fg = when {
             st == null && hasNote -> amberColor
             st == null -> Chrome.OnChrome
@@ -607,12 +610,11 @@ internal fun PulseDot(color: Color = wrongColor, label: String? = null) {
 
 @Composable
 fun SplashScreen() {
-    val t = rememberInfiniteTransition(label = "splash")
-    val a by t.animateFloat(
-        0.3f, 1f,
-        infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "splash-a",
-    )
+    // Cheap cold-start splash: no infinite animation frames, no indeterminate
+    // progress re-layout. The app releases `loading` as soon as QuranData is
+    // ready; heavy Mushaf/glyph/search work continues in background. No fake
+    // percentage. One solid surface; `android:windowBackground` splash still
+    // applies before Compose. `unslop`: no looping/glow, quiet chrome.
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
@@ -623,20 +625,20 @@ fun SplashScreen() {
                 color = goldColor,
                 fontFamily = quranFont,
                 fontSize = 40.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 "ٱقْرَأْ",
-                color = goldColor.copy(alpha = a),
+                color = goldColor.copy(alpha = 0.72f),
                 fontFamily = quranFont,
-                fontSize = 26.sp,
+                fontSize = 24.sp,
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             LinearProgressIndicator(
-                modifier = Modifier.width(120.dp),
+                modifier = Modifier.width(96.dp),
                 color = accentColor,
-                trackColor = accentColor.copy(alpha = 0.2f),
+                trackColor = accentColor.copy(alpha = 0.16f),
             )
         }
     }

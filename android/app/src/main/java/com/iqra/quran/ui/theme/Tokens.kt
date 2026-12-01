@@ -50,6 +50,9 @@ enum class IqraTheme(val id: Int, val labelRes: Int, val blurbRes: Int) {
 
     /** Highest contrast. For bright light or a screen you are squinting at. */
     HighContrast(3, R.string.theme_high_contrast, R.string.theme_high_contrast_blurb),
+
+    /** Fancy light: warm ivory paper, ink, teal, gold; no glare. */
+    FancyLight(4, R.string.theme_fancy_light, R.string.theme_fancy_light_blurb),
     ;
 
     companion object {
@@ -210,6 +213,32 @@ object IqraPalettes {
         chartEmpty = Color(0x14FFFFFF),
     )
 
+    val fancyLight = IqraColors(
+        // Warm ivory paper, not pure white; ink not pure black; quiet teal +
+        // gold accents; subtle panel steps; no gradients, no glow. One light
+        // `lightColorScheme`. Word states remain semantic.
+        ground = Color(0xFFF6F1E7),
+        surface = Color(0xFFFFFDF7),
+        surfaceHigh = Color(0xFFF0E8D8),
+        hairline = Color(0xFFD8CCB5),
+        accent = Color(0xFF0F766E),
+        accentSoft = Color(0x1F0F766E),
+        gold = Color(0xFF9A6700),
+        goldBright = Color(0xFFB8860B),
+        ink = Color(0xFF1C1A17),
+        inkMuted = Color(0xFF5C574D),
+        inkFaint = Color(0xFF8A8274),
+        wordGood = Color(0xFF184D3B),
+        wordBad = Color(0xFFB3261E),
+        wordUnknown = Color(0xFF6F685C),
+        wordCurrent = Color(0xFF8A5A00),
+        series1 = Color(0xFF0F766E),
+        series2 = Color(0xFF9A6700),
+        chartGood = Color(0xFF0F766E),
+        chartBad = Color(0xFFC2410C),
+        chartEmpty = Color(0x14000000),
+    )
+
     val highContrast = IqraColors(
         ground = Color(0xFF000000),
         surface = Color(0xFF0C1416),
@@ -238,6 +267,7 @@ object IqraPalettes {
         IqraTheme.InkAndSilver -> inkAndSilver
         IqraTheme.Parchment -> parchment
         IqraTheme.HighContrast -> highContrast
+        IqraTheme.FancyLight -> fancyLight
     }
 }
 
