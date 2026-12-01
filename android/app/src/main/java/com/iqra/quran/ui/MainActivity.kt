@@ -4,6 +4,7 @@ import com.iqra.quran.R
 import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.drawable.ColorDrawable
 import android.graphics.RectF
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -97,6 +98,8 @@ import kotlin.math.max
 import kotlin.math.min
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -116,6 +119,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.shadow
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.iqra.quran.data.AudioPrefs
@@ -160,6 +164,20 @@ class MainActivity : ComponentActivity() {
         // Before the first composition reads a setting, so a migrated value is
         // never briefly the old one on screen.
         ReaderPrefs.migrate(this)
+        // Paint the window with the chosen paper before Compose exists, and
+        // choose bar icons for it. `windowBackground` used to be a fixed
+        // #15151A with no light-bar flag, so FancyLight opened with black
+        // bands above and below an ivory page. This is the cold-start half;
+        // the SideEffect inside setContent keeps it true when the theme
+        // changes while the app is running.
+        val startupCols = IqraPalettes.of(ReaderPrefs.theme(this))
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        window.setBackgroundDrawable(ColorDrawable(startupCols.ground.toArgb()))
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = startupCols.isLight
+            isAppearanceLightNavigationBars = startupCols.isLight
+        }
         setContent {
             // The theme is read here, above everything, so a change repaints the
             // whole app and every CompositionLocal below it - including the charts
@@ -197,6 +215,20 @@ class MainActivity : ComponentActivity() {
             }
 
             val cols = remember(t) { IqraPalettes.of(t) }
+            // Keep the system bars on the same paper as the page, and flip the
+            // icon appearance when a light theme is selected. Without this the
+            // window kept the cold-start background and light theme opened
+            // under black bands.
+            val windowView = LocalView.current
+            SideEffect {
+                this@MainActivity.window.statusBarColor = Color.Transparent.toArgb()
+                this@MainActivity.window.navigationBarColor = Color.Transparent.toArgb()
+                this@MainActivity.window.setBackgroundDrawable(ColorDrawable(cols.ground.toArgb()))
+                WindowCompat.getInsetsController(this@MainActivity.window, windowView).apply {
+                    isAppearanceLightStatusBars = cols.isLight
+                    isAppearanceLightNavigationBars = cols.isLight
+                }
+            }
             // The recitation screen may paint with a theme of its own. Derived
             // from its own palette, not from `cols`, so the override is a real
             // palette change rather than a tint of the app's - which is what
@@ -1482,6 +1514,13 @@ fun ReaderScreen(
     // moving the reader (lock follow, search deep link, handoff latch). Treating
     // those as a swipe meant the app could arm its own surah change.
     var userTurned by remember { mutableStateOf(false) }
+    // The page number this screen itself asked the pager to show. A
+    // programmatic animateScrollToPage also drives isScrollInProgress, and the
+    // effect below marked every such scroll as a USER turn. The app could then
+    // arm its own surah handoff from a page it had just followed to - the exact
+    // "surah changes without the reciter asking" failure the comment above
+    // promises cannot happen. One-shot: consumed by the page-settled effect.
+    var programmaticPage by remember { mutableIntStateOf(-1) }
 
     LaunchedEffect(startPage) {
         if (startPage != null) vm.jumpToPage(startPage)
@@ -1555,6 +1594,7 @@ fun ReaderScreen(
         // only between gestures, so an in-progress scroll means the reader's
         // finger owns this page; the effect re-runs when the drag settles.
         if (!pagerState.isScrollInProgress && targetIdx != pagerState.currentPage) {
+            programmaticPage = target
             pagerState.animateScrollToPage(targetIdx)
         }
         // Saved as the page actually followed, not the lock's page, so "resume"
@@ -1578,7 +1618,13 @@ fun ReaderScreen(
     }
     LaunchedEffect(pagerState.currentPage) {
         val page = pagerState.currentPage + 1
-        val byUser = userTurned
+        // Consume the one-shot target before deciding. A follow animation
+        // raises isScrollInProgress just like a finger does, so userTurned
+        // alone cannot tell them apart; the page this effect was asked to
+        // reach can.
+        val wasProgrammatic = page == programmaticPage
+        if (wasProgrammatic) programmaticPage = -1
+        val byUser = userTurned && !wasProgrammatic
         userTurned = false
         vm.setCurrentPage(page)
         if (byUser) vm.onUserPageTurn(page)

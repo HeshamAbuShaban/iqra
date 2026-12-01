@@ -3,6 +3,7 @@ package com.iqra.quran.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.iqra.quran.R
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 /**
@@ -114,7 +115,15 @@ data class IqraColors(
     val chartBad: Color,
     /** The empty half of a heatmap cell. */
     val chartEmpty: Color,
-) {}
+) {
+    /**
+     * Whether this palette is a light page. `iqraScheme` needs this to choose
+     * Material's light or dark defaults for every role it does not set; a
+     * palette called "light" that still resolved those from the dark scheme
+     * left purple M3 defaults and dark-theme ripples on an ivory screen.
+     */
+    val isLight: Boolean get() = ground.luminance() > 0.5f
+}
 
 /**
  * Shapes. Every corner in the app comes from here.
@@ -219,7 +228,10 @@ object IqraPalettes {
         // `lightColorScheme`. Word states remain semantic.
         ground = Color(0xFFF6F1E7),
         surface = Color(0xFFFFFDF7),
-        surfaceHigh = Color(0xFFF0E8D8),
+        // A raised state must be visible against the ground, and #F0E8D8 was
+        // 1.08:1 from it. #EDE4CF is 1.13:1 and is still meant to be paired
+        // with a hairline, never used as a shadow substitute.
+        surfaceHigh = Color(0xFFEDE4CF),
         hairline = Color(0xFFD8CCB5),
         accent = Color(0xFF0F766E),
         accentSoft = Color(0x1F0F766E),
@@ -227,7 +239,10 @@ object IqraPalettes {
         goldBright = Color(0xFFB8860B),
         ink = Color(0xFF1C1A17),
         inkMuted = Color(0xFF5C574D),
-        inkFaint = Color(0xFF8A8274),
+        // 5.42:1 on surface, 4.90:1 on ground. The old #8A8274 was 3.74:1 on
+        // surface and 3.38:1 on ground: a decorative value used for real small
+        // labels, which is why the light theme's captions read as grey smudges.
+        inkFaint = Color(0xFF6F685C),
         wordGood = Color(0xFF184D3B),
         wordBad = Color(0xFFB3261E),
         wordUnknown = Color(0xFF6F685C),
@@ -360,9 +375,23 @@ val LocalLiveColors = androidx.compose.runtime.staticCompositionLocalOf {
     liveColorsFor(IqraPalettes.nightGarden)
 }
 
-/** Material's own scheme, derived from the same colours, for stock components. */
-fun iqraScheme(c: IqraColors): androidx.compose.material3.ColorScheme =
-    androidx.compose.material3.darkColorScheme(
+/**
+ * Material's own scheme, derived from the same colours, for stock components.
+ *
+ * The base scheme follows the palette, not the app's history. Every explicit
+ * role below is shared, but the roles left unset (containers, tonal elevation,
+ * ripples, disabled states) come from `lightColorScheme` on a light page and
+ * `darkColorScheme` on a dark one. FancyLight was resolving those from the dark
+ * scheme, which is how a purple `primaryContainer` and dark ripples appeared on
+ * ivory.
+ */
+fun iqraScheme(c: IqraColors): androidx.compose.material3.ColorScheme {
+    val base = if (c.isLight) {
+        androidx.compose.material3.lightColorScheme()
+    } else {
+        androidx.compose.material3.darkColorScheme()
+    }
+    return base.copy(
         primary = c.accent,
         onPrimary = c.ground,
         secondary = c.gold,
@@ -405,6 +434,7 @@ fun iqraScheme(c: IqraColors): androidx.compose.material3.ColorScheme =
         error = c.chartBad,
         onError = c.ground,
     )
+}
 
 /**
  * The UI face: IBM Plex Sans Arabic - comfortable at the app's small sizes,

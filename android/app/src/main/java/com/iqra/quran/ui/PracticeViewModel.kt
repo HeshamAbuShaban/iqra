@@ -2200,7 +2200,11 @@ private fun computeWindow(): List<Int> {
         }
         lastAdvanceAt = now
         speechFramesSinceAdvance = 0
-        handoffPageShown = false
+        // Do NOT clear the page latch on an ordinary ayah move. At the surah's
+        // last ayah a noisy lock can step back and forward; clearing here made
+        // the next poll re-latch the next surah's page, so the reader saw the
+        // page turn and return repeatedly. The latch is cleared where the
+        // surah actually changes: loadSurah(), the handoff, and session start.
         lockedAyah = next
         // A reversal is a move whose direction differs from the previous
         // move's: ping-ponging is exactly what the back-coverage gate exists
@@ -2484,6 +2488,11 @@ private fun computeWindow(): List<Int> {
         val pages = _mushaf.value ?: return
         sessionStatuses.clear()
         _sessionEpoch.value = _sessionEpoch.value + 1
+        // The page latch is a statement about the surah being left. Entering a
+        // different surah invalidates it. This is its single reset point for
+        // navigation; session start and handoff also clear it for their own
+        // reasons.
+        handoffPageShown = false
         activeSurah = surah
         _scopeSurah.value = surah
         val all = Mushaf.wordsForSurah(pages, surah)
@@ -4263,15 +4272,24 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     PhonemeMapper.align(obs, cand).coverage
                 } else 0f
                 handoffShowCov = candCov
-                // LATCH. Coverage is noisy frame to frame, so gating the page on
-                // a coverage threshold alone makes it flap: the reader sees the
-                // page jump to the next surah and back, once per few frames,
-                // which is the "fast pace page switching" reported on device.
-                // Once we have shown the next surah's opening there is nothing
-                // to go back to - the lock is on the last ayah of this one, so
-                // versePage[lockedAyah] is this surah's page, and the two
-                // disagree every frame until the handoff actually lands.
-                if (!handoffPageShown && candCov >= HANDOFF_SHOW_COV) {
+                // LATCH, and HOLD. Coverage is noisy frame to frame, so gating
+                // the page on a coverage threshold alone makes it flap: the
+                // reader sees the page jump to the next surah and back, once
+                // per few frames, which is the "fast pace page switching"
+                // reported on device.
+                //
+                // Holding matters as much as latching. `page` starts as
+                // versePage[lockedAyah], which is still THIS surah's page while
+                // the lock sits on its last ayah. A latched flag that only
+                // suppressed the forward assignment therefore reverted the page
+                // on the very next poll: diag.log 50714 shows
+                // `page publish 1 → 2 (scope=1:7)` followed in the same
+                // millisecond by `page publish 2 → 1`, and the pager animated
+                // both ways. Once the next surah's opening is on screen, keep
+                // it there until the handoff lands or the session restarts.
+                if (handoffPageShown) {
+                    firstPageOfSurah(activeSurah + 1)?.let { page = it }
+                } else if (candCov >= HANDOFF_SHOW_COV) {
                     firstPageOfSurah(activeSurah + 1)?.let {
                         page = it
                         handoffPageShown = true
