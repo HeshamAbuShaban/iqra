@@ -1,6 +1,7 @@
 package com.iqra.quran.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
@@ -25,19 +26,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import com.iqra.quran.data.AudioPrefs
 import com.iqra.quran.data.PracticeLog
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.ViewModule
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
@@ -107,6 +106,9 @@ fun HomeScreen(
 ) {
     val data = vm.data.collectAsStateWithLifecycle().value ?: return
     var tab by rememberSaveable { mutableStateOf(HomeTab.Surahs) }
+    // Hoisted so the layout toggle can live in the tab row instead of owning a
+    // dead 48dp band of its own above the list.
+    var surahView by rememberSaveable { mutableStateOf(SurahView.List) }
     // surahList() rebuilds all 114 SurahInfo objects on every call, so it is
     // built once here and handed down rather than each child rebuilding its own
     // copy. HomeScreen recomposes on every keystroke in the search field, which
@@ -119,7 +121,7 @@ fun HomeScreen(
         // disclaimer. One wordmark, one search field, one tab underline.
         Row(
             Modifier.fillMaxWidth().statusBarsPadding()
-                .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -131,9 +133,16 @@ fun HomeScreen(
             Spacer(Modifier.weight(1f))
             if (lastRead != null) {
                 // Resuming is a navigation decision, so it lives here - on
-                // home - rather than inside the reading surface.
+                // home - rather than inside the reading surface. A book, not a
+                // clock: the clock duplicated the practice log and said
+                // "history" when the action is "go back to reading".
                 IconButton(onClick = onResume) {
-                    Icon(Icons.Outlined.History, stringResource(R.string.home_cd_last_read), tint = cs.onSurface.copy(alpha = 0.55f))
+                    Icon(
+                        Icons.Outlined.AutoStories,
+                        stringResource(R.string.home_cd_last_read),
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
             // Three doors, not five. Data files and the engine check are
@@ -141,10 +150,20 @@ fun HomeScreen(
             // and a header of unlabeled icons was reading as clutter rather
             // than navigation.
             IconButton(onClick = onProgress) {
-                Icon(Icons.Outlined.ShowChart, stringResource(R.string.home_cd_practice), tint = cs.onSurface.copy(alpha = 0.55f))
+                Icon(
+                    Icons.Outlined.ShowChart,
+                    stringResource(R.string.home_cd_practice),
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
             }
             IconButton(onClick = onSettings) {
-                Icon(Icons.Outlined.Tune, stringResource(R.string.home_cd_settings), tint = cs.onSurface.copy(alpha = 0.55f))
+                Icon(
+                    Icons.Outlined.Tune,
+                    stringResource(R.string.home_cd_settings),
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
 
@@ -158,28 +177,31 @@ fun HomeScreen(
                 Text(
                     stringResource(R.string.home_search_hint),
                     fontSize = 14.sp,
-                    color = cs.onSurface.copy(alpha = 0.45f),
+                    color = cs.onSurfaceVariant,
                 )
             },
             singleLine = true,
-            shape = IqraShape.pill,
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = cs.onSurface.copy(alpha = 0.5f)) },
+            shape = IqraShape.field,
+            leadingIcon = { Icon(Icons.Filled.Search, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp)) },
             trailingIcon = {
                 if (q.isNotEmpty()) {
                     IconButton(onClick = { q = "" }) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.home_cd_clear), tint = cs.onSurface.copy(alpha = 0.5f))
+                        Icon(Icons.Outlined.Close, stringResource(R.string.home_cd_clear), tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                 }
             },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = cs.primary,
-                unfocusedBorderColor = cs.onSurface.copy(alpha = 0.18f),
+                unfocusedBorderColor = cs.outline,
+                focusedContainerColor = cs.surface,
+                unfocusedContainerColor = cs.surface,
             ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .heightIn(min = 52.dp),
         )
 
         val trimmed = q.trim()
@@ -213,9 +235,15 @@ fun HomeScreen(
             return@Column
         }
 
-        HomeTabRow(tab) { tab = it }
+        HomeTabRow(
+            selected = tab,
+            view = surahView,
+            onViewChange = {
+                surahView = if (surahView == SurahView.List) SurahView.Grid else SurahView.List
+            },
+        ) { tab = it }
         when (tab) {
-            HomeTab.Surahs -> SurahIndex(vm, lastRead, data, onOpen, surahs, onTest, onRecite, onListen, onProgress)
+            HomeTab.Surahs -> SurahIndex(vm, lastRead, data, onOpen, surahs, onTest, onRecite, onListen, onProgress, surahView)
             HomeTab.Juz -> JuzList(vm, data, onOpen)
             HomeTab.Bookmarks -> BookmarkList(vm, data, onOpen, onOpenAyah)
         }
@@ -265,33 +293,36 @@ private fun SearchResults(
                                 ?: surah?.startPage ?: 1
                             onOpenAyah(h.surah, p, h.ayah)
                         }
-                        .padding(horizontal = 18.dp, vertical = 11.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .heightIn(min = 64.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         "${h.surah}:${h.ayah}",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.width(52.dp),
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.width(48.dp),
                     )
                     Column(Modifier.weight(1f)) {
+                        val previewSize = (17f * scale).coerceAtLeast(16f)
                         Text(
                             v?.textUthmani?.take(90) ?: "",
                             fontFamily = quranFont,
-                            fontSize = (17 * scale).sp,
+                            fontSize = previewSize.sp,
+                            lineHeight = (previewSize * 1.6f).sp,
                             color = cs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             surah?.nameEn ?: "",
-                            fontSize = 10.sp,
-                            color = cs.onSurface.copy(alpha = 0.5f),
+                            fontSize = 12.sp,
+                            color = cs.onSurfaceVariant,
                         )
                     }
                 }
-                HorizontalDivider(color = cs.onSurface.copy(alpha = 0.07f))
+                HorizontalDivider(color = cs.outline)
             }
         }
         if (surahHits.isEmpty() && ayahHits.isEmpty()) {
@@ -301,19 +332,25 @@ private fun SearchResults(
 }
 
 @Composable
-fun HomeTabRow(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
+fun HomeTabRow(
+    selected: HomeTab,
+    view: SurahView = SurahView.List,
+    onViewChange: () -> Unit = {},
+    onSelect: (HomeTab) -> Unit,
+) {
+    val c = LocalIqraColors.current
     val tabs = HomeTab.values()
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         tabs.forEach { t ->
             val sel = t == selected
-            Box(
-                Modifier.weight(1f).padding(horizontal = 2.dp).clip(IqraShape.pill)
-                    .background(
-                        if (sel) MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-                        else Color.Transparent,
-                    )
-                    .clickable(role = Role.Tab) { onSelect(t) }.padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center,
+            Column(
+                Modifier.weight(1f).clip(IqraShape.field)
+                    .clickable(role = Role.Tab) { onSelect(t) }
+                    .padding(top = 8.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     when (t) {
@@ -322,10 +359,29 @@ fun HomeTabRow(selected: HomeTab, onSelect: (HomeTab) -> Unit) {
                         HomeTab.Bookmarks -> stringResource(R.string.home_tab_saved)
                     },
                     fontSize = 14.sp,
-                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (sel) MaterialTheme.colorScheme.secondary
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal,
+                    color = if (sel) c.ink else c.inkMuted,
                     maxLines = 1,
+                )
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    Modifier.width(24.dp).height(2.dp)
+                        .background(if (sel) c.accent else Color.Transparent, IqraShape.pill),
+                )
+            }
+        }
+        // The layout toggle used to own a 48dp row above the list. It belongs
+        // to the Surahs tab, where it changes something.
+        if (selected == HomeTab.Surahs) {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onViewChange),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (view == SurahView.List) Icons.Filled.ViewModule else Icons.Filled.ViewList,
+                    stringResource(R.string.home_cd_toggle_layout),
+                    tint = c.inkFaint,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -344,10 +400,10 @@ fun SurahIndex(
     onRecite: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onListen: (Int, Int) -> Unit = { _, _ -> },
     onProgress: () -> Unit = {},
+    view: SurahView = SurahView.List,
 ) {
     // `surahs` arrives prebuilt from HomeScreen. The default keeps this
     // composable usable on its own without forcing every caller to remember it.
-    var view by rememberSaveable { mutableStateOf(SurahView.List) }
     // Filtering is driven by the single search field on HomeScreen; this
     // composable used to carry a second one and home rendered two boxes.
     val filtered = surahs
@@ -368,19 +424,6 @@ fun SurahIndex(
         lastRead?.let { (num, page) -> surahs.firstOrNull { it.number == num }?.let { it to page } }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { view = if (view == SurahView.List) SurahView.Grid else SurahView.List }) {
-                Icon(
-                    if (view == SurahView.List) Icons.Filled.ViewModule else Icons.Filled.ViewList,
-                    stringResource(R.string.home_cd_toggle_layout),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
         Box(Modifier.fillMaxSize().weight(1f)) {
             if (view == SurahView.List) {
                 LazyColumn(
@@ -392,6 +435,7 @@ fun SurahIndex(
                         val targetPage = continueInfo?.second ?: 1
                         TestHeroCard(
                             surah = target,
+                            surahName = continueInfo?.first?.name,
                             onTest = { onTest(target, anchorOn(target, targetPage)) },
                         )
                     }
@@ -420,6 +464,7 @@ fun SurahIndex(
                         val targetPage = continueInfo?.second ?: 1
                         TestHeroCard(
                             surah = target,
+                            surahName = continueInfo?.first?.name,
                             onTest = { onTest(target, anchorOn(target, targetPage)) },
                         )
                     }
@@ -427,7 +472,10 @@ fun SurahIndex(
                     item { ResumeDoorsRow(vm, surahs, continueInfo, onOpen, onRecite, onListen) }
                     item { RecentMiniCard(surahs, onOpenLog = onProgress) }
                     items(gridRows, key = { it.first().number }) { row ->
-                        Row(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             row.forEach { s ->
                                 Box(Modifier.weight(1f)) { SurahGridCell(s, lastRead, onOpen) }
                             }
@@ -476,7 +524,8 @@ private fun ResumeDoorsRow(
         DoorTile(
             label = stringResource(R.string.home_doors_read),
             place = continueInfo?.let { (info, page) ->
-                info.displayName(LocalConfiguration.current) + " · " + n(page)
+                info.displayName(LocalConfiguration.current) + " · " +
+                    stringResource(R.string.home_door_page, n(page))
             },
             active = continueInfo != null,
             c = c,
@@ -485,7 +534,8 @@ private fun ResumeDoorsRow(
         DoorTile(
             label = stringResource(R.string.home_doors_recite),
             place = reciteInfo?.let { (info, ay, _) ->
-                info.displayName(LocalConfiguration.current) + " · " + n(ay)
+                info.displayName(LocalConfiguration.current) + " · " +
+                    stringResource(R.string.home_door_ayah, n(ay))
             },
             active = reciteInfo != null,
             c = c,
@@ -514,18 +564,28 @@ private fun DoorTile(
 ) {
     Column(
         modifier
-            .clip(IqraShape.card)
-            .background(if (active) c.surface else c.surface.copy(alpha = 0.45f))
+            .heightIn(min = 72.dp)
+            .clip(IqraShape.row)
+            .background(if (active) c.surface else Color.Transparent)
+            .border(1.dp, c.hairline, IqraShape.row)
             .clickable(enabled = active, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
-        Text(label, fontSize = 10.sp, color = if (active) c.accent else c.inkFaint)
         Text(
-            place ?: "—",
-            fontSize = 12.sp, lineHeight = 16.sp, color = if (active) c.ink else c.inkFaint,
-            maxLines = 2,
-            modifier = Modifier.padding(top = 2.dp),
+            label,
+            fontSize = 12.sp,
+            color = if (active) c.inkMuted else c.inkFaint,
         )
+        if (place != null) {
+            Text(
+                place,
+                fontSize = 13.sp, lineHeight = 17.sp,
+                color = if (active) c.ink else c.inkFaint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }
 
@@ -550,95 +610,147 @@ private fun RecentMiniCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.practice_recent_title), fontSize = 11.sp, color = c.inkMuted)
+            Text(
+                stringResource(R.string.practice_recent_title),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = c.inkMuted,
+            )
             Text(
                 stringResource(R.string.home_log_all),
-                fontSize = 11.sp, color = c.accent,
-                modifier = Modifier.clickable(onClick = onOpenLog),
+                fontSize = 12.sp, color = c.accent,
+                modifier = Modifier.clickable(onClick = onOpenLog).padding(4.dp),
             )
         }
-        Spacer(Modifier.height(6.dp))
-        recent.forEach { r ->
+        Spacer(Modifier.height(8.dp))
+        recent.forEachIndexed { i, r ->
             Row(
                 Modifier.fillMaxWidth()
-                    .clip(IqraShape.chip)
+                    .height(48.dp)
+                    .clip(IqraShape.field)
                     .background(c.surface)
+                    .border(1.dp, c.hairline, IqraShape.field)
                     .clickable(onClick = onOpenLog)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // One narrow, right-aligned column so 100% and 96.6% line up.
+                // A dash means "no accuracy was recorded", never zero.
                 Text(
-                    r.accuracy?.let { pct1(it) } ?: "—",
-                    fontSize = 12.sp, color = c.accent,
+                    r.accuracy?.let { pct1(it) + "%" } ?: "—",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (r.accuracy == null) c.inkFaint else c.ink,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(52.dp),
                 )
-                Spacer(Modifier.width(9.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(
                     r.safePosition?.let { (sn, _) ->
                         surahs.firstOrNull { it.number == sn }
                             ?.displayName(LocalConfiguration.current)
-                    } ?: stringResource(R.string.practice_row_session, shortDateLocalized(r.dayKey, lang)),
-                    fontSize = 12.sp, color = c.ink,
+                    } ?: stringResource(R.string.home_session_fallback),
+                    fontSize = 13.sp, color = c.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Text(shortDateLocalized(r.dayKey, lang), fontSize = 10.sp, color = c.inkFaint)
+                Text(
+                    shortDateLocalized(r.dayKey, lang),
+                    fontSize = 12.sp,
+                    color = c.inkMuted,
+                )
             }
-            Spacer(Modifier.height(5.dp))
+            if (i != recent.lastIndex) Spacer(Modifier.height(4.dp))
         }
     }
 }
 
 @Composable
-private fun TestHeroCard(surah: Int, onTest: () -> Unit) {
+private fun TestHeroCard(
+    surah: Int,
+    surahName: String? = null,
+    onTest: () -> Unit,
+) {
     val c = LocalIqraColors.current
+    // The one object on the page. A real surface with a hairline, not a 10%
+    // accent wash: #DFE5DB against the ground was 1.04:1 and read as a smear.
+    // One microphone, one action; the trailing copy of the same icon is gone.
     Card(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(onClick = onTest),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            .clip(IqraShape.card)
+            .clickable(onClick = onTest)
+            .border(1.dp, c.hairline, IqraShape.card),
         shape = IqraShape.card,
-        colors = CardDefaults.cardColors(containerColor = c.accent.copy(alpha = 0.10f)),
+        colors = CardDefaults.cardColors(containerColor = c.surface),
     ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = IqraShape.card,
-                color = c.surfaceHigh,
-                modifier = Modifier.size(48.dp),
+        Row(
+            Modifier.fillMaxWidth().padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(c.accent),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Mic, null, tint = c.accent, modifier = Modifier.size(22.dp))
-                }
+                Icon(
+                    Icons.Filled.Mic,
+                    null,
+                    tint = c.surface,
+                    modifier = Modifier.size(20.dp),
+                )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
+                if (surahName != null) {
+                    Text(
+                        surahName,
+                        fontFamily = quranFont,
+                        fontSize = 15.sp,
+                        color = c.gold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
                 Text(
                     stringResource(R.string.home_test_title),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = c.ink,
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(R.string.home_test_blurb),
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     color = c.inkMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(Icons.Filled.Mic, null, tint = c.accent,
-                modifier = Modifier.size(22.dp))
         }
     }
 }
 
 @Composable
 fun SectionHeader(title: String, count: Int, madani: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Surface(
-            shape = CircleShape,
-            color = (if (madani) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.secondary).copy(alpha = 0.2f),
-            modifier = Modifier.size(10.dp),
-        ) {}
-        Spacer(Modifier.width(8.dp))
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.width(8.dp))
-        Text("· $count", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+    val c = LocalIqraColors.current
+    // No coloured dot: it repeated the section title and added another hue to
+    // a page that should spend colour in one place. The count is a number, so
+    // it is Latin and tabular, not a "· 32" string built in code.
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 24.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.ink)
+        Spacer(Modifier.weight(1f))
+        Text(
+            n(count),
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            color = c.inkMuted,
+        )
     }
 }
 
@@ -649,41 +761,65 @@ fun SurahRow(
     onOpen: (Int, Int) -> Unit,
 ) {
     val madani = s.revelationType == "Madani"
-    val accent = if (madani) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    val c = LocalIqraColors.current
     // The row resumes, it does not restart: tapping the surah you were last
     // reading opened its FIRST page, and the page you were actually on was
     // reachable only by hunting for it. The continue card knew better; the
     // rows now agree with it.
     val openPage = if (lastRead?.first == s.number) lastRead.second else s.startPage
     Card(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onOpen(s.number, openPage) },
-        shape = IqraShape.card,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .clip(IqraShape.row)
+            .clickable { onOpen(s.number, openPage) }
+            .border(1.dp, c.hairline, IqraShape.row),
+        shape = IqraShape.row,
+        colors = CardDefaults.cardColors(containerColor = c.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = accent.copy(alpha = 0.16f), modifier = Modifier.size(42.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("${s.number}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = accent)
-                }
-            }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // A 24dp number column, not a 42dp tinted disc. The disc was a
+            // third colour marker on every row; the number is the marker.
+            Text(
+                n(s.number),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                color = c.inkFaint,
+                modifier = Modifier.width(24.dp),
+            )
             Spacer(Modifier.width(12.dp))
+            if (lastRead?.first == s.number) {
+                // The resume state is visible, not only a tap target.
+                Box(
+                    Modifier.width(2.dp).height(24.dp)
+                        .background(c.accent, IqraShape.pill),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             Column(Modifier.weight(1f)) {
-                Text(s.name, fontFamily = quranFont, fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
+                Text(s.name, fontFamily = quranFont, fontSize = 20.sp, color = c.ink, maxLines = 1)
                 Spacer(Modifier.height(2.dp))
-                Text(s.nameEn, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
+                Text(
+                    s.nameEn,
+                    fontSize = 13.sp,
+                    color = c.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(
                         R.string.home_surah_meta,
                         stringResource(if (madani) R.string.home_section_madani else R.string.home_section_meccan),
-                        s.ayahCount, s.startPage, s.endPage, s.juz,
+                        n(s.ayahCount), n(s.startPage), n(s.endPage), n(s.juz),
                     ),
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                    color = c.inkMuted,
+                    maxLines = 1,
                 )
             }
-            Surface(shape = CircleShape, color = accent, modifier = Modifier.size(10.dp)) {}
         }
     }
 }
@@ -695,20 +831,53 @@ fun SurahGridCell(
     onOpen: (Int, Int) -> Unit,
 ) {
     val madani = s.revelationType == "Madani"
-    val accent = if (madani) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+    val c = LocalIqraColors.current
     val openPage = if (lastRead?.first == s.number) lastRead.second else s.startPage
     Column(
-        Modifier.padding(6.dp).fillMaxWidth().clickable { onOpen(s.number, openPage) }
-            .clip(IqraShape.card).background(MaterialTheme.colorScheme.surface).padding(12.dp),
+        Modifier.padding(bottom = 8.dp)
+            .fillMaxWidth()
+            .clip(IqraShape.field)
+            .clickable { onOpen(s.number, openPage) }
+            .background(c.surface)
+            .border(1.dp, c.hairline, IqraShape.field)
+            .heightIn(min = 84.dp)
+            .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(34.dp).background(accent.copy(alpha = 0.16f), CircleShape),
-        ) { Text("${s.number}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent) }
-        Spacer(Modifier.height(6.dp))
-        Text(s.name, fontFamily = quranFont, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, maxLines = 1)
-        Text(s.nameEn, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), textAlign = TextAlign.Center, maxLines = 1)
+        Box(Modifier.fillMaxWidth()) {
+            Text(
+                n(s.number),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                color = c.inkFaint,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+            if (madani) {
+                // The grid drops the Meccan/Madani section headers, so one
+                // 4dp gold dot carries that fact without a second disc hue.
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(4.dp)
+                        .background(c.gold, CircleShape),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            s.name,
+            fontFamily = quranFont,
+            fontSize = 18.sp,
+            color = c.ink,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+        Text(
+            s.nameEn,
+            fontSize = 12.sp,
+            color = c.inkMuted,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -720,6 +889,7 @@ fun JuzList(
 ) {
     val juz = remember { data.juzList() }
     val surahs = remember { data.surahList() }
+    val c = LocalIqraColors.current
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 12.dp),
         contentPadding = PaddingValues(bottom = 24.dp, top = 8.dp),
@@ -728,35 +898,40 @@ fun JuzList(
             val surah = surahs.firstOrNull { j.startPage in it.startPage..it.endPage }
             val endPage = juz.getOrNull(idx + 1)?.startPage?.minus(1) ?: 604
             Card(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                    .clickable { onOpen(surah?.number ?: 1, j.startPage) },
-                shape = IqraShape.card,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .clip(IqraShape.row)
+                    .clickable { onOpen(surah?.number ?: 1, j.startPage) }
+                    .border(1.dp, c.hairline, IqraShape.row),
+                shape = IqraShape.row,
+                colors = CardDefaults.cardColors(containerColor = c.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        modifier = Modifier.size(42.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                "${j.number}",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        n(j.number),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        color = c.inkMuted,
+                        modifier = Modifier.width(32.dp),
+                    )
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.home_juz_title, j.number), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                         Text(
-                            stringResource(R.string.home_juz_pages, j.startPage, endPage) +
+                            stringResource(R.string.home_juz_title, n(j.number)),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = c.ink,
+                        )
+                        Text(
+                            stringResource(R.string.home_juz_pages, n(j.startPage), n(endPage)) +
                                 if (j.surahNameEn.isNotEmpty()) " · ${j.surahNameEn}" else "",
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            color = c.inkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -775,6 +950,7 @@ fun BookmarkList(
     val pages by vm.bookmarks.collectAsStateWithLifecycle()
     val sorted = pages.sorted()
     val surahs = remember { data.surahList() }
+    val c = LocalIqraColors.current
     val ctx = LocalContext.current
     var ayahTick by remember { mutableStateOf(0) }
     val ayahKeys = remember(ayahTick) {
@@ -796,23 +972,23 @@ fun BookmarkList(
             Icon(
                 Icons.Filled.BookmarkBorder,
                 null,
-                tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
-                modifier = Modifier.size(56.dp),
+                tint = LocalIqraColors.current.inkFaint,
+                modifier = Modifier.size(32.dp),
             )
             Spacer(Modifier.height(12.dp))
             Text(
                 stringResource(R.string.home_bookmarks_empty_title),
                 fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium,
+                color = LocalIqraColors.current.ink,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 stringResource(R.string.home_bookmarks_empty_hint),
                 fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                color = LocalIqraColors.current.inkMuted,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 32.dp),
+                modifier = Modifier.padding(horizontal = 32.dp).widthIn(max = 280.dp),
             )
         }
         return
@@ -830,43 +1006,55 @@ fun BookmarkList(
                 val info = surahs.firstOrNull { it.number == s }
                 val text = remember(s, a) { vm.ayahText(s, a) }
                 Card(
-                    Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable {
-                        onOpenAyah(s, vm.pageOfVerse(s, a) ?: info?.startPage ?: 1, a)
-                    },
-                    shape = IqraShape.card,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        .clip(IqraShape.row)
+                        .clickable {
+                            onOpenAyah(s, vm.pageOfVerse(s, a) ?: info?.startPage ?: 1, a)
+                        }
+                        .border(1.dp, c.hairline, IqraShape.row),
+                    shape = IqraShape.row,
+                    colors = CardDefaults.cardColors(containerColor = c.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Bookmark, null, tint = MaterialTheme.colorScheme.secondary)
-                        Spacer(Modifier.width(12.dp))
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 stringResource(
                                     R.string.home_surah_ayah,
-                                    info?.nameEn ?: stringResource(R.string.home_surah_n, n(s)), a,
+                                    info?.nameEn ?: stringResource(R.string.home_surah_n, n(s)),
+                                    n(a),
                                 ),
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = c.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text,
-                                fontSize = 12.sp,
+                                fontSize = 14.sp,
                                 fontFamily = quranFont,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                color = c.inkMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        IconButton(onClick = {
-                            AyahBookmarks.toggle(ctx, s, a)
-                            ayahTick++
-                        }) {
+                        IconButton(
+                            onClick = {
+                                AyahBookmarks.toggle(ctx, s, a)
+                                ayahTick++
+                            },
+                            modifier = Modifier.size(40.dp),
+                        ) {
                             Icon(
                                 Icons.Filled.Delete,
                                 stringResource(R.string.home_cd_remove_ayah_bookmark),
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                tint = c.inkFaint,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
@@ -880,27 +1068,45 @@ fun BookmarkList(
         items(sorted, key = { it }) { page ->
             val info = surahs.firstOrNull { page in it.startPage..it.endPage }
             Card(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { onOpen(info?.number ?: 1, page) },
-                shape = IqraShape.card,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .clip(IqraShape.row)
+                    .clickable { onOpen(info?.number ?: 1, page) }
+                    .border(1.dp, c.hairline, IqraShape.row),
+                shape = IqraShape.row,
+                colors = CardDefaults.cardColors(containerColor = c.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Bookmark, null, tint = MaterialTheme.colorScheme.secondary)
-                    Spacer(Modifier.width(12.dp))
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.home_page_n, page), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                         Text(
-                            info?.let { stringResource(R.string.home_surah_juz, it.nameEn, it.juz) } ?: "",
+                            stringResource(R.string.home_page_n, n(page)),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = c.ink,
+                        )
+                        Text(
+                            info?.let {
+                                stringResource(R.string.home_surah_juz, it.nameEn, n(it.juz))
+                            } ?: "",
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            color = c.inkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = { vm.toggleBookmark(page) }) {
+                    IconButton(
+                        onClick = { vm.toggleBookmark(page) },
+                        modifier = Modifier.size(40.dp),
+                    ) {
                         Icon(
                             Icons.Filled.Delete,
                             stringResource(R.string.home_cd_remove_bookmark),
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            tint = c.inkFaint,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -914,9 +1120,9 @@ fun BookmarkList(
 private fun BookmarkSectionHeader(text: String) {
     Text(
         text,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-        modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp),
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+        color = LocalIqraColors.current.ink,
+        modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp),
     )
 }

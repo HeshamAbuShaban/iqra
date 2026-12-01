@@ -9,7 +9,7 @@
     <string name="home_cd_clear">مسح</string>
     <string name="home_section_surahs">السور</string>
     <string name="home_section_verses">الآيات</string>
-    <string name="home_empty_search">لا نتائج مطابقة.</string>
+    <string name="home_empty_search">لا نتائج</string>
     <string name="home_tab_surahs">السور</string>
     <string name="home_tab_juz">الأجزاء</string>
     <string name="home_tab_saved">العلامات</string>
@@ -17,26 +17,28 @@
     <string name="home_section_meccan">مكية</string>
     <string name="home_section_madani">مدنية</string>
     <string name="home_empty_surah_match">لا سورة مطابقة</string>
+    <string name="home_door_page">ص %1$s</string>
+    <string name="home_door_ayah">آية %1$s</string>
     <string name="home_doors_read">القراءة</string>
     <string name="home_doors_recite">التسميع</string>
     <string name="home_doors_listen">الاستماع</string>
-    <string name="home_log_all">السجل كاملًا ←</string>
+    <string name="home_log_all">كل الجلسات</string>
     <string name="home_continue_title">متابعة</string>
     <string name="home_continue_detail">%1$s  ·  صفحة %2$d  ·  %3$d آيات</string>
     <string name="home_test_title">تسميع من الذاكرة</string>
     <string name="home_test_blurb">تبقى الآية مخفية حتى تنطقها. نستمع ونقيّم كل كلمة.</string>
     <string name="home_surah_n">سورة %1$s</string>
-    <string name="home_surah_meta">%1$s · %2$d آيات · ص %3$d–%4$d · الجزء %5$d</string>
-    <string name="home_juz_title">الجزء %1$d</string>
-    <string name="home_juz_pages">ص %1$d–%2$d</string>
+    <string name="home_surah_meta">%1$s · %2$s آيات · ص %3$s–%4$s · الجزء %5$s</string>
+    <string name="home_juz_title">الجزء %1$s</string>
+    <string name="home_juz_pages">ص %1$s–%2$s</string>
     <string name="home_bookmarks_empty_title">لا علامات بعد</string>
     <string name="home_bookmarks_empty_hint">أيقونة الرأس تحفظ الصفحة، وورقة الآية تحفظ الآية.</string>
     <string name="home_bookmark_section_ayahs">الآيات</string>
     <string name="home_bookmark_section_pages">الصفحات</string>
-    <string name="home_surah_ayah">%1$s · آية %2$d</string>
+    <string name="home_surah_ayah">%1$s · آية %2$s</string>
     <string name="home_cd_remove_ayah_bookmark">إزالة علامة الآية</string>
-    <string name="home_page_n">صفحة %1$d</string>
-    <string name="home_surah_juz">%1$s · الجزء %2$d</string>
+    <string name="home_page_n">صفحة %1$s</string>
+    <string name="home_surah_juz">%1$s · الجزء %2$s</string>
     <string name="home_cd_remove_bookmark">إزالة العلامة</string>
 
     <!-- ===== اختيار التسميع ===== -->
@@ -117,6 +119,7 @@
     <string name="practice_delete_yes">احذف</string>
     <string name="practice_delete_no">أبقِها</string>
     <string name="practice_group_meta">%1$d كلمات · %2$d تكراراً</string>
+    <string name="home_session_fallback">جلسة</string>
     <string name="practice_row_session">جلسة · %1$s</string>
     <string name="practice_row_words_of">%1$s من %2$s كلمة</string>
     <string name="practice_row_words">%1$s كلمة</string>

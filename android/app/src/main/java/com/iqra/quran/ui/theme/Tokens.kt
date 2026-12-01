@@ -142,8 +142,13 @@ data class IqraColors(
  * action is a 56dp-high pill (28 radius).
  */
 object IqraShape {
-    val card = RoundedCornerShape(18.dp)    /** 50% on a shape makes a stadium, which is what "pill" has to mean. */
+    val card = RoundedCornerShape(18.dp)
+    /** 50% on a shape makes a stadium, which is what "pill" has to mean. */
     val pill = RoundedCornerShape(percent = 50)
+    /** A list row or a compact panel. */
+    val row = RoundedCornerShape(14.dp)
+    /** A text field, a grid cell, a compact control. */
+    val field = RoundedCornerShape(12.dp)
     /** A selectable chip in a FlowRow: 16dp, the radius six of the app's chip implementations had already converged on. */
     val chip = RoundedCornerShape(16.dp)
 }

@@ -10,7 +10,7 @@
     <string name="home_cd_clear">Clear</string>
     <string name="home_section_surahs">Surahs</string>
     <string name="home_section_verses">Verses</string>
-    <string name="home_empty_search">Nothing matched.</string>
+    <string name="home_empty_search">No matches</string>
     <string name="home_tab_surahs">Surahs</string>
     <string name="home_tab_juz">Juz</string>
     <string name="home_tab_saved">Saved</string>
@@ -18,26 +18,28 @@
     <string name="home_section_meccan">Meccan</string>
     <string name="home_section_madani">Madani</string>
     <string name="home_empty_surah_match">No surah matches</string>
+    <string name="home_door_page">p %1$s</string>
+    <string name="home_door_ayah">ayah %1$s</string>
     <string name="home_doors_read">Read</string>
     <string name="home_doors_recite">Recite</string>
     <string name="home_doors_listen">Listen</string>
-    <string name="home_log_all">the full log →</string>
+    <string name="home_log_all">All sessions</string>
     <string name="home_continue_title">Continue</string>
     <string name="home_continue_detail">%1$s  ·  Page %2$d  ·  %3$d verses</string>
     <string name="home_test_title">Recite from memory</string>
     <string name="home_test_blurb">The verse stays hidden until you say it. We listen and grade each word.</string>
     <string name="home_surah_n">Surah %1$s</string>
-    <string name="home_surah_meta">%1$s · %2$d verses · pp %3$d–%4$d · Juz %5$d</string>
-    <string name="home_juz_title">Juz %1$d</string>
-    <string name="home_juz_pages">pp %1$d–%2$d</string>
+    <string name="home_surah_meta">%1$s · %2$s verses · pp %3$s–%4$s · Juz %5$s</string>
+    <string name="home_juz_title">Juz %1$s</string>
+    <string name="home_juz_pages">pp %1$s–%2$s</string>
     <string name="home_bookmarks_empty_title">No bookmarks yet</string>
     <string name="home_bookmarks_empty_hint">The header icon saves a page; an ayah\'s sheet saves the ayah.</string>
     <string name="home_bookmark_section_ayahs">Ayahs</string>
     <string name="home_bookmark_section_pages">Pages</string>
-    <string name="home_surah_ayah">%1$s · Ayah %2$d</string>
+    <string name="home_surah_ayah">%1$s · Ayah %2$s</string>
     <string name="home_cd_remove_ayah_bookmark">Remove ayah bookmark</string>
-    <string name="home_page_n">Page %1$d</string>
-    <string name="home_surah_juz">%1$s · Juz %2$d</string>
+    <string name="home_page_n">Page %1$s</string>
+    <string name="home_surah_juz">%1$s · Juz %2$s</string>
     <string name="home_cd_remove_bookmark">Remove bookmark</string>
 
     <!-- ===== ChooseScreen ===== -->
@@ -118,6 +120,7 @@
     <string name="practice_delete_yes">Delete</string>
     <string name="practice_delete_no">Keep</string>
     <string name="practice_group_meta">%1$d words · %2$d misses</string>
+    <string name="home_session_fallback">Session</string>
     <string name="practice_row_session">Session · %1$s</string>
     <string name="practice_row_words_of">%1$s of %2$s words</string>
     <string name="practice_row_words">%1$s words</string>
