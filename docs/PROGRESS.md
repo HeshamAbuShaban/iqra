@@ -1,6 +1,6 @@
 # The ledger — Iqra, measured
 
-_Generated 2 December 2026 from `main@3fdd3fc`._
+_Generated 2 December 2026 from `main@027ea02`._
 
 The visual version is [`dashboard/index.html`](../dashboard/index.html).
 This page is the same numbers in a form GitHub can read.
@@ -9,9 +9,9 @@ This page is the same numbers in a form GitHub can read.
 
 | | |
 |---|---:|
-| Commits | 340 |
+| Commits | 344 |
 | Tagged builds | 41 |
-| Days | 97 |
+| Days | 98 |
 | Pulled sessions | 41 |
 | Words heard | 12,996 |
 | Words decided (correct + wrong) | 10,490 |
@@ -20,9 +20,9 @@ This page is the same numbers in a form GitHub can read.
 | Gate checks | 46 |
 | Gate failures | 0 |
 | Mutations across checks | 31 |
-| Kotlin lines | 24,610 |
-| Python lines | 19,084 |
-| Documentation | 110,523 words in 49 files |
+| Kotlin lines | 25,026 |
+| Python lines | 21,004 |
+| Documentation | 111,359 words in 50 files |
 
 Accuracy is correct ÷ (correct + wrong). Coverage is correct ÷ everything heard.
 A word the engine could not hear is counted as unheard, never as zero.
