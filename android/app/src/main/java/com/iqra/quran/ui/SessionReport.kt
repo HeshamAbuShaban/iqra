@@ -25,10 +25,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -990,7 +994,6 @@ private fun SessionAudioDashboardScreen(
                     onRestart = { seekSession(0) },
                     onSeekBack = { seekSession((sessionPosMs - 10_000).coerceAtLeast(0)) },
                     onSeekForward = { seekSession((sessionPosMs + 10_000).coerceAtMost(sessionDurMs)) },
-                    onReplay = { seekSession(0); if (playingKey != "session") seekSession(0); if (isPaused) onTogglePause() },
                     onPreviousMistake = {
                         val anchors = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
                             .map { (it.wt!!.toLong() - (r.audioStartMs - r.startedAt)).coerceIn(0, sessionDurMs.toLong()).toInt() }
@@ -1060,7 +1063,6 @@ private fun SessionAudioCard(
     onRestart: () -> Unit = {},
     onSeekBack: () -> Unit = {},
     onSeekForward: () -> Unit = {},
-    onReplay: () -> Unit = {},
     onPreviousMistake: () -> Unit = {},
     onNextMistake: () -> Unit = {},
     onFirstMistake: () -> Unit = {},
@@ -1166,17 +1168,25 @@ private fun SessionAudioCard(
 
         // Real audio controller, not just skip-to-mistake. Primary transport
         // is compact; secondary actions are quiet icon buttons. Speed, volume,
-        // mute, loop, restart, seek, pause, stop, replay, and mistake jumps.
+        // mute, loop, restart, seek and pause are all live. Each icon is the
+        // action it performs: restart is a replay arrow, skip-back is rewind,
+        // stop is a square - never two buttons wearing the same glyph.
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             IconButton(onClick = onRestart, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.SkipPrevious, "Restart", tint = c.inkMuted, modifier = Modifier.size(24.dp))
+                Icon(
+                    Icons.Filled.Replay, stringResource(R.string.report_restart),
+                    tint = c.inkMuted, modifier = Modifier.size(24.dp),
+                )
             }
             IconButton(onClick = onSeekBack, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.SkipPrevious, "Back 10 seconds", tint = c.inkMuted, modifier = Modifier.size(24.dp))
+                Icon(
+                    Icons.Filled.FastRewind, stringResource(R.string.report_back10),
+                    tint = c.inkMuted, modifier = Modifier.size(24.dp),
+                )
             }
             IconButton(onClick = onTogglePause, modifier = Modifier.size(56.dp)) {
                 Icon(
@@ -1188,44 +1198,66 @@ private fun SessionAudioCard(
                 )
             }
             IconButton(onClick = onSeekForward, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.SkipNext, "Forward 10 seconds", tint = c.inkMuted, modifier = Modifier.size(24.dp))
+                Icon(
+                    Icons.Filled.FastForward, stringResource(R.string.report_forward10),
+                    tint = c.inkMuted, modifier = Modifier.size(24.dp),
+                )
             }
             IconButton(onClick = onStop, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.SkipNext, "Stop", tint = c.inkMuted, modifier = Modifier.size(24.dp))
-            }
-            IconButton(onClick = onReplay, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.PlayArrow, "Replay", tint = c.inkMuted, modifier = Modifier.size(24.dp))
+                Icon(
+                    Icons.Filled.Stop, stringResource(R.string.report_stop),
+                    tint = c.inkMuted, modifier = Modifier.size(24.dp),
+                )
             }
         }
 
         Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            IconButton(onClick = onPreviousMistake, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.SkipPrevious, stringResource(R.string.report_skip_prev_mistake), tint = c.inkMuted, modifier = Modifier.size(24.dp))
-            }
-            TextButton(onClick = onFirstMistake) {
-                Text("First mistake", color = c.accent, fontSize = 12.sp)
-            }
-            IconButton(onClick = onNextMistake, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.Filled.SkipNext, stringResource(R.string.report_skip_next_mistake), tint = c.inkMuted, modifier = Modifier.size(24.dp))
+        if (wrongs.isEmpty()) {
+            // No wrong verdict was decided, so there is no mistake to jump
+            // to. Saying so is quieter - and truer - than three dead buttons.
+            Text(
+                stringResource(R.string.report_no_mistakes),
+                fontSize = 10.sp, color = c.inkFaint,
+            )
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(onClick = onPreviousMistake, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Filled.SkipPrevious, stringResource(R.string.report_skip_prev_mistake), tint = c.inkMuted, modifier = Modifier.size(24.dp))
+                }
+                TextButton(onClick = onFirstMistake) {
+                    Text(stringResource(R.string.report_first_mistake), color = c.accent, fontSize = 12.sp)
+                }
+                IconButton(onClick = onNextMistake, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Filled.SkipNext, stringResource(R.string.report_skip_next_mistake), tint = c.inkMuted, modifier = Modifier.size(24.dp))
+                }
             }
         }
 
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { onSetSpeed(0.75f) }) { Text("0.75x", color = if (speed == 0.75f) c.accent else c.inkMuted, fontSize = 11.sp) }
-            TextButton(onClick = { onSetSpeed(1f) }) { Text("1x", color = if (speed == 1f) c.accent else c.inkMuted, fontSize = 11.sp) }
-            TextButton(onClick = { onSetSpeed(1.25f) }) { Text("1.25x", color = if (speed == 1.25f) c.accent else c.inkMuted, fontSize = 11.sp) }
-            TextButton(onClick = { onSetSpeed(1.5f) }) { Text("1.5x", color = if (speed == 1.5f) c.accent else c.inkMuted, fontSize = 11.sp) }
-            TextButton(onClick = { onSetSpeed(2f) }) { Text("2x", color = if (speed == 2f) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = { onSetSpeed(0.75f) }) { Text(stringResource(R.string.report_speed, "0.75"), color = if (speed == 0.75f) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = { onSetSpeed(1f) }) { Text(stringResource(R.string.report_speed, "1"), color = if (speed == 1f) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = { onSetSpeed(1.25f) }) { Text(stringResource(R.string.report_speed, "1.25"), color = if (speed == 1.25f) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = { onSetSpeed(1.5f) }) { Text(stringResource(R.string.report_speed, "1.5"), color = if (speed == 1.5f) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = { onSetSpeed(2f) }) { Text(stringResource(R.string.report_speed, "2"), color = if (speed == 2f) c.accent else c.inkMuted, fontSize = 11.sp) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onToggleLoop) { Text(if (loop) "Loop on" else "Loop", color = if (loop) c.accent else c.inkMuted, fontSize = 11.sp) }
-            TextButton(onClick = onToggleMute) { Text(if (muted) "Muted" else "Volume", color = if (muted) c.accent else c.inkMuted, fontSize = 11.sp) }
+            TextButton(onClick = onToggleLoop) {
+                Text(
+                    stringResource(if (loop) R.string.report_loop_on else R.string.report_loop),
+                    color = if (loop) c.accent else c.inkMuted, fontSize = 11.sp,
+                )
+            }
+            TextButton(onClick = onToggleMute) {
+                Text(
+                    stringResource(if (muted) R.string.report_muted else R.string.report_volume),
+                    color = if (muted) c.accent else c.inkMuted, fontSize = 11.sp,
+                )
+            }
             Slider(
                 value = if (muted) 0f else volume,
                 onValueChange = onSetVolume,

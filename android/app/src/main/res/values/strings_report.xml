@@ -87,6 +87,17 @@
     <string name="report_audio_missing">This record names audio (\"%1$s\"), but the file is no longer on this device.</string>
     <string name="report_pause">Pause</string>
     <string name="report_play">Play the recitation</string>
+    <string name="report_restart">Restart from the beginning</string>
+    <string name="report_back10">Back ten seconds</string>
+    <string name="report_forward10">Forward ten seconds</string>
+    <string name="report_stop">Stop</string>
+    <string name="report_first_mistake">First mistake</string>
+    <string name="report_loop">Loop</string>
+    <string name="report_loop_on">Loop on</string>
+    <string name="report_volume">Volume</string>
+    <string name="report_muted">Muted</string>
+    <string name="report_no_mistakes">No wrong verdicts in this session — nothing to jump to.</string>
+    <string name="report_speed">%1$s×</string>
     <string name="report_audio_caption">kept on this device, never uploaded · red ticks are wrong verdicts</string>
     <string name="report_mistake_map_cd">Mistake map: %1$s wrong verdicts across %2$s seconds</string>
 

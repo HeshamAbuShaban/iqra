@@ -49,8 +49,12 @@ import com.iqra.quran.ui.theme.IqraShape
 import com.iqra.quran.ui.theme.LocalIqraColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.min
+
+private const val NIGHT_CAP = 1400
+private const val NIGHT_SAMPLE_MS = 250L
 
 /**
  * The engine console v2 — the confirmed design: the reciter's view first.
@@ -81,12 +85,15 @@ import kotlin.math.min
  * record mode; its envelope is the model's own emission density - what it
  * actually received per second, which is the truer activity anyway.
  */
+@Immutable
 private data class NightData(
     val spanMs: Long,
     val env: List<Pair<Long, Float>>,
     val walk: List<Pair<Long, Int>>?,
     val mist: List<Pair<Long, Boolean>>?,
     val stars: List<Triple<Long, WordStatus, String>>,
+    /** Highest ayah the lock walk reached, so the canvas does not rescan per draw. */
+    val maxAyah: Int,
 )
 
 @Composable
@@ -118,9 +125,12 @@ fun EngineConsoleScreen(
     val heard by vm.heardUnits.collectAsStateWithLifecycle()
     val liveStatus by vm.statusMap.collectAsStateWithLifecycle()
     val liveAdvisory by vm.advisoryMap.collectAsStateWithLifecycle()
-    val statusOf: Map<String, WordStatus> = if (rec != null) {
-        statusMapR.mapValues { runCatching { WordStatus.valueOf(it.value) }.getOrDefault(WordStatus.UNKNOWN) }
-    } else liveStatus
+    val recordStatus = remember(statusMapR) {
+        statusMapR.mapValues {
+            runCatching { WordStatus.valueOf(it.value) }.getOrDefault(WordStatus.UNKNOWN)
+        }
+    }
+    val statusOf: Map<String, WordStatus> = if (rec != null) recordStatus else liveStatus
     val spots: Set<String> = if (rec != null) advisoryMapR.keys else liveAdvisory.keys
     val scopeProgress by vm.scopeProgress.collectAsStateWithLifecycle()
     val currentKey by vm.currentKey.collectAsStateWithLifecycle()
@@ -132,38 +142,72 @@ fun EngineConsoleScreen(
     val engineLabel by vm.engineLabel.collectAsStateWithLifecycle()
     val wpm by vm.wpmFlow.collectAsStateWithLifecycle()
     val verdicts by vm.verdictTimeline.collectAsStateWithLifecycle()
-    val diag by vm.diagLog.collectAsStateWithLifecycle()
+    val wordsVersion by vm.wordsVersion.collectAsStateWithLifecycle()
     val needs = remember { vm.policyNeeds() }
 
-    // ---- console-side session sampling: the night's own instrument ----
-    var nowMs by remember { mutableLongStateOf(0L) }
-    var micNow by remember { mutableFloatStateOf(0f) }
-    val env = remember { mutableStateListOf<Pair<Long, Float>>() }
-    val lockTrace = remember { mutableStateListOf<Pair<Long, Int>>() }
-    val gateTrace = remember { mutableStateListOf<Pair<Long, Boolean>>() }
-    LaunchedEffect(Unit) {
-        // The clock ticks only while a session is recording. An idle console
-        // (no session, or one that ended) must rest: `nowMs` is the live
-        // night's x-axis, and a wall-clock write every 120 ms re-invalidated
-        // the whole screen ~8x a second while showing the same picture - the
-        // frame cost the user saw as "render is not just audio latency".
-        // Frozen axis when idle, live axis while recording: same picture,
-        // none of the burn.
-        while (true) {
-            if (recording) {
-                val t = vm.sessionNowMs()
-                nowMs = t
-                micNow = vm.micLevel()
-                if (env.isEmpty() || t - env.last().first >= 250) {
-                    env.add(t to micNow)
-                    if (env.size > 1400) env.removeAt(0)
-                    lockTrace.add(t to (activeVerse ?: 0))
-                    if (lockTrace.size > 1400) lockTrace.removeAt(0)
-                    gateTrace.add(t to gateReason.isNotEmpty())
-                    if (gateTrace.size > 1400) gateTrace.removeAt(0)
-                }
+    val counts = remember(statusOf, scopeProgress) {
+        var correct = 0
+        var wrong = 0
+        var unknown = 0
+        statusOf.values.forEach {
+            when (it) {
+                WordStatus.CORRECT -> correct++
+                WordStatus.WRONG -> wrong++
+                else -> unknown++
             }
-            delay(120)
+        }
+        var heardTotal = 0
+        var wordsTotal = 0
+        scopeProgress.forEach { heardTotal += it.heard; wordsTotal += it.words }
+        ConsoleCounts(correct, wrong, unknown, heardTotal, wordsTotal)
+    }
+
+    // ---- console-side session sampling: the night's own instrument ----
+    // Raw traces are plain ArrayDeques, not Compose state: only the immutable
+    // snapshot below is published, once per 250 ms, so the screen recomposes
+    // at 4 Hz instead of on every clock tick while recording.
+    val envQ = remember { ArrayDeque<Pair<Long, Float>>() }
+    val lockQ = remember { ArrayDeque<Pair<Long, Int>>() }
+    val gateQ = remember { ArrayDeque<Pair<Long, Boolean>>() }
+    // The lock walk is capped, so its scale cannot be re-derived from the
+    // retained tail: the highest ayah seen this session is kept separately or
+    // the path would rescale mid-recitation.
+    val lockMax = remember { intArrayOf(1) }
+    var liveNight by remember {
+        mutableStateOf(NightData(1L, emptyList(), emptyList(), emptyList(), emptyList(), 1))
+    }
+    LaunchedEffect(Unit) {
+        // The sample loop exists only while a session is recording: an idle
+        // console (no session, or one that ended) does not wake at all.
+        snapshotFlow { recording }.collectLatest { live ->
+            if (!live) return@collectLatest
+            // A new session restarts the clock; old samples would run
+            // backwards and break the ordered prefix scans.
+            envQ.clear(); lockQ.clear(); gateQ.clear()
+            lockMax[0] = 1
+            while (true) {
+                val t = vm.sessionNowMs()
+                if (envQ.isEmpty() || t - envQ.last().first >= NIGHT_SAMPLE_MS) {
+                    val mic = vm.micLevel()
+                    envQ.addLast(t to mic)
+                    if (envQ.size > NIGHT_CAP) envQ.removeFirst()
+                    val verse = activeVerse ?: 0
+                    if (verse > lockMax[0]) lockMax[0] = verse
+                    lockQ.addLast(t to verse)
+                    if (lockQ.size > NIGHT_CAP) lockQ.removeFirst()
+                    gateQ.addLast(t to gateReason.isNotEmpty())
+                    if (gateQ.size > NIGHT_CAP) gateQ.removeFirst()
+                    liveNight = NightData(
+                        spanMs = maxOf(1L, envQ.last().first),
+                        env = envQ.toList(),
+                        walk = lockQ.toList(),
+                        mist = gateQ.toList(),
+                        stars = verdicts.map { Triple(it.atMs, it.status, it.key) },
+                        maxAyah = lockMax[0].coerceAtLeast(1),
+                    )
+                }
+                delay(NIGHT_SAMPLE_MS)
+            }
         }
     }
 
@@ -185,18 +229,11 @@ fun EngineConsoleScreen(
                     r.wt?.let { Triple(it.toLong(),
                         runCatching { WordStatus.valueOf(r.st) }.getOrDefault(WordStatus.UNKNOWN), r.key) }
                 },
+                maxAyah = 1,
             )
         }
-    } else {
-        NightData(
-            spanMs = maxOf(1L, nowMs),
-            env = env.toList(),
-            walk = lockTrace.toList(),
-            mist = gateTrace.toList(),
-            stars = verdicts.map { Triple(it.atMs, it.status, it.key) },
-        )
-    }
-    val nightSrc = if (rec != null) "record: emissions · wordRows[].wt" else "verdictTimeline · mic envelope"
+    } else liveNight
+    val nightSrc = if (rec != null) "record emissions" else "live mic and verdicts"
 
     var selKey by remember { mutableStateOf<String?>(null) }
     val mushaf by vm.mushaf.collectAsStateWithLifecycle()
@@ -216,7 +253,9 @@ fun EngineConsoleScreen(
                 .groupBy { it.verse }
         }
     } else {
-        scopeProgress.associate { it.ayah to vm.standWordsFor(it.ayah) }
+        remember(scopeProgress, wordsVersion) {
+            scopeProgress.associate { it.ayah to vm.standWordsFor(it.ayah) }
+        }
     }
 
     // The hear-it player, record mode only: the session WAV anchored by the
@@ -227,12 +266,18 @@ fun EngineConsoleScreen(
         rec?.audioFile?.let { java.io.File(ctx.filesDir, "sessions/$it") }
             ?.takeIf { it.isFile }
     }
-    val player = remember { android.media.MediaPlayer() }
+    val player = remember(wavFile) {
+        wavFile?.let { android.media.MediaPlayer() }
+    }
+    DisposableEffect(player) {
+        onDispose { runCatching { player?.release() } }
+    }
     var hearPlaying by remember { mutableStateOf(false) }
     val hearScope = rememberCoroutineScope()
     fun hearAround(startRecMs: Long, durMs: Int = 6000) {
+        val p = player ?: return
         if (hearPlaying) {
-            runCatching { player.stop() }
+            runCatching { p.stop() }
             hearPlaying = false
             return
         }
@@ -241,14 +286,14 @@ fun EngineConsoleScreen(
         val maxMs = ((rec?.audioSamples ?: 0L) / 16L).toInt()
         hearScope.launch(Dispatchers.IO) {
             runCatching {
-                player.reset()
-                player.setDataSource(wav.absolutePath)
-                player.prepare()
-                player.seekTo((startRecMs - offset).toInt().coerceIn(0, maxMs.coerceAtLeast(0)))
-                player.start()
+                p.reset()
+                p.setDataSource(wav.absolutePath)
+                p.prepare()
+                p.seekTo((startRecMs - offset).toInt().coerceIn(0, maxMs.coerceAtLeast(0)))
+                p.start()
                 hearPlaying = true
                 delay(durMs.toLong())
-                runCatching { player.pause() }
+                runCatching { p.pause() }
                 hearPlaying = false
             }
         }
@@ -286,18 +331,18 @@ fun EngineConsoleScreen(
                         Text(
                             engineLabel.ifEmpty { stringResource(R.string.lens_idle) } +
                                 if (sessionSound) "  ·  " + stringResource(R.string.console_rec) else "",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = if (sessionSound) lcG.gold else lcG.inkFaint,
                         )
                     }
-                    BreathingDot(recording)
+                    BreathingDot(lcG, recording)
                     Spacer(Modifier.width(12.dp))
                 }
             }
 
             // ---- the reading: words landing ----
             item {
-                ConsoleBand(lcG, stringResource(R.string.console_reading_title), "statusMap + advisoryMap") {
+                ConsoleBand(lcG, stringResource(R.string.console_reading_title), "session verdicts") {
                     if (scopeAyahs.isEmpty()) {
                         EmptyNote(lcG, stringResource(R.string.console_no_session))
                     } else {
@@ -324,7 +369,7 @@ fun EngineConsoleScreen(
                                         Text(
                                             w.text,
                                             fontFamily = quranFont,
-                                            fontSize = 23.sp,
+                                            fontSize = 22.sp,
                                             color = when {
                                                 spot -> lcG.gold
                                                 st == WordStatus.WRONG -> lcG.wordBad
@@ -356,7 +401,7 @@ fun EngineConsoleScreen(
             // ---- the judgment hero ----
             item {
                 val sel = selKey
-                ConsoleBand(lcG, stringResource(R.string.console_judge_title), "word_aligned_phonemes × ayah window") {
+                ConsoleBand(lcG, stringResource(R.string.console_judge_title), "expected vs heard phonemes") {
                     if (sel == null) {
                         EmptyNote(lcG, stringResource(R.string.console_pick_word))
                     } else {
@@ -427,21 +472,22 @@ fun EngineConsoleScreen(
 
             // ---- pulse: ring + trio + lanterns + counts ----
             item {
-                ConsoleBand(lcG, stringResource(R.string.console_pulse_title), "scopeProgress · policyLive") {
+                ConsoleBand(lcG, stringResource(R.string.console_pulse_title), "scope and policy") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AccuracyRing(lcG, statusOf, Modifier.size(88.dp))
+                        AccuracyRing(lcG, counts, Modifier.size(88.dp))
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             CoverageBar(lcG, stringResource(R.string.lens_next), policy.next, needs.first, true)
-                            CoverageBar(lcG, stringResource(R.string.lens_here), policy.here, null, false)
+                            CoverageBar(lcG, stringResource(R.string.lens_here), policy.here, needs.second, false)
                             CoverageBar(lcG, stringResource(R.string.lens_back), policy.back, needs.third, true)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
                         stringResource(R.string.lens_policy_note,
-                            "%.2f".format(needs.first), "%.2f".format(needs.third)),
-                        fontSize = 9.sp, color = lcG.inkFaint,
+                            "%.0f%%".format(needs.first * 100f),
+                            "%.0f%%".format(needs.third * 100f)),
+                        fontSize = 10.sp, color = lcG.inkFaint,
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -464,13 +510,13 @@ fun EngineConsoleScreen(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    CountsRow(lcG, statusOf, scopeProgress)
+                    CountsRow(lcG, counts)
                 }
             }
 
             // ---- breath + transcript ----
             item {
-                ConsoleBand(lcG, stringResource(R.string.console_breath_title), "heardUnits × alignment") {
+                ConsoleBand(lcG, stringResource(R.string.console_breath_title), "heard units") {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -480,7 +526,7 @@ fun EngineConsoleScreen(
                             Text(
                                 u,
                                 fontFamily = quranFont,
-                                fontSize = 17.sp,
+                                fontSize = 16.sp,
                                 color = if (newest) lcG.goldBright else lcG.inkMuted.copy(alpha = 0.7f),
                                 modifier = Modifier
                                     .background(
@@ -505,7 +551,7 @@ fun EngineConsoleScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             rec.emissions.takeLast(24).forEach { u ->
-                                Text(u, fontFamily = quranFont, fontSize = 15.sp,
+                                Text(u, fontFamily = quranFont, fontSize = 16.sp,
                                     color = lcG.inkMuted.copy(alpha = 0.7f))
                             }
                         }
@@ -520,7 +566,7 @@ fun EngineConsoleScreen(
                                     // the expected word, from the table when it can be
                                     vmTextOf(vm, r.key, st),
                                     fontFamily = quranFont,
-                                    fontSize = 21.sp,
+                                    fontSize = 22.sp,
                                     color = when (st) {
                                         WordStatus.CORRECT -> lcG.ink
                                         WordStatus.WRONG -> lcG.wordBad
@@ -556,7 +602,7 @@ fun EngineConsoleScreen(
                         while (playing) {
                             scrubT = (scrubT + 700).coerceAtMost(night.spanMs)
                             if (scrubT >= night.spanMs && rec != null) playing = false
-                            delay(70)
+                            delay(250)
                         }
                     }
                     val viewT = if (scrubT in 1..(night.spanMs - 1)) scrubT else night.spanMs
@@ -577,7 +623,7 @@ fun EngineConsoleScreen(
                         )
                         Text(
                             "%.1f s".format(viewT / 1000f),
-                            fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                             color = lcG.gold,
                         )
                     }
@@ -611,7 +657,7 @@ fun EngineConsoleScreen(
                                     else -> lcG.inkMuted
                                 },
                             )
-                            Text(near.third, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                            Text(near.third, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                                 color = lcG.ink)
                             Text(
                                 stringResource(R.string.console_show_alignment),
@@ -623,7 +669,7 @@ fun EngineConsoleScreen(
                     if (rec != null) {
                         Spacer(Modifier.height(4.dp))
                         Text(stringResource(R.string.console_record_note),
-                            fontSize = 9.sp, color = lcG.inkFaint)
+                            fontSize = 10.sp, color = lcG.inkFaint)
                     }
                 }
             }
@@ -667,7 +713,7 @@ private fun JudgementHero(
         }
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(key, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = c.inkFaint)
+            Text(key, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = c.inkFaint)
             Spacer(Modifier.height(4.dp))
             Text(
                 when (st) {
@@ -706,19 +752,19 @@ private fun JudgementHero(
 private fun BeadRow(c: IqraColors, label: String, units: List<String>, tint: Color, muted: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            label, fontSize = 9.sp, letterSpacing = 0.8.sp, color = c.inkFaint,
+            label, fontSize = 10.sp, color = c.inkFaint,
             modifier = Modifier.width(66.dp),
         )
         Row(
             Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            if (units.isEmpty()) Text("—", fontSize = 15.sp, color = c.inkFaint)
+            if (units.isEmpty()) Text("—", fontSize = 16.sp, color = c.inkFaint)
             units.forEach { u ->
                 Text(
                     u,
                     fontFamily = quranFont,
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
                     color = tint.copy(alpha = if (muted) 0.8f else 1f),
                     modifier = Modifier
                         .background(c.surfaceHigh, RoundedCornerShape(10.dp))
@@ -769,7 +815,7 @@ private fun JudgementHeroRecord(
         }
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(key, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = c.inkFaint)
+            Text(key, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = c.inkFaint)
             Spacer(Modifier.height(4.dp))
             Text(
                 when (st) {
@@ -813,7 +859,7 @@ private fun JudgementHeroRecord(
                     Text(
                         if (hearPlaying) stringResource(R.string.console_hearing)
                         else stringResource(R.string.console_hear_around),
-                        fontSize = 11.sp, color = c.accent,
+                        fontSize = 12.sp, color = c.accent,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp))
                             .background(c.accent.copy(alpha = 0.1f))
                             .clickable { onHear() }
@@ -849,7 +895,7 @@ private fun JudgementHeroRecord(
     Spacer(Modifier.height(7.dp))
     BeadRow(c, stringResource(R.string.console_heard_lbl), heardShown, c.inkMuted, true)
     Spacer(Modifier.height(6.dp))
-    Text(stringResource(R.string.console_stitch_note), fontSize = 9.sp, color = c.inkFaint)
+    Text(stringResource(R.string.console_stitch_note), fontSize = 10.sp, color = c.inkFaint)
 }
 
 @Composable
@@ -897,24 +943,39 @@ private fun TranscriptRow(c: IqraColors, al: PracticeViewModel.AyahAlignment) {
 
 // ---- meters ----
 
+private data class ConsoleCounts(
+    val correct: Int,
+    val wrong: Int,
+    val unknown: Int,
+    val heard: Int,
+    val words: Int,
+) {
+    val decided: Int get() = correct + wrong
+}
+
 @Composable
-private fun AccuracyRing(c: IqraColors, statusMap: Map<String, WordStatus>, size: Modifier) {
-    val decided = statusMap.count { it.value == WordStatus.CORRECT || it.value == WordStatus.WRONG }
-    val good = statusMap.count { it.value == WordStatus.CORRECT }
-    val frac = if (decided == 0) 0f else good.toFloat() / decided
+private fun AccuracyRing(c: IqraColors, counts: ConsoleCounts, size: Modifier) {
+    val decided = counts.decided
+    val frac = if (decided == 0) 0f else counts.correct.toFloat() / decided
     val anim by animateFloatAsState(frac, tween(900), label = "acc")
     Box(size, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val sw = 7f
-            drawArc(Color.White.copy(alpha = 0.07f), 0f, 360f, false, style = Stroke(sw, cap = StrokeCap.Round))
-            drawArc(c.accent, 0f, 360f * anim, false, style = Stroke(sw, cap = StrokeCap.Round))
+            // The track has to read on the ivory ground too, so it is the
+            // palette's high surface, not white.
+            drawArc(c.surfaceHigh, 0f, 360f, false, style = Stroke(sw, cap = StrokeCap.Round))
+            if (decided > 0) {
+                drawArc(c.accent, 0f, 360f * anim, false, style = Stroke(sw, cap = StrokeCap.Round))
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                "%.0f%%".format(frac * 100f),
-                fontSize = 18.sp, color = c.ink, fontFamily = FontFamily.Monospace,
+                // Nothing decided is not 0%: it is "no accuracy". The ring's
+                // own explain string promises the dash.
+                if (decided == 0) "—" else "%.0f%%".format(frac * 100f),
+                fontSize = 16.sp, color = c.ink, fontFamily = FontFamily.Monospace,
             )
-            Text(stringResource(R.string.metric_accuracy), fontSize = 8.5.sp, color = c.inkFaint)
+            Text(stringResource(R.string.metric_accuracy), fontSize = 10.sp, color = c.inkFaint)
         }
     }
 }
@@ -922,7 +983,7 @@ private fun AccuracyRing(c: IqraColors, statusMap: Map<String, WordStatus>, size
 @Composable
 private fun CoverageBar(c: IqraColors, label: String, coverage: Float, threshold: Float?, tick: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 9.sp, letterSpacing = 0.8.sp, color = c.inkFaint, modifier = Modifier.width(52.dp))
+        Text(label, fontSize = 10.sp, color = c.inkFaint, modifier = Modifier.width(52.dp))
         Box(Modifier.weight(1f).height(7.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRoundRect(c.surfaceHigh, Offset.Zero, size, CornerRadius(3.5f, 3.5f))
@@ -962,30 +1023,37 @@ private fun Lantern(
                 .background(if (healthy) good else dim, CircleShape),
         )
         Spacer(Modifier.height(4.dp))
-        Text(value, fontSize = 10.sp, color = c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(label, fontSize = 8.sp, color = c.inkFaint, maxLines = 1)
+        Text(value, fontSize = 12.sp, color = c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 10.sp, color = c.inkFaint, maxLines = 1)
     }
 }
 
 @Composable
-private fun CountsRow(
-    c: IqraColors,
-    statusMap: Map<String, WordStatus>,
-    scopeProgress: List<ScopeAyah>,
-) {
+private fun CountsRow(c: IqraColors, counts: ConsoleCounts) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        LensCount(c, "✓", "${statusMap.count { it.value == WordStatus.CORRECT }}", c.wordGood, Modifier.weight(1f))
-        LensCount(c, "✕", "${statusMap.count { it.value == WordStatus.WRONG }}", c.wordBad, Modifier.weight(1f))
-        LensCount(c, "؟", "${statusMap.count { it.value == WordStatus.UNKNOWN }}", c.inkMuted, Modifier.weight(1f))
+        LensCount(c, "✓", "${counts.correct}", c.wordGood, Modifier.weight(1f))
+        LensCount(c, "✕", "${counts.wrong}", c.wordBad, Modifier.weight(1f))
+        LensCount(c, "؟", "${counts.unknown}", c.inkMuted, Modifier.weight(1f))
         LensCount(
             c, stringResource(R.string.lens_heard),
-            "${scopeProgress.sumOf { it.heard }}/${scopeProgress.sumOf { it.words }}",
+            "${counts.heard}/${counts.words}",
             c.ink, Modifier.weight(1.4f),
         )
     }
 }
 
 // ---- the night ----
+
+/** Index just past the last entry whose time is <= [t]; lists are append-ordered. */
+private inline fun <T> List<T>.prefixEnd(t: Long, timeOf: (T) -> Long): Int {
+    var lo = 0
+    var hi = size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (timeOf(this[mid]) <= t) lo = mid + 1 else hi = mid
+    }
+    return lo
+}
 
 @Composable
 private fun NightCanvas(
@@ -995,23 +1063,28 @@ private fun NightCanvas(
     modifier: Modifier = Modifier,
 ) {
     val env = night.env
-    val span = night.spanMs
+    val span = night.spanMs.coerceAtLeast(1L)
+    val groundBrush = remember(c.accent) {
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.5f to c.accent.copy(alpha = 0.05f),
+            1f to c.accent.copy(alpha = 0.12f),
+        )
+    }
     Canvas(modifier) {
         val h = size.height
         val w = size.width
         val xOf = { t: Long -> (t.toFloat() / span) * w }
         drawRect(
-            Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.5f to c.accent.copy(alpha = 0.05f),
-                1f to c.accent.copy(alpha = 0.12f),
-            ),
+            groundBrush,
             topLeft = Offset(0f, h * 0.45f), size = Size(w, h * 0.55f),
         )
         // gate mist (live only; a record carries no gate history)
         night.mist?.let { mist ->
             var mistStart = -1L
-            mist.forEach { (t, closed) ->
+            val end = mist.prefixEnd(viewT) { it.first }
+            for (i in 0 until end) {
+                val (t, closed) = mist[i]
                 if (closed && mistStart < 0) mistStart = t
                 if (!closed && mistStart >= 0) {
                     drawRect(
@@ -1024,15 +1097,19 @@ private fun NightCanvas(
             }
         }
         // envelope wave up to viewT
-        val pts = env.filter { it.first <= viewT }
-        if (pts.isNotEmpty()) {
+        val envEnd = env.prefixEnd(viewT) { it.first }
+        if (envEnd > 0) {
             val fill = androidx.compose.ui.graphics.Path()
             fill.moveTo(0f, h)
-            pts.forEach { (t, lv) -> fill.lineTo(xOf(t), h * 0.74f - lv * h * 0.3f) }
-            fill.lineTo(xOf(pts.last().first), h); fill.close()
+            for (i in 0 until envEnd) {
+                val (t, lv) = env[i]
+                fill.lineTo(xOf(t), h * 0.74f - lv * h * 0.3f)
+            }
+            fill.lineTo(xOf(env[envEnd - 1].first), h); fill.close()
             drawPath(fill, c.accent.copy(alpha = 0.14f))
             val crest = androidx.compose.ui.graphics.Path()
-            pts.forEachIndexed { i, (t, lv) ->
+            for (i in 0 until envEnd) {
+                val (t, lv) = env[i]
                 val p = Offset(xOf(t), h * 0.74f - lv * h * 0.3f)
                 if (i == 0) crest.moveTo(p.x, p.y) else crest.lineTo(p.x, p.y)
             }
@@ -1040,10 +1117,11 @@ private fun NightCanvas(
         }
         // lock path (live only; the record carries no frame walk)
         night.walk?.let { walk ->
-            val lockPts = walk.filter { it.first <= viewT }
-            val maxAyah = (walk.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+            val end = walk.prefixEnd(viewT) { it.first }
+            val maxAyah = night.maxAyah.coerceAtLeast(1)
             var prev: Offset? = null
-            lockPts.forEach { (t, ayah) ->
+            for (i in 0 until end) {
+                val (t, ayah) = walk[i]
                 val p = Offset(xOf(t), h * 0.5f - (ayah.toFloat() / maxAyah) * h * 0.26f)
                 prev?.let { drawLine(c.gold.copy(alpha = 0.4f), it, p, strokeWidth = 1.2f) }
                 drawCircle(c.gold.copy(alpha = 0.7f), 1.8f, p)
@@ -1051,9 +1129,10 @@ private fun NightCanvas(
             }
         }
         // verdict stars
-        night.stars.filter { it.first <= viewT }.forEach { (at, status, _) ->
+        night.stars.forEach { (at, status, _) ->
+            if (at > viewT) return@forEach
             val x = xOf(at)
-            val y = h * 0.24f - (at % 977) / 977f * h * 0.1f
+            val y = h * 0.24f
             drawCircle(
                 when (status) {
                     WordStatus.CORRECT -> c.goldBright.copy(alpha = 0.9f)
@@ -1079,8 +1158,8 @@ private fun ConsoleBand(c: IqraColors, title: String, src: String, content: @Com
         Modifier.fillMaxWidth().clip(IqraShape.card).background(c.surface).padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, fontSize = 10.sp, letterSpacing = 1.2.sp, color = c.inkFaint)
-            Text(src, fontSize = 8.sp, fontFamily = FontFamily.Monospace, color = c.inkFaint.copy(alpha = 0.6f))
+            Text(title, fontSize = 10.sp, color = c.inkFaint)
+            Text(src, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = c.inkFaint.copy(alpha = 0.6f))
         }
         Spacer(Modifier.height(9.dp))
         content()
@@ -1095,20 +1174,20 @@ private fun EmptyNote(c: IqraColors, text: String) {
 @Composable
 private fun LegendRow(c: IqraColors) {
     Spacer(Modifier.height(6.dp))
-    Text(stringResource(R.string.console_legend), fontSize = 9.sp, color = c.inkFaint)
+    Text(stringResource(R.string.console_legend), fontSize = 10.sp, color = c.inkFaint)
 }
 
 @Composable
-private fun BreathingDot(active: Boolean) {
+private fun BreathingDot(c: IqraColors, active: Boolean) {
     val a by animateFloatAsState(if (active) 1f else 0.35f, tween(600), label = "dot")
     Box(
         Modifier
             .size(11.dp)
             .graphicsLayer { alpha = a }
             .background(
-                if (active) Color(0xFF2BB6A0) else Color(0xFF5E716A),
+                if (active) c.accent else c.inkMuted,
                 CircleShape,
             )
-            .border(2.dp, if (active) Color(0x332BB6A0) else Color.Transparent, CircleShape),
+            .border(2.dp, if (active) c.accentSoft else Color.Transparent, CircleShape),
     )
 }

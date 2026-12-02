@@ -87,6 +87,17 @@
     <string name="report_audio_missing">يذكر هذا السجل ملف صوت (\"%1$s\")، لكن الملف لم يعد موجوداً على هذا الجهاز.</string>
     <string name="report_pause">إيقاف مؤقت</string>
     <string name="report_play">تشغيل التسميع</string>
+    <string name="report_restart">من البداية</string>
+    <string name="report_back10">رجوع عشر ثوانٍ</string>
+    <string name="report_forward10">تقدّم عشر ثوانٍ</string>
+    <string name="report_stop">إيقاف</string>
+    <string name="report_first_mistake">أول خطأ</string>
+    <string name="report_loop">تكرار</string>
+    <string name="report_loop_on">التكرار مفعّل</string>
+    <string name="report_volume">الصوت</string>
+    <string name="report_muted">صامت</string>
+    <string name="report_no_mistakes">لا أحكام خاطئة في هذه الجلسة — لا شيء للتنقّل إليه.</string>
+    <string name="report_speed">%1$s×</string>
     <string name="report_audio_caption">محفوظ على هذا الجهاز ولا يُرفع أبداً · العلامات الحمراء أحكام خاطئة</string>
     <string name="report_mistake_map_cd">خريطة الأخطاء: %1$s حكماً خاطئاً عبر %2$s ثانية</string>
 
