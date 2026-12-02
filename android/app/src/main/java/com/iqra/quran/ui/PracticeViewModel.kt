@@ -380,7 +380,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
             val ok = f.exists() && f.length() > 0
             val detail = if (!ok) "missing"
             else if (f.length() < 1048576) "${f.length() / 1024} KB"
-            else "%.1f MB".format(f.length() / 1048576.0)
+            else java.lang.String.format(java.util.Locale.US, "%.1f MB", f.length() / 1048576.0)
             return EngineFileInfo(name, ok, detail, if (ok) null else fix)
         }
         return listOf(

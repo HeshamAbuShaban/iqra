@@ -3,6 +3,8 @@ package com.iqra.quran.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -41,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,12 +51,10 @@ import androidx.compose.ui.unit.sp
 import com.iqra.quran.R
 import com.iqra.quran.data.AudioPrefs
 import com.iqra.quran.data.AudioStore
+import com.iqra.quran.data.PracticeLog
 import com.iqra.quran.data.QuranData
 import com.iqra.quran.data.Reciters
 import com.iqra.quran.ui.theme.IqraShape
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -136,14 +137,14 @@ fun AudioLibraryScreen(
                     if (entries.size == 1) {
                         stringResource(R.string.audio_summary_one, fmtLibBytes(totalBytes))
                     } else {
-                        stringResource(R.string.audio_summary, entries.size, fmtLibBytes(totalBytes))
+                        stringResource(R.string.audio_summary, n(entries.size), fmtLibBytes(totalBytes))
                     },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
                 )
                 FlowRow(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -160,10 +161,25 @@ fun AudioLibraryScreen(
                                     if (on) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceVariant
                                 )
-                                .clickable { sort = s }
+                                // The current sort is a state, so it is exposed
+                                // as a selected radio, not inferred from colour.
+                                .selectable(
+                                    selected = on,
+                                    role = Role.RadioButton,
+                                    onClick = { sort = s },
+                                )
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                         )
                     }
+                }
+                // Destructive actions are not part of the sort radio group:
+                // mixing them in made TalkBack read "delete all" as a sort
+                // option and the group's count ambiguous.
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         stringResource(R.string.audio_delete_all),
                         fontSize = 12.sp,
@@ -203,7 +219,7 @@ fun AudioLibraryScreen(
                             stringResource(
                                 R.string.audio_reciter_summary,
                                 Reciters.byId(id).name,
-                                count,
+                                n(count),
                                 fmtLibBytes(bytes),
                             )
                         },
@@ -212,6 +228,7 @@ fun AudioLibraryScreen(
                     )
                 }
                 Spacer(Modifier.height(6.dp))
+                val lang = uiLanguage(LocalConfiguration.current)
                 LazyColumn(Modifier.weight(1f)) {
                     items(sorted, key = { it.reciterId + ":" + it.surah }) { e ->
                         val name = quran?.surahInfo(e.surah)
@@ -238,7 +255,7 @@ fun AudioLibraryScreen(
                                 )
                                 Text(
                                     "${reciter.name} · ${fmtLibBytes(e.bytes)} · " +
-                                        fmtLibDate(e.modified),
+                                        shortDateLocalized(PracticeLog.dayKeyOf(e.modified), lang),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                     maxLines = 1,
@@ -299,7 +316,7 @@ fun AudioLibraryScreen(
                     } else {
                         stringResource(
                             R.string.audio_delete_others_text,
-                            doomed.size,
+                            n(doomed.size),
                             fmtLibBytes(doomedBytes),
                         )
                     },
@@ -324,7 +341,7 @@ fun AudioLibraryScreen(
             title = {
                 Text(
                     if (entries.size == 1) stringResource(R.string.audio_delete_all_title_one)
-                    else stringResource(R.string.audio_delete_all_title, entries.size)
+                    else stringResource(R.string.audio_delete_all_title, n(entries.size))
                 )
             },
             text = {
@@ -348,8 +365,5 @@ fun AudioLibraryScreen(
 }
 
 private fun fmtLibBytes(b: Long): String =
-    if (b >= 1_000_000) "%.1f MB".format(b / 1_000_000.0)
-    else "%.0f KB".format(b / 1000.0)
-
-private fun fmtLibDate(ms: Long): String =
-    SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(ms))
+    if (b >= 1_000_000) String.format(java.util.Locale.US, "%.1f MB", b / 1_000_000.0)
+    else String.format(java.util.Locale.US, "%.0f KB", b / 1000.0)

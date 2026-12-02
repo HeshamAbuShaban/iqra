@@ -158,5 +158,17 @@ fun n(v: Int): String = v.toString()
 
 fun n(v: Long): String = v.toString()
 
+/**
+ * Fixed-digit data readout, Latin.
+ *
+ * Kotlin's `"%.1f".format(x)` on Android resolves the DISPLAY locale, so under
+ * the Arabic UI it produced `١٫٢` even though `QuranApplication` pins the
+ * FORMAT category to en-US. Sizes, durations, coverage and diag numbers are
+ * data contracts with tools that read Latin digits, so they format here with
+ * an explicit locale instead of relying on that pin.
+ */
+fun f(pattern: String, vararg args: Any?): String =
+    java.lang.String.format(java.util.Locale.US, pattern, *args)
+
 /** One decimal, Latin. */
 fun n1(v: Float): String = java.lang.String.format(java.util.Locale.US, "%.1f", v)

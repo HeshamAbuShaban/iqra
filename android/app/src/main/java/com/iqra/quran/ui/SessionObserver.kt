@@ -210,7 +210,7 @@ private fun ObserverBody(
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "%.1f s".format(t / 1000f) + "  /  %.0f s".format(d.durationMs / 1000f),
+                            f("%.1f s", t / 1000f) + "  /  " + f("%.0f s", d.durationMs / 1000f),
                             fontSize = 15.sp, color = c.ink,
                             fontFamily = FontFamily.Monospace,
                         )
@@ -315,7 +315,7 @@ private fun ObserverBody(
                                         modifier = Modifier.padding(end = 8.dp))
                                     Text(e.meta, fontSize = 13.sp, color = c.accent,
                                         modifier = Modifier.weight(1f))
-                                    Text("%.1f s".format(e.t / 1000f), fontSize = 10.sp,
+                                    Text(f("%.1f s", e.t / 1000f), fontSize = 10.sp,
                                         color = c.inkFaint, fontFamily = FontFamily.Monospace)
                                 }
                             } else {
@@ -350,7 +350,7 @@ private fun ObserverBody(
                                         )
                                     }
                                     Text(
-                                        "%.1f s".format(e.t / 1000f) + " · " + e.key,
+                                        f("%.1f s", e.t / 1000f) + " · " + e.key,
                                         fontSize = 10.sp, color = c.inkFaint,
                                         fontFamily = FontFamily.Monospace,
                                     )

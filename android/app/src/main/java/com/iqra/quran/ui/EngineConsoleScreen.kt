@@ -485,8 +485,8 @@ fun EngineConsoleScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         stringResource(R.string.lens_policy_note,
-                            "%.0f%%".format(needs.first * 100f),
-                            "%.0f%%".format(needs.third * 100f)),
+                            f("%.0f%%", needs.first * 100f),
+                            f("%.0f%%", needs.third * 100f)),
                         fontSize = 10.sp, color = lcG.inkFaint,
                     )
                     Spacer(Modifier.height(10.dp))
@@ -506,7 +506,7 @@ fun EngineConsoleScreen(
                             decoderState.isEmpty(), lcG.inkMuted, lcG.inkMuted)
                         Lantern(
                             lcG, stringResource(R.string.practice_wpm_short),
-                            "%.0f".format(wpm), recording, lcG.inkMuted, lcG.inkMuted,
+                            f("%.0f", wpm), recording, lcG.inkMuted, lcG.inkMuted,
                         )
                     }
                     Spacer(Modifier.height(12.dp))
@@ -622,7 +622,7 @@ fun EngineConsoleScreen(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            "%.1f s".format(viewT / 1000f),
+                            f("%.1f s", viewT / 1000f),
                             fontSize = 12.sp, fontFamily = FontFamily.Monospace,
                             color = lcG.gold,
                         )
@@ -728,7 +728,7 @@ private fun JudgementHero(
             if (cov >= 0f) {
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    stringResource(R.string.console_units_share, "%.0f".format(cov * 100f)),
+                    stringResource(R.string.console_units_share, f("%.0f", cov * 100f)),
                     fontSize = 10.sp, color = c.inkMuted,
                 )
             }
@@ -972,7 +972,7 @@ private fun AccuracyRing(c: IqraColors, counts: ConsoleCounts, size: Modifier) {
             Text(
                 // Nothing decided is not 0%: it is "no accuracy". The ring's
                 // own explain string promises the dash.
-                if (decided == 0) "—" else "%.0f%%".format(frac * 100f),
+                if (decided == 0) "—" else f("%.0f%%", frac * 100f),
                 fontSize = 16.sp, color = c.ink, fontFamily = FontFamily.Monospace,
             )
             Text(stringResource(R.string.metric_accuracy), fontSize = 10.sp, color = c.inkFaint)
@@ -1003,7 +1003,7 @@ private fun CoverageBar(c: IqraColors, label: String, coverage: Float, threshold
             }
         }
         Text(
-            if (coverage < 0f) "—" else "%.0f%%".format(coverage * 100f),
+            if (coverage < 0f) "—" else f("%.0f%%", coverage * 100f),
             fontSize = 10.sp, fontFamily = FontFamily.Monospace,
             color = if (threshold != null && coverage >= threshold) c.gold else c.ink,
             modifier = Modifier.width(38.dp),

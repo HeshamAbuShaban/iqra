@@ -129,11 +129,11 @@
     <string name="audio_sort_largest">الأكبر</string>
     <string name="audio_empty">لا شيء محفوظ بعد. اضغط تشغيلاً على سورة، فيحفظ الصوتُ نفسه هنا، فلا تُنزَّل السورة ثانيةً عند إعادة الاستماع.</string>
     <string name="audio_summary_one">سورة واحدة · %1$s</string>
-    <string name="audio_summary">%1$d من السور · %2$s</string>
+    <string name="audio_summary">%1$s من السور · %2$s</string>
     <string name="audio_delete_all">حذف الكل</string>
     <string name="audio_delete_others">حذف القرّاء الآخرين</string>
     <string name="audio_reciter_summary_one">%1$s: سورة واحدة · %2$s</string>
-    <string name="audio_reciter_summary">%1$s: %2$d من السور · %3$s</string>
+    <string name="audio_reciter_summary">%1$s: %2$s من السور · %3$s</string>
     <string name="audio_fallback_surah">سورة %1$d</string>
     <string name="audio_play_desc">تشغيل %1$s</string>
     <string name="audio_delete_desc">حذف %1$s</string>
@@ -142,9 +142,9 @@
     <string name="audio_keep">إبقاء</string>
     <string name="audio_keep_only_title">الاحتفاظ بـ%1$s فقط؟</string>
     <string name="audio_delete_others_text_one">ستُحذف سورة واحدة لقرّاء آخرين (%1$s)، وتُبثّ مجدداً إذا شُغِّلت لاحقاً.</string>
-    <string name="audio_delete_others_text">ستُحذف %1$d من سور قرّاء آخرين (%2$s)، وتُبثّ مجدداً إذا شُغِّلت لاحقاً.</string>
+    <string name="audio_delete_others_text">ستُحذف %1$s من سور قرّاء آخرين (%2$s)، وتُبثّ مجدداً إذا شُغِّلت لاحقاً.</string>
     <string name="audio_delete_all_title_one">حذف السورة المحفوظة؟</string>
-    <string name="audio_delete_all_title">حذف كل السور المحفوظة (%1$d)؟</string>
+    <string name="audio_delete_all_title">حذف كل السور المحفوظة (%1$s)؟</string>
     <string name="audio_delete_all_text">سيُحذف %1$s. أي سورة تُشغَّل بعدها تُبثّ وتُحفظ من جديد.</string>
     <string name="settings_qalqalah_title">شكل القلقلة</string>
     <string name="settings_qalqalah_never_subtitle">الإجابة بشكلِ الحرفِ المجرَّد على قلقلةٍ معلَّمة ليست خطأً أبداً.</string>

@@ -1758,8 +1758,8 @@ fun reportText(r: PracticeLog.Record, data: QuranData): String = buildString {
         appendLine("Including unheard: ${pct1(fu)}%")
     }
     appendLine("Words judged: ${r.judged}")
-    r.durationSec?.let { appendLine("Duration: ${it / 60}m ${"%02d".format(it % 60)}s") }
-    if (r.wpm > 1.0) appendLine("Pace: %.0f wpm".format(r.wpm))
+    r.durationSec?.let { appendLine("Duration: ${it / 60}m ${f("%02d", it % 60)}s") }
+    if (r.wpm > 1.0) appendLine("Pace: " + f("%.0f wpm", r.wpm))
     appendLine("Correct ${r.correct} · wrong ${r.wrong} · passed over ${r.skipped} · unheard ${r.unknown}")
     // The kind split, when the record carries it - the pasted summary can
     // answer "what kind of mistakes" without the report screen open. Only

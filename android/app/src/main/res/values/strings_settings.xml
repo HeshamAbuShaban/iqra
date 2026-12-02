@@ -130,11 +130,11 @@
     <string name="audio_sort_largest">Largest</string>
     <string name="audio_empty">Nothing saved yet. Press play on a surah and the audio saves itself here, so replaying it never downloads it a second time.</string>
     <string name="audio_summary_one">1 surah · %1$s</string>
-    <string name="audio_summary">%1$d surahs · %2$s</string>
+    <string name="audio_summary">%1$s surahs · %2$s</string>
     <string name="audio_delete_all">Delete all</string>
     <string name="audio_delete_others">Delete other reciters</string>
     <string name="audio_reciter_summary_one">%1$s: 1 surah · %2$s</string>
-    <string name="audio_reciter_summary">%1$s: %2$d surahs · %3$s</string>
+    <string name="audio_reciter_summary">%1$s: %2$s surahs · %3$s</string>
     <string name="audio_fallback_surah">Surah %1$d</string>
     <string name="audio_play_desc">Play %1$s</string>
     <string name="audio_delete_desc">Delete %1$s</string>
@@ -143,9 +143,9 @@
     <string name="audio_keep">Keep</string>
     <string name="audio_keep_only_title">Keep only %1$s?</string>
     <string name="audio_delete_others_text_one">1 surah by other reciters (%1$s) will be removed. They stream again if played later.</string>
-    <string name="audio_delete_others_text">%1$d surahs by other reciters (%2$s) will be removed. They stream again if played later.</string>
+    <string name="audio_delete_others_text">%1$s surahs by other reciters (%2$s) will be removed. They stream again if played later.</string>
     <string name="audio_delete_all_title_one">Delete the saved surah?</string>
-    <string name="audio_delete_all_title">Delete all %1$d saved surahs?</string>
+    <string name="audio_delete_all_title">Delete all %1$s saved surahs?</string>
     <string name="audio_delete_all_text">%1$s will be removed. A surah played afterwards streams and saves again.</string>
     <string name="settings_qalqalah_title">Qalqalah form</string>
     <string name="settings_qalqalah_never_subtitle">Answering a marked qalqalah with the same letter\'s plain form is never an error.</string>

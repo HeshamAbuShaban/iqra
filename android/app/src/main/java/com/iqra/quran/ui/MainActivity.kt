@@ -1056,7 +1056,7 @@ fun DiagScreen(vm: PracticeViewModel, onBack: () -> Unit) {
                 }
             }
             item {
-                DiagSection(ctx.getString(R.string.reader_diag_mic, "%.3f".format(micDb), micN)) {
+                DiagSection(ctx.getString(R.string.reader_diag_mic, f("%.3f", micDb), micN)) {
                     DiagRow("Recording", if (recording) "yes" else "no")
                     DiagRow("Stalled", if (micStalled) "YES — restart recitation" else "no")
                     // engineLabel is the only endpointing state the app
@@ -1085,11 +1085,11 @@ fun DiagScreen(vm: PracticeViewModel, onBack: () -> Unit) {
             item {
                 DiagSection(stringResource(R.string.reader_diag_matcher)) {
                     DiagRow("Lock", activeVerse?.toString() ?: "—")
-                    DiagRow("Last match", lastMatch?.let { "${it.first} @ ${"%.2f".format(it.second)}" } ?: "—")
+                    DiagRow("Last match", lastMatch?.let { "${it.first} @ ${f("%.2f", it.second)}" } ?: "—")
                     if (live.next >= 0f) {
-                        DiagRow("Next (need ${"%.2f".format(needs.first)})", "%.2f".format(live.next))
-                        DiagRow("Here (need < ${"%.2f".format(needs.second)})", "%.2f".format(live.here))
-                        DiagRow("Back (need ${"%.2f".format(needs.third)})", "%.2f".format(live.back))
+                        DiagRow("Next (need ${f("%.2f", needs.first)})", f("%.2f", live.next))
+                        DiagRow("Here (need < ${f("%.2f", needs.second)})", f("%.2f", live.here))
+                        DiagRow("Back (need ${f("%.2f", needs.third)})", f("%.2f", live.back))
                         if (live.held.isNotEmpty()) DiagRow("Holding", live.held)
                     }
                     if (live.gateClosed > 0) {
@@ -1098,7 +1098,7 @@ fun DiagScreen(vm: PracticeViewModel, onBack: () -> Unit) {
                     if (live.stallNote.isNotEmpty()) {
                         DiagRow("Stalled", live.stallNote)
                     }
-                    DiagRow("WPM", "%.0f".format(wpm))
+                    DiagRow("WPM", f("%.0f", wpm))
                     DiagRow("Gate", gate.ifEmpty { "—" })
                     DiagRow("Decoder", decoder.ifEmpty { "—" })
                     DiagRow("Stream", streamInfo.ifEmpty { "—" })
@@ -1114,13 +1114,13 @@ fun DiagScreen(vm: PracticeViewModel, onBack: () -> Unit) {
                     // the most common report and it has a small number of causes
                     // that look identical from the outside. Each of these is a
                     // distinct reason the lock is sitting still right now.
-                    DiagRow("Advance", "next ayah coverage >= ${"%.2f".format(needs.first)}")
-                    DiagRow("Back", "previous ayah coverage >= ${"%.2f".format(needs.third)}")
+                    DiagRow("Advance", "next ayah coverage >= ${f("%.2f", needs.first)}")
+                    DiagRow("Back", "previous ayah coverage >= ${f("%.2f", needs.third)}")
                     DiagRow("Frames held", live.held.ifEmpty { "—" })
                     DiagRow("Stall", if (live.stallNote.isEmpty()) "none" else live.stallNote)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        stringResource(R.string.reader_diag_four_states, "%.2f".format(needs.first)),
+                        stringResource(R.string.reader_diag_four_states, f("%.2f", needs.first)),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     )
@@ -1226,22 +1226,22 @@ private fun buildEngineReport(
     }
 
     section("Mic")
-    b.append("level      : ").append("%.5f".format(micDb)).append('\n')
+    b.append("level      : ").append(f("%.5f", micDb)).append('\n')
     b.append("samples    : ").append(micSamples).append('\n')
     b.append("stalled    : ").append(micStalled).append('\n')
 
     section("Matcher")
     b.append("lock       : ").append(vm.activeVerse.value ?: "-").append('\n')
     b.append("last match : ").append(
-        vm.lastMatch.value?.let { "${it.first} @ ${"%.3f".format(it.second)}" } ?: "-"
+        vm.lastMatch.value?.let { "${it.first} @ ${f("%.3f", it.second)}" } ?: "-"
     ).append('\n')
-    b.append("wpm        : ").append("%.0f".format(vm.wpmFlow.value)).append('\n')
+    b.append("wpm        : ").append(f("%.0f", vm.wpmFlow.value)).append('\n')
 
     section("Policy thresholds")
-    b.append("advance    : ").append("%.2f".format(needs.first)).append('\n')
-    b.append("back       : ").append("%.2f".format(needs.third)).append('\n')
-    b.append("current next coverage : ").append("%.3f".format(live.next)).append('\n')
-    b.append("current here coverage : ").append("%.3f".format(live.here)).append('\n')
+    b.append("advance    : ").append(f("%.2f", needs.first)).append('\n')
+    b.append("back       : ").append(f("%.2f", needs.third)).append('\n')
+    b.append("current next coverage : ").append(f("%.3f", live.next)).append('\n')
+    b.append("current here coverage : ").append(f("%.3f", live.here)).append('\n')
     b.append("frames held           : ").append(live.held.ifEmpty { "-" }).append('\n')
     b.append("stall note            : ").append(live.stallNote.ifEmpty { "-" }).append('\n')
     b.append(
@@ -1253,7 +1253,7 @@ private fun buildEngineReport(
     section("Practice summary")
     val log1 = runCatching { PracticeLog.summarise(ctx).let {
         "sessions=${it.sessions} words=${it.judgedWords} " +
-            "accuracy=${it.accuracy?.let { a -> "%.1f%%".format(a * 100) } ?: "n/a"} " +
+            "accuracy=${it.accuracy?.let { a -> f("%.1f%%", a * 100) } ?: "n/a"} " +
             "streak=${it.currentStreak} records=${it.recordsIngested} " +
             "hardest=${it.hardest.size}"
     } }.getOrDefault("unavailable")
@@ -3344,7 +3344,7 @@ private fun resolveWordStyle(
 private fun fmtClock(ms: Int): String {
     if (ms <= 0) return "0:00"
     val s = ms / 1000
-    return "%d:%02d".format(s / 60, s % 60)
+    return f("%d:%02d", s / 60, s % 60)
 }
 
 private fun speedLabel(percent: Int): String {
@@ -3512,7 +3512,7 @@ fun MushafPageView(
                     val bmp = if (f.isFile) {
                         BitmapFactory.decodeFile(f.absolutePath)
                     } else {
-                        ctx.assets.open("pages/%03d.png".format(page.page)).use { BitmapFactory.decodeStream(it) }
+                        ctx.assets.open(f("pages/%03d.png", page.page)).use { BitmapFactory.decodeStream(it) }
                     }
                     bmp?.asImageBitmap()?.also { PageImageCache.put(page.page, it) }
                 } catch (e: Exception) { null }

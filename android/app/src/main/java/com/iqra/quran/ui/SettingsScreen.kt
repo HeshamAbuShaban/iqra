@@ -1058,8 +1058,8 @@ private fun SettingDivider() {
 }
 
 private fun fmtMb(b: Long): String =
-    if (b >= 1_000_000) String.format("%.1f MB", b / 1_000_000.0)
-    else String.format("%.0f KB", b / 1_000.0)
+    if (b >= 1_000_000) f("%.1f MB", b / 1_000_000.0)
+    else f("%.0f KB", b / 1_000.0)
 
 /**
  * The recitation screen's theme, with "follows the app" as a real option.

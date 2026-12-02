@@ -220,4 +220,4 @@ private fun Card2(cs: androidx.compose.material3.ColorScheme, content: @Composab
 }
 
 private fun fmt(b: Long): String =
-    if (b >= 1_048_576) "%.1f MB".format(b / 1048576.0) else "${b / 1024} KB"
+    if (b >= 1_048_576) f("%.1f MB", b / 1048576.0) else "${b / 1024} KB"
