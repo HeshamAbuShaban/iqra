@@ -2,6 +2,8 @@ package com.iqra.quran.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -942,7 +944,7 @@ private fun ChoiceRow(
         // four ChoiceRows had at least one option long enough to trigger it, which
         // is why the section looked deformed rather than merely full.
         FlowRow(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -955,7 +957,14 @@ private fun ChoiceRow(
                             if (on) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.surfaceVariant
                         )
-                        .clickable { onSelect(opt) }
+                        // A choice is a radio option: without the selected
+                        // state TalkBack reads every chip as an unlabeled
+                        // button and the current evidence floor is unknowable.
+                        .selectable(
+                            selected = on,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(opt) },
+                        )
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 ) {
                     Text(

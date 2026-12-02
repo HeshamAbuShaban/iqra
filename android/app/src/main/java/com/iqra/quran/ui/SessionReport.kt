@@ -1245,6 +1245,7 @@ private fun SessionAudioCard(
             TextButton(onClick = { onSetSpeed(1.5f) }) { Text(stringResource(R.string.report_speed, "1.5"), color = if (speed == 1.5f) c.accent else c.inkMuted, fontSize = 11.sp) }
             TextButton(onClick = { onSetSpeed(2f) }) { Text(stringResource(R.string.report_speed, "2"), color = if (speed == 2f) c.accent else c.inkMuted, fontSize = 11.sp) }
         }
+        val volumeLabel = stringResource(R.string.report_volume)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onToggleLoop) {
                 Text(
@@ -1263,7 +1264,9 @@ private fun SessionAudioCard(
                 onValueChange = onSetVolume,
                 valueRange = 0f..1f,
                 enabled = !muted,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = volumeLabel },
             )
         }
 
@@ -1292,6 +1295,7 @@ private fun SessionAudioCard(
         if (durMs > 0) {
             Spacer(Modifier.height(12.dp))
             var scrub by remember { mutableStateOf<Float?>(null) }
+            val seekLabel = stringResource(R.string.report_seek)
             Slider(
                 value = (scrub ?: posMs.toFloat()).coerceIn(0f, durMs.toFloat()),
                 onValueChange = { scrub = it },
@@ -1301,7 +1305,9 @@ private fun SessionAudioCard(
                 },
                 valueRange = 0f..durMs.toFloat(),
                 enabled = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = seekLabel },
             )
         }
     }

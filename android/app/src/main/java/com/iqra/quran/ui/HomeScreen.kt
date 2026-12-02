@@ -1,5 +1,7 @@
 package com.iqra.quran.ui
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -341,14 +343,20 @@ fun HomeTabRow(
     val c = LocalIqraColors.current
     val tabs = HomeTab.values()
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEach { t ->
             val sel = t == selected
             Column(
                 Modifier.weight(1f).clip(IqraShape.field)
-                    .clickable(role = Role.Tab) { onSelect(t) }
+                    // selectable, not clickable: TalkBack must announce which
+                    // tab is current, and a role alone does not carry state.
+                    .selectable(
+                        selected = sel,
+                        role = Role.Tab,
+                        onClick = { onSelect(t) },
+                    )
                     .padding(top = 8.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

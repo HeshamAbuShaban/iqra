@@ -97,6 +97,7 @@
     <string name="report_volume">Volume</string>
     <string name="report_muted">Muted</string>
     <string name="report_no_mistakes">No wrong verdicts in this session — nothing to jump to.</string>
+    <string name="report_seek">Seek in the recitation</string>
     <string name="report_speed">%1$s×</string>
     <string name="report_audio_caption">kept on this device, never uploaded · red ticks are wrong verdicts</string>
     <string name="report_mistake_map_cd">Mistake map: %1$s wrong verdicts across %2$s seconds</string>
