@@ -1,6 +1,6 @@
 # The ledger — Iqra, measured
 
-_Generated 2 December 2026 from `main@027ea02`._
+_Generated 2 December 2026 from `main@065c005`._
 
 The visual version is [`dashboard/index.html`](../dashboard/index.html).
 This page is the same numbers in a form GitHub can read.
@@ -9,7 +9,7 @@ This page is the same numbers in a form GitHub can read.
 
 | | |
 |---|---:|
-| Commits | 344 |
+| Commits | 346 |
 | Tagged builds | 41 |
 | Days | 98 |
 | Pulled sessions | 41 |
@@ -20,7 +20,7 @@ This page is the same numbers in a form GitHub can read.
 | Gate checks | 46 |
 | Gate failures | 0 |
 | Mutations across checks | 31 |
-| Kotlin lines | 25,026 |
+| Kotlin lines | 25,024 |
 | Python lines | 21,004 |
 | Documentation | 111,359 words in 50 files |
 
