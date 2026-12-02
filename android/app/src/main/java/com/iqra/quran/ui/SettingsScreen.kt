@@ -153,8 +153,6 @@ fun SettingsScreen(
                 SettingDivider()
 
                 ThemeChooser(tick)
-                SettingDivider()
-                LanguageRow(tick)
             }
 
             // ----------------------------------------------------------------

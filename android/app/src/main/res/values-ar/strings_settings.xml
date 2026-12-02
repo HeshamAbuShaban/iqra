@@ -7,7 +7,7 @@
     <string name="settings_title">الإعدادات</string>
 
     <!-- ===== SettingsScreen: القراءة ===== -->
-    <string name="settings_section_look">اللغة والمظهر</string>
+    <string name="settings_section_look">المظهر</string>
     <string name="settings_section_reading">القراءة</string>
     <string name="settings_text_size">حجم الخط</string>
     <string name="settings_night_mode">الوضع الليلي</string>
