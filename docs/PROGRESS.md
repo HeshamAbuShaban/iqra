@@ -1,6 +1,6 @@
 # The ledger — Iqra, measured
 
-_Generated 2 December 2026 from `main@3427587`._
+_Generated 3 December 2026 from `main@c2cf02f`._
 
 The visual version is [`dashboard/index.html`](../dashboard/index.html).
 This page is the same numbers in a form GitHub can read.
@@ -9,9 +9,9 @@ This page is the same numbers in a form GitHub can read.
 
 | | |
 |---|---:|
-| Commits | 350 |
+| Commits | 352 |
 | Tagged builds | 41 |
-| Days | 98 |
+| Days | 99 |
 | Pulled sessions | 41 |
 | Words heard | 12,996 |
 | Words decided (correct + wrong) | 10,490 |
@@ -20,9 +20,9 @@ This page is the same numbers in a form GitHub can read.
 | Gate checks | 46 |
 | Gate failures | 0 |
 | Mutations across checks | 31 |
-| Kotlin lines | 25,073 |
-| Python lines | 21,004 |
-| Documentation | 111,359 words in 50 files |
+| Kotlin lines | 25,190 |
+| Python lines | 21,031 |
+| Documentation | 111,775 words in 50 files |
 
 Accuracy is correct ÷ (correct + wrong). Coverage is correct ÷ everything heard.
 A word the engine could not hear is counted as unheard, never as zero.
@@ -42,7 +42,7 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 ## The gate
 
-46 passed, 0 failed, 0 skipped in 131s on 1 December 2026.
+46 passed, 0 failed, 0 skipped in 158s on 3 December 2026.
 
 - 46 checks: 39 run anywhere, 7 need the gated dumps.
 - 31 mutations across 4 checks.
@@ -75,6 +75,7 @@ A word the engine could not hear is counted as unheard, never as zero.
 - **STATUS.md** — 0b. Jump-swallowed ayahs never get judged (found in the verified walk)
 - **STATUS.md** — 0. Ground truth on the WRONG verdicts — ask the user
 - **STATUS.md** — 1. Page turn at a surah end — still not right
+- **STATUS.md** — not verified on device
 - **CORE_GAPS.md** — THE BIGGEST CORE GAP — the app judges tilawah; the memoriser's job is muraja'ah
 - **CORE_GAPS.md** — What it handles poorly (measured, open)
 - **CORE_GAPS.md** — Ranked recommendations (core work, in order)
@@ -84,8 +85,8 @@ A word the engine could not hear is counted as unheard, never as zero.
 | Document | Words | Last touched |
 |---|---:|---|
 | [`README.md`](../README.md) | 2,487 | 1 Dec |
-| [`docs/STATUS.md`](../docs/STATUS.md) | 25,318 | 6 Nov |
-| [`docs/CORE_LOGIC.md`](../docs/CORE_LOGIC.md) | 6,457 | 1 Dec |
+| [`docs/STATUS.md`](../docs/STATUS.md) | 25,431 | 3 Dec |
+| [`docs/CORE_LOGIC.md`](../docs/CORE_LOGIC.md) | 6,658 | 3 Dec |
 | [`docs/CORE_GAPS.md`](../docs/CORE_GAPS.md) | 1,351 | 1 Dec |
 | [`docs/TODO.md`](../docs/TODO.md) | 5,410 | 1 Dec |
 | [`docs/LESSONS.md`](../docs/LESSONS.md) | 2,677 | 31 Oct |

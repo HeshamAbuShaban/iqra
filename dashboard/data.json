@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-02T03:36:36+02:00",
+  "generated_at": "2026-12-03T03:23:20+02:00",
   "source": {
-    "commit": "3427587711db43faafba16ad1e264241937acc83",
-    "commit_short": "3427587",
+    "commit": "c2cf02f813fc65b6a9c4fa258b014caed0986376",
+    "commit_short": "c2cf02f",
     "branch": "main",
     "dirty": true,
-    "head_at": 1796175391,
-    "head_date": "2026-12-02",
-    "head_iso": "2026-12-02T03:36:31+02:00",
+    "head_at": 1796260805,
+    "head_date": "2026-12-03",
+    "head_iso": "2026-12-03T03:20:05+02:00",
     "repo": "HeshamAbuShaban/iqra"
   },
   "project": {
@@ -16,18 +16,18 @@
     "description": "A second pair of eyes for the hours you practise alone."
   },
   "git": {
-    "commits": 350,
+    "commits": 352,
     "first": {
       "at": 1787762380,
       "date": "2026-08-26",
       "iso": "2026-08-26T19:39:40+03:00"
     },
     "last": {
-      "at": 1796175391,
-      "date": "2026-12-02",
-      "iso": "2026-12-02T03:36:31+02:00"
+      "at": 1796260805,
+      "date": "2026-12-03",
+      "iso": "2026-12-03T03:20:05+02:00"
     },
-    "days": 98,
+    "days": 99,
     "weeks": [
       {
         "week": "2026-08-24",
@@ -339,19 +339,19 @@
       },
       {
         "week": "2026-11-30",
-        "commits": 12,
-        "add": 8458,
-        "del": 777,
+        "commits": 14,
+        "add": 8687,
+        "del": 834,
         "areas": {
-          "app": 7,
+          "app": 8,
           "engine": 1,
           "docs": 0,
           "tooling": 0,
           "web": 0,
-          "other": 4
+          "other": 5
         },
         "cumulative": {
-          "app": 25913,
+          "app": 26085,
           "engine": 21936,
           "docs": 7799,
           "tooling": 12476,
@@ -360,8 +360,8 @@
         }
       }
     ],
-    "total_add": 87947,
-    "total_del": 13399
+    "total_add": 88176,
+    "total_del": 13456
   },
   "tags": [
     {
@@ -834,7 +834,7 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 515,
+        "lines": 530,
         "file": "engine/replay/evidence_window_parity.py"
       },
       {
@@ -954,7 +954,7 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 244,
+        "lines": 256,
         "file": "engine/replay/handoff_boundary.py"
       },
       {
@@ -1250,14 +1250,14 @@
     ]
   },
   "gate": {
-    "ran_at": "2026-12-01T18:32:23+02:00",
-    "ran_day": "2026-12-01",
-    "stale": true,
+    "ran_at": "2026-12-03T03:23:11+02:00",
+    "ran_day": "2026-12-03",
+    "stale": false,
     "total": 46,
     "pass": 46,
     "fail": 0,
     "skip": 0,
-    "seconds": 131.0,
+    "seconds": 158.0,
     "items": {
       "dp_source_parity": {
         "status": "PASS",
@@ -1281,7 +1281,7 @@
       },
       "ui_state_parity": {
         "status": "PASS",
-        "detail": "PASS: 35 remember blocks inspected; every navigation value read in a body is keyed"
+        "detail": "PASS: 36 remember blocks inspected; every navigation value read in a body is keyed"
       },
       "word_alignment_parity": {
         "status": "PASS",
@@ -1449,8 +1449,8 @@
     "files": 292,
     "loc": {
       "Config": 161,
-      "Python": 21004,
-      "Kotlin": 25073,
+      "Python": 21031,
+      "Kotlin": 25190,
       "XML": 1363,
       "JavaScript": 444,
       "Shell": 158
@@ -1466,12 +1466,12 @@
     "composition": [
       {
         "label": "Kotlin",
-        "lines": 25073,
+        "lines": 25190,
         "files": 47
       },
       {
         "label": "Python",
-        "lines": 21004,
+        "lines": 21031,
         "files": 91
       },
       {
@@ -1499,12 +1499,12 @@
       {
         "key": "app",
         "label": "App",
-        "lines": 26448
+        "lines": 26565
       },
       {
         "key": "engine",
         "label": "Engine",
-        "lines": 16840
+        "lines": 16867
       },
       {
         "key": "tooling",
@@ -1519,7 +1519,7 @@
     ],
     "markdown": {
       "files": 50,
-      "words": 111359
+      "words": 111775
     },
     "assets": {
       "files": 3,
@@ -2799,18 +2799,18 @@
       {
         "path": "docs/STATUS.md",
         "title": "STATUS",
-        "words": 25318,
-        "lines": 2589,
-        "at": 1793987115,
-        "date": "2026-11-06"
+        "words": 25431,
+        "lines": 2599,
+        "at": 1796260805,
+        "date": "2026-12-03"
       },
       {
         "path": "docs/CORE_LOGIC.md",
         "title": "CORE_LOGIC",
-        "words": 6457,
-        "lines": 649,
-        "at": 1796140483,
-        "date": "2026-12-01"
+        "words": 6658,
+        "lines": 667,
+        "at": 1796260805,
+        "date": "2026-12-03"
       },
       {
         "path": "docs/CORE_GAPS.md",
@@ -2883,6 +2883,10 @@
         "title": "1. Page turn at a surah end — still not right"
       },
       {
+        "source": "STATUS.md",
+        "title": "not verified on device"
+      },
+      {
         "source": "CORE_GAPS.md",
         "title": "THE BIGGEST CORE GAP — the app judges tilawah; the memoriser's job is muraja'ah"
       },
@@ -2897,17 +2901,17 @@
     ]
   },
   "headline": {
-    "commits": 350,
+    "commits": 352,
     "builds": 41,
-    "days": 98,
+    "days": 99,
     "sessions": 41,
     "words": 12996,
     "accuracy": 94.7,
     "checks": 46,
     "mutants": 31,
     "gate_failed": 0,
-    "kotlin": 25073,
-    "python": 21004,
+    "kotlin": 25190,
+    "python": 21031,
     "ayat_seen": 427
   }
 }
