@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -760,7 +759,12 @@ private fun HardestWordsCard(
             }
             .sortedByDescending { it.third }
     }
-    var openGroup by rememberSaveable { mutableStateOf<Int?>(null) }
+    // `remember`, not `rememberSaveable`: this card is a LazyColumn item, and a
+    // saveable holder inside a prefetched/reused item crashes Compose with
+    // "Cannot disable reuse from root if it was caused by other groups" when the
+    // list is scrolled to the bottom. The open group is transient view state; it
+    // need not survive process death.
+    var openGroup by remember { mutableStateOf<Int?>(null) }
     Panel(c) {
         PanelTitle(
             stringResource(R.string.practice_hard_title),
@@ -787,7 +791,7 @@ private fun HardestWordsCard(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        stringResource(R.string.practice_group_meta, n(ws.size), n(misses)),
+                        stringResource(R.string.practice_group_meta, ws.size, misses),
                         fontSize = 10.sp, color = c.inkFaint,
                     )
                     Spacer(Modifier.width(6.dp))
