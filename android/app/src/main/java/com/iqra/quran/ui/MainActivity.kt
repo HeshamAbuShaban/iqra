@@ -332,14 +332,6 @@ private const val MIN_WORD_H = 24f
 internal val wrongColor = Color(0xFFE0625A)
 internal val goldColor = Color(0xFFD9B36B)
 private val PAGE_MASK = Color(0xFFF3ECD9) // parchment, used to hide words on light page images
-private object Chrome {
-    val Bar = Color(0xFF1F1F26).copy(alpha = 0.96f)
-    val HeaderTop = Color(0xFF1F1F26)
-    val HeaderMid = Color(0xCC1F1F26)
-    val OnChrome = Color(0xFFF2E8D5)
-    val OnChromeMuted = Color(0xB3F2E8D5)
-}
-
 private fun lightReaderScheme(night: Boolean, mat: Color, ink: Color, chrome: Color) = lightColorScheme(
     primary = accentColor,
     secondary = goldColor,
@@ -584,14 +576,14 @@ private fun ExpectedWordsLine(
         val hasNote = advisories[key] != null && showInFlowNotes
         val fg = when {
             st == null && hasNote -> amberColor
-            st == null -> Chrome.OnChrome
+            st == null -> MaterialTheme.colorScheme.onSurface
             st == WordStatus.WRONG -> wrongColor
             isCur -> accentColor
             isPlayed || isHead -> goldColor
             st == WordStatus.UNKNOWN && hasNote -> amberColor
             st == WordStatus.SKIPPED && hasNote -> amberColor
-            st == WordStatus.SKIPPED -> Chrome.OnChrome.copy(alpha = 0.45f)
-            else -> Chrome.OnChrome
+            st == WordStatus.SKIPPED -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+            else -> MaterialTheme.colorScheme.onSurface
         }
         b.pushStyle(
             SpanStyle(
@@ -1824,7 +1816,7 @@ fun ReaderScreen(
             notice?.let { msg ->
                 Surface(
                     shape = Pill,
-                    color = Chrome.Bar,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
                     shadowElevation = 8.dp,
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -1837,7 +1829,7 @@ fun ReaderScreen(
                     Text(
                         msg,
                         fontSize = 12.sp,
-                        color = Chrome.OnChrome,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     )
                 }
@@ -1858,7 +1850,7 @@ fun ReaderScreen(
             var playSpeedPct by remember { mutableStateOf(AudioPrefs.speedPercent(ctx)) }
             Surface(
                 shape = Pill,
-                color = Chrome.Bar,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
                 shadowElevation = 10.dp,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .offset(y = bottomShift)
@@ -1902,7 +1894,7 @@ fun ReaderScreen(
                         Icon(
                             if (hide) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                             "Hide verses",
-                            tint = if (hide) accentColor else Chrome.OnChrome,
+                            tint = if (hide) accentColor else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Spacer(Modifier.width(4.dp))
@@ -1910,7 +1902,7 @@ fun ReaderScreen(
                         Icon(
                             Icons.Filled.Search,
                             "Search the mushaf",
-                            tint = Chrome.OnChrome,
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     if (recording && standWords.isEmpty()) {
@@ -1924,7 +1916,7 @@ fun ReaderScreen(
                         // because "Listening" through a pause is the same lie
                         // the recording kept working through.
                         if (paused) {
-                            PulseDot(color = Chrome.OnChromeMuted, label = "")
+                            PulseDot(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), label = "")
                         } else {
                             PulseDot(
                                 // REC says the session's audio is being KEPT (on
@@ -1940,7 +1932,7 @@ fun ReaderScreen(
                         Text(
                             if (paused) "Paused - the recording has stopped" else "Listening…",
                             fontSize = 12.sp,
-                            color = if (paused) Chrome.OnChrome else Chrome.OnChromeMuted,
+                            color = if (paused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
@@ -1957,7 +1949,7 @@ fun ReaderScreen(
                             Icon(
                                 if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                                 if (paused) "Resume the session" else "Pause the session - recording stops",
-                                tint = Chrome.OnChrome,
+                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
@@ -2123,7 +2115,7 @@ fun ReaderScreen(
             if (repeatKey != null) {
                 Surface(
                     shape = Pill,
-                    color = Chrome.Bar,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
                     shadowElevation = 8.dp,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 150.dp),
                 ) {
@@ -2134,14 +2126,14 @@ fun ReaderScreen(
                         Text(
                             "Repeating $repeatKey · $repeatLeft left",
                             fontSize = 12.sp,
-                            color = Chrome.OnChrome,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(Modifier.width(6.dp))
                         IconButton(
                             onClick = { vm.cancelRepeat() },
                             modifier = Modifier.size(26.dp),
                         ) {
-                            Icon(Icons.Filled.Close, "Cancel repeat", tint = Chrome.OnChrome, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Close, "Cancel repeat", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -2617,13 +2609,13 @@ fun ReaderHeader(
             .background(
                 // Three stops faded the scrim to nothing by the time it reached
                 // the header's last text line, so that line sat on the page's own
-                // paper with the page's top border striking through it. The
+                // paper with the page's ink striking through it. The
                 // extra stop holds the scrim through the text and only then
                 // fades, so the reference fade survives and the line is legible.
                 Brush.verticalGradient(
-                    0f to Chrome.HeaderTop,
-                    0.55f to Chrome.HeaderMid,
-                    0.80f to Chrome.HeaderMid.copy(alpha = 0.72f),
+                    0f to MaterialTheme.colorScheme.surfaceVariant,
+                    0.55f to MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.80f),
+                    0.80f to MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.80f).copy(alpha = 0.72f),
                     1f to Color.Transparent,
                 )
             )
@@ -2631,7 +2623,7 @@ fun ReaderHeader(
             .padding(top = 6.dp, bottom = 18.dp),
     ) {
         IconButton(onClick = onBack, Modifier.align(Alignment.TopStart).padding(4.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Chrome.OnChrome)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onSurface)
         }
         Row(Modifier.align(Alignment.TopEnd)) {
             // tap toggles night mode; long-press opens the brightness
@@ -2646,14 +2638,14 @@ fun ReaderHeader(
                 Icon(
                     if (night) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                     if (night) "Day mode" else "Night mode",
-                    tint = Chrome.OnChrome,
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
             IconButton(onClick = onToggleBookmark) {
                 Icon(
                     if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                     "Bookmark page",
-                    tint = if (bookmarked) goldColor else Chrome.OnChrome,
+                    tint = if (bookmarked) goldColor else MaterialTheme.colorScheme.onSurface,
                 )
             }
             IconButton(onClick = onPlayToggle) {
@@ -2663,13 +2655,13 @@ fun ReaderHeader(
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
                         strokeWidth = 2.dp,
-                        color = Chrome.OnChrome,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 } else {
                     Icon(
                         if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         "Play recitation",
-                        tint = if (playing) accentColor else Chrome.OnChrome,
+                        tint = if (playing) accentColor else MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
@@ -2679,7 +2671,7 @@ fun ReaderHeader(
         if (tuneNight) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Chrome.Bar,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 56.dp, end = 6.dp)
@@ -2720,7 +2712,7 @@ fun ReaderHeader(
                     append("  ·  Page $page")
                 },
                 fontSize = 11.sp,
-                color = Chrome.OnChromeMuted,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                 textAlign = TextAlign.Center,
             )
         }
@@ -3421,30 +3413,30 @@ fun ReferencePlayerBar(
     Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPrev, enabled = !loading, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Filled.SkipPrevious, "Previous surah", tint = Chrome.OnChrome)
+                Icon(Icons.Filled.SkipPrevious, "Previous surah", tint = MaterialTheme.colorScheme.onSurface)
             }
             if (loading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp,
-                    color = Chrome.OnChrome,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             } else {
                 IconButton(onClick = onPlayPause, modifier = Modifier.size(38.dp)) {
                     Icon(
                         if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                         if (paused) "Resume" else "Pause",
-                        tint = Chrome.OnChrome,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
             IconButton(onClick = onNext, enabled = !loading, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Filled.SkipNext, "Next surah", tint = Chrome.OnChrome)
+                Icon(Icons.Filled.SkipNext, "Next surah", tint = MaterialTheme.colorScheme.onSurface)
             }
             Text(
                 fmtClock(shownPos),
                 fontSize = 11.sp,
-                color = Chrome.OnChromeMuted,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                 modifier = Modifier.padding(start = 2.dp),
             )
             Slider(
@@ -3457,17 +3449,17 @@ fun ReferencePlayerBar(
                 enabled = durMs > 0,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            Text(fmtClock(durMs), fontSize = 11.sp, color = Chrome.OnChromeMuted)
+            Text(fmtClock(durMs), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
             Spacer(Modifier.width(6.dp))
             Surface(
                 shape = Pill,
-                color = Chrome.OnChrome.copy(alpha = 0.12f),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                 modifier = Modifier.clickable(onClick = onCycleSpeed),
             ) {
                 Text(
                     speedLabel(speedPercent),
                     fontSize = 11.sp,
-                    color = Chrome.OnChrome,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
@@ -3481,13 +3473,13 @@ fun ReferencePlayerBar(
                     progress = { cacheProgress },
                     modifier = Modifier.size(12.dp),
                     strokeWidth = 1.5.dp,
-                    color = Chrome.OnChromeMuted,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "Saving this surah for replay (${(cacheProgress * 100).toInt()}%)",
                     fontSize = 11.sp,
-                    color = Chrome.OnChromeMuted,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
                 )
             }
         } else if (cacheNote != null) {
@@ -3732,39 +3724,56 @@ fun MushafPageView(
         ) {
             val pageW = minOf(maxWidth, maxHeight * 1024f / 1656f)
             val imgH = pageW * 1656f / 1024f
-                // Reference page chrome: 7dp + 11dp margins, 13dp side
-                // borders, and a 1px centre fold on alternate pages
-                // (QuranPageLayout.onMeasure / updateView). The fold marks
-                // which half of a two-page spread this is.
+                // Reference page chrome: one side border, on the half of the
+                // spread this page occupies, and a 1px fold on the gutter edge
+                // (QuranPageLayout.updateView). The fold marks which half of a
+                // two-page spread this is.
                 val isLeftHalf = page.page % 2 == 0
-                // Reference chrome (QuranPageLayout): 13dp side borders, with
-                // the fold line on the leading edge so the two halves of a
+                // The border belongs to the OUTER edge, so the two halves of a
                 // spread read as a book rather than two loose sheets.
                 val fold = NightPalette.foldColor(night)
                 Box(
                     Modifier.width(pageW).height(imgH)
                         .drawBehind {
-                            val bw = 13.dp.toPx()
+                            val band = 11.dp.toPx()
                             val line = 1.dp.toPx()
-                            val side = if (isLeftHalf) 1 else 0
-                            drawRect(
-                                color = fold,
-                                topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
-                                size = androidx.compose.ui.geometry.Size(line, size.height),
-                            )
-                            if (side == 0) {
+                            val inset = fold.copy(alpha = 0.18f)
+                            // One border, on the half of the spread this page
+                            // occupies: an even page is the left half and
+                            // carries the left border; an odd page is the right
+                            // half, carries the right border, and keeps a 1px
+                            // fold on its gutter edge. This is the reference's
+                            // rule (QuranPageLayout.updateView). A rectangle
+                            // around the page is not: it closes the gutter and
+                            // makes every page look like a loose sheet.
+                            if (isLeftHalf) {
+                                drawRect(
+                                    color = fold,
+                                    topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
+                                    size = androidx.compose.ui.geometry.Size(line, size.height),
+                                )
+                                drawRect(
+                                    color = inset,
+                                    topLeft = androidx.compose.ui.geometry.Offset(line, 0f),
+                                    size = androidx.compose.ui.geometry.Size(band - line, size.height),
+                                )
+                            } else {
+                                drawRect(
+                                    color = fold,
+                                    topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
+                                    size = androidx.compose.ui.geometry.Size(line, size.height),
+                                )
                                 drawRect(
                                     color = fold,
                                     topLeft = androidx.compose.ui.geometry.Offset(size.width - line, 0f),
                                     size = androidx.compose.ui.geometry.Size(line, size.height),
                                 )
+                                drawRect(
+                                    color = inset,
+                                    topLeft = androidx.compose.ui.geometry.Offset(size.width - band, 0f),
+                                    size = androidx.compose.ui.geometry.Size(band - line, size.height),
+                                )
                             }
-                            drawRect(
-                                color = fold.copy(alpha = 0.10f),
-                                topLeft = androidx.compose.ui.geometry.Offset(bw, 0f),
-                                size = androidx.compose.ui.geometry.Size(size.width - bw * 2, size.height),
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = line),
-                            )
                         }
                         .shadow(elevation = 6.dp, shape = RoundedCornerShape(6.dp), clip = false)
                         .pointerInput(page.page, lineGroups) {
@@ -3861,7 +3870,7 @@ fun MushafPageView(
                         // clip, and the mask becomes invisible. Per rect rather
                         // than one full-page fill because the page chrome the
                         // Modifier's drawBehind laid down (the 1dp fold line and
-                        // the border stroke) lives in the page margins and has
+                        // the side border) lives in the page margins and has
                         // to stay visible.
                         // The mask is the word's own box OUTSET by
                         // HIDDEN_OUTSET_PX, together with every mark the DB
@@ -3924,7 +3933,6 @@ fun MushafPageView(
                     // Any replacement has to read from `draws`, which carries
                     // the corrected pairing, not from lineGroups, which would
                     // reintroduce the box sequence this file just fixed.
-                    drawRect(Color.Black.copy(alpha = 0.06f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f))
                 }
             }
         }
