@@ -1575,9 +1575,8 @@ fun ReaderScreen(
     // included - that is the opposite case, and flooring it would strand a
     // reader who picked a word from the far end of the mushaf.
     val followAudioOn = ReaderPrefs.followAudio(LocalContext.current)
-    val followPage = remember(currentPage, judgedPage, recitedPage, recording, shownPage, playPage, playingSurah, followAudioOn) {
+    val enginePage = remember(currentPage, judgedPage, recitedPage, recording, shownPage, playPage, playingSurah, followAudioOn) {
         maxOf(
-            if (recording) shownPage else 0,
             currentPage ?: 0,
             if (recording) judgedPage ?: 0 else 0,
             if (recording) recitedPage ?: 0 else 0,
@@ -1585,7 +1584,44 @@ fun ReaderScreen(
             // the listening flow used to leave the page behind. Off is a
             // setting, for the listener who prefers to stay put.
             if (playingSurah >= 0 && followAudioOn) playPage else 0,
-        ).takeIf { it in 1..mushaf.size }
+            // The page on screen is a floor while reciting: the poll rewrites
+            // `currentPage` back to the lock's page at poll rate, and without
+            // this a lock retreat over a repetition dragged the reader off the
+            // page they were reading.
+            if (recording) shownPage else 0,
+        )
+    }
+    // A manual page turn is a decision, not a suggestion.
+    //
+    // The surah-end latch republishes the next surah's page every poll. With
+    // only the floor above, a reciter who swiped back to the ayah they were
+    // still reciting was pulled forward again immediately - the page fought
+    // the finger, twice in the measured 2 December session. The pin holds the
+    // page the finger chose until the ENGINE has material beyond both the pin
+    // and whatever it already wanted when the pin was set. A jump, anchor,
+    // handoff or new session clears it through `sessionEpoch`.
+    var userPinnedPage by remember { mutableStateOf(0) }
+    var userPinCeiling by remember { mutableIntStateOf(0) }
+    val watchPage = enginePage
+    val followPage = remember(watchPage, userPinnedPage, userPinCeiling, mushaf.size) {
+        val page = if (userPinnedPage != 0 && watchPage <= userPinCeiling) {
+            userPinnedPage
+        } else {
+            watchPage
+        }
+        page.takeIf { it in 1..mushaf.size }
+    }
+    LaunchedEffect(sessionEpoch) {
+        // Explicit navigation (jump, anchor, search, handoff, new session) is
+        // allowed to move the reader anywhere; only a finger-driven turn pins.
+        userPinnedPage = 0
+        userPinCeiling = 0
+    }
+    LaunchedEffect(watchPage, userPinnedPage, userPinCeiling) {
+        if (userPinnedPage != 0 && watchPage > userPinCeiling) {
+            userPinnedPage = 0
+            userPinCeiling = 0
+        }
     }
     LaunchedEffect(followPage, pagerState.isScrollInProgress) {
         val target = followPage ?: (currentPage ?: (startIdx + 1))
@@ -1627,7 +1663,13 @@ fun ReaderScreen(
         val byUser = userTurned && !wasProgrammatic
         userTurned = false
         vm.setCurrentPage(page)
-        if (byUser) vm.onUserPageTurn(page)
+        if (byUser) {
+            userPinnedPage = page
+            // New engine material beyond this point may follow; anything the
+            // engine already wanted when the finger moved may not.
+            userPinCeiling = maxOf(watchPage, page)
+            vm.onUserPageTurn(page)
+        }
     }
 
     val density = LocalDensity.current

@@ -80,6 +80,16 @@ still misbehaves, the next thing to separate is the case you raised yourself:
 continuing *within* a surah across a page break is a different problem from moving
 to a *new* surah, and the first belongs to the swipe logic, not to handoff.
 
+3 December: the fight was measured again in session `s-1796175601579-1-#349`.
+The surah-end page latch turned to Al-Baqarah at t=43 s while 1:7 was still
+being recited, and the next poll put it back after each of two swipes back. The
+fix has three parts: the pre-turn coverage bar is 0.50 held for three frames
+(was 0.25 on one frame), a user turn pins the page until engine material moves
+past the pin ceiling, and a swipe back cancels an armed intent. The same record
+showed every 1:7 word decided while its window coverage stayed at ~0.41, so
+"finished" now also accepts terminal completion of the last ayah. Gate green;
+**not verified on device.**
+
 **2. Word-level judgement: SOLVED for 6205 of 6236 ayat (was 1220).**
 The recognition phoneme table segments on phoneme-*phrase* boundaries — a waqf
 mark or an idgham merges two Mushaf words into one entry — so its word count is

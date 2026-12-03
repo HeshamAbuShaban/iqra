@@ -487,6 +487,16 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     private var handoffShowCov = 0f
 
     /**
+     * Consecutive frames [handoffShowCov] has cleared [HANDOFF_SHOW_COV].
+     *
+     * One frame is not intent. The first version latched on a single frame at a
+     * 0.25 threshold, and the measured 2 December session shows what that did:
+     * the page moved to Al-Baqarah at t=43 s while 1:7 was still being recited,
+     * the reciter swiped back, and the next poll put it back - twice.
+     */
+    private var handoffShowFrames = 0
+
+    /**
      * Ayat seen this session whose words cannot be judged because the phoneme
      * table and the Mushaf disagree on word segmentation. Surfaced rather than
      * swallowed: a silent skip is indistinguishable from a working feature that
@@ -1989,6 +1999,28 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * True when every word the mushaf gives [ayah] reached a terminal verdict
+     * this session - the same completion the record counts as `ayatDone`.
+     *
+     * Coverage alone is the wrong instrument for "is this surah finished".
+     * Measured in the 2 December session: all of 1:7 carried a verdict by 41 s,
+     * while `lastAyahObsCoverage` stayed near 0.41 because the window no longer
+     * held the ayah's opening. A 0.85 coverage gate could therefore never hand
+     * off, and the lock was stranded on the surah's last ayah while the next
+     * surah sat on screen.
+     */
+    private fun lastAyahJudged(surah: Int, ayah: Int): Boolean {
+        val expected = surahAyahWordCount[surah]?.get(ayah) ?: return false
+        val words = verseWords[ayah] ?: return false
+        if (expected <= 0 || words.size != expected) return false
+        for (w in words) {
+            val v = sessionArchive[keyOf(w)]
+            if (v != WordStatus.CORRECT && v != WordStatus.WRONG) return false
+        }
+        return true
+    }
+
+    /**
      * Drops windows the lock has left well behind, so the map cannot grow forever.
      *
      * The retention window must agree with the emission log's, or the record
@@ -2493,6 +2525,7 @@ private fun computeWindow(): List<Int> {
         // navigation; session start and handoff also clear it for their own
         // reasons.
         handoffPageShown = false
+        handoffShowFrames = 0
         activeSurah = surah
         _scopeSurah.value = surah
         val all = Mushaf.wordsForSurah(pages, surah)
@@ -2822,6 +2855,16 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             intentArmedAt = System.currentTimeMillis()
             diag("page turn onto s=$opensNewSurah: intent handoff armed")
         } else {
+            // The finger came back to a page of the surah being recited.
+            // An armed intent points at the NEXT surah, so a swipe back is the
+            // reader withdrawing it. Left armed, the idle-follow moved the lock
+            // to a surah the reader had just declined - the other half of the
+            // page fight at a surah end.
+            if (intentHandoffAyah != 0) {
+                intentHandoffAyah = 0
+                intentArmedAt = 0L
+                diag("page turn back within s=$activeSurah: intent cancelled")
+            }
             diag("page turn within s=$activeSurah: navigation only, lock untouched")
         }
     }
@@ -2999,6 +3042,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         // UNKNOWN. Cleared together, before the first poll of the new session.
         clearEmissionLog()
         handoffPageShown = false
+        handoffShowFrames = 0
         sessionActive = true
         // The very first ayah never passes through advanceLockTo, and pendingArrivalKey
         // is a single one-shot slot - so without this, arrival["<s>:<ayah>"] was never
@@ -3380,18 +3424,25 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 // consecutive frames - the same discipline the forward advance
                 // uses, because a single frame is not evidence of intent.
                 val hereDone = lastAyahObsCoverage(activeSurah, lastAyah)
+                // Two independent statements of "finished": the phoneme window
+                // says the audio is complete, and every judged word says the
+                // reciter actually earned the ayah. Either is sufficient. The
+                // second exists because the measured 1:7 sat at full verdicts
+                // with 0.41 window coverage, so the first alone stranded the
+                // lock on the last ayah of the surah.
+                val hereJudged = lastAyahJudged(activeSurah, lastAyah)
                 // Scenario 3: an explicit swipe onto the next surah. The reciter
                 // has said "I am moving on", so requiring the surah being left to
                 // be finished is the wrong gate - it is what made choosing a new
                 // surah feel like having to earn it first. Intent needs only the
                 // next surah's opening to be heard, over the same frame streak.
                 val byIntent = intentHandoffAyah == activeSurah + 1
-                val surahDone = byIntent || hereDone >= HANDOFF_SURAH_DONE
+                val surahDone = byIntent || hereDone >= HANDOFF_SURAH_DONE || hereJudged
                 // Logged every time the boundary is reached, so a session record
                 // can say WHY a handoff did or did not happen.
                 if (handoffFrames == 0 || byIntent != intentWasHonoured) {
                     diag("handoff gate: hereDone=${"%.2f".format(hereDone)} " +
-                        "intent=$byIntent streak=$handoffFrames")
+                        "judged=$hereJudged intent=$byIntent streak=$handoffFrames")
                 }
                 intentWasHonoured = byIntent
                 if (next != null && surahDone) {
@@ -4264,9 +4315,18 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 // baqara right when reaching the final aya".
                 //
                 // Showing what the reciter is doing while crediting nothing until
-                // it is certain: the bar is far below HANDOFF_COVERAGE, so the
-                // page turns as soon as the next surah is audible and the lock
-                // still waits for the full threshold.
+                // it is certain: the bar is below HANDOFF_COVERAGE, so the page
+                // turns as soon as the next surah is audibly under way and the
+                // lock still waits for the full threshold.
+                //
+                // "Audibly under way" is not 0.25. The measured 2 December
+                // session turned the page at t=43 s with the last ayah only 51%
+                // covered and the next opening at 25% - the two share phonemes,
+                // so a quarter match is noise, not evidence. The reciter swiped
+                // back to the ayah still being recited and the next poll put the
+                // page forward again. The bar now sits one step below the
+                // handoff's own 0.60 and must hold for three frames, the same
+                // discipline the lock uses.
                 val cand = PhonemeMapper.expected(activeSurah + 1, 1)
                 val candCov = if (cand != null && obs.isNotEmpty()) {
                     PhonemeMapper.align(obs, cand).coverage
@@ -4289,12 +4349,20 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 // it there until the handoff lands or the session restarts.
                 if (handoffPageShown) {
                     firstPageOfSurah(activeSurah + 1)?.let { page = it }
-                } else if (candCov >= HANDOFF_SHOW_COV) {
-                    firstPageOfSurah(activeSurah + 1)?.let {
-                        page = it
-                        handoffPageShown = true
+                } else {
+                    if (candCov >= HANDOFF_SHOW_COV) handoffShowFrames++ else handoffShowFrames = 0
+                    if (handoffShowFrames >= HANDOFF_SHOW_FRAMES) {
+                        firstPageOfSurah(activeSurah + 1)?.let {
+                            page = it
+                            handoffPageShown = true
+                        }
                     }
                 }
+            } else {
+                // A stale streak from an earlier visit to the last ayah must
+                // not latch on the first frame after the lock moves back into
+                // the surah.
+                handoffShowFrames = 0
             }
             withContext(Dispatchers.Main) {
                 // Publishes are frame-rate; a diag would drown the tail. Name
@@ -4812,11 +4880,18 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
 
         /**
          * Coverage of the next surah's opening at which the READER turns the
-         * page to it. Deliberately far below [HANDOFF_COVERAGE]: the page should
-         * show what the reciter is saying as soon as it is audible, while the
-         * lock still refuses to credit an ayah on partial evidence.
+         * page to it. One step below [HANDOFF_COVERAGE]: the page should show
+         * what the reciter is saying as soon as it is audibly under way, while
+         * the lock still refuses to credit an ayah on partial evidence.
+         *
+         * It used to be 0.25, and that is below the noise floor between
+         * neighbouring surahs: Al-Fatiha audio scored 0.25 against Al-Baqarah
+         * 1:1 while 1:7 was still being recited, and the page moved 42 s early.
          */
-        private const val HANDOFF_SHOW_COV = 0.25f
+        private const val HANDOFF_SHOW_COV = 0.50f
+
+        /** Consecutive frames [HANDOFF_SHOW_COV] must hold before the page turns. */
+        private const val HANDOFF_SHOW_FRAMES = 3
 
         /** Coverages are published as 0-1; the readout says percent. */
         private fun pct(v: Float) = "${(v * 100).toInt()}%"

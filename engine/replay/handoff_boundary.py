@@ -93,6 +93,8 @@ def main() -> int:
         print("SKIP: corpus dumps missing; this needs the model-gated corpus run")
         return 0
 
+    failures = []
+
     da = json.load(open(pa, encoding="utf-8"))
     db = json.load(open(pb, encoding="utf-8"))
     table = L.load_table()
@@ -151,8 +153,6 @@ def main() -> int:
                 "pending counter survived the surah change, which is exactly the "
                 "bug the counter reset in the handoff branch prevents")
 
-    failures = []
-
     # ---- the surah-being-left gate, which is what the device never had
     #
     # The policy above proves a handoff CAN fire when the next surah's opening is
@@ -171,9 +171,21 @@ def main() -> int:
         "HANDOFF_SURAH_DONE is defined":
             re.search(r"HANDOFF_SURAH_DONE = [0-9.]+f", src0_nc) is not None,
         "the condition combines completeness with intent":
-            "val surahDone = byIntent || hereDone >= HANDOFF_SURAH_DONE" in src0_nc,
+            re.search(
+                r"val surahDone = byIntent \|\| hereDone >= HANDOFF_SURAH_DONE "
+                r"\|\| hereJudged",
+                src0_nc,
+            ) is not None,
         "completeness is measured in the surah's OWN window":
             "lastAyahObsCoverage(activeSurah, lastAyah)" in src0_nc,
+        "judged completion is read from the surah's OWN last ayah":
+            "lastAyahJudged(activeSurah, lastAyah)" in src0_nc,
+        "judged completion means a TERMINAL verdict":
+            re.search(
+                r"v != WordStatus\.CORRECT && v != WordStatus\.WRONG",
+                src0_nc.split("private fun lastAyahJudged(")[-1][:900]
+                if "private fun lastAyahJudged(" in src0_nc else "",
+            ) is not None,
         "intent only applies to the NEXT surah":
             re.search(r"val byIntent = intentHandoffAyah == activeSurah \+ 1", src0_nc) is not None,
         "intent needs a frame streak, not one frame":
@@ -197,7 +209,7 @@ def main() -> int:
     # And the intent path must be reachable ONLY from a user turn.
     ma = ROOT / "android/app/src/main/java/com/iqra/quran/ui/MainActivity.kt"
     ma_nc = re.sub(r"//[^\n]*", "", ma.read_text(encoding="utf-8"))
-    if "if (byUser) vm.onUserPageTurn(page)" not in ma_nc:
+    if re.search(r"if \(byUser\)\s*\{[^{}]*vm\.onUserPageTurn\(page\)", ma_nc) is None:
         failures.append(
             "MainActivity: onUserPageTurn is not gated on a user drag, so the "
             "app's own scrolls arm the intent handoff and a surah can change "

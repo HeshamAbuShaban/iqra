@@ -244,13 +244,22 @@ def check_sources():
     # The condition folded into `surahDone`, which ORs the evidence gate with the
     # intent gate. Assert BOTH inputs, because either one alone can silently
     # become the whole gate.
-    if "val surahDone = byIntent || hereDone >= HANDOFF_SURAH_DONE" not in vm:
+    if re.search(
+        r"val surahDone = byIntent \|\| hereDone >= HANDOFF_SURAH_DONE \|\| hereJudged",
+        vm,
+    ) is None:
         failures.append(
             "PracticeViewModel.kt: the handoff condition does not combine the "
             "outgoing surah's completeness with the page-turn intent. Without the "
             "evidence term it fires while the surah being left is still being "
             "recited - measured as `handoff -> s=2:1 coverage=0.63` 35 s into "
             "Al-Fatiha, which the reciter then had to fight.")
+    judged_fn = vm.split("private fun lastAyahJudged(")[-1][:900] if "private fun lastAyahJudged(" in vm else ""
+    if re.search(r"v != WordStatus\.CORRECT && v != WordStatus\.WRONG", judged_fn) is None:
+        failures.append(
+            "PracticeViewModel.kt: lastAyahJudged does not require a TERMINAL "
+            "verdict. SKIPPED and UNKNOWN are non-verdicts; counting them would "
+            "call a surah finished on words that were never judged.")
     if not re.search(r"handoffFrames >= if \(byIntent\) INTENT_FRAMES else HANDOFF_FRAMES", vm):
         failures.append(
             "PracticeViewModel.kt: the handoff fires on a single frame. A lone frame "
@@ -366,13 +375,19 @@ def check_sources():
             "choosing the next surah - has no path, so it still demands the "
             "current surah be finished first.")
     ma_raw = open(MA, encoding="utf-8").read()
-    if "if (byUser) vm.onUserPageTurn(page)" not in ma_raw:
+    # The guard is a CONDITION on the call's own path, not a mention of the
+    # name. A call moved out of the `byUser` block must still turn this red
+    # with every identifier present, so the block's braces are part of the
+    # pattern. `byUser` must itself exclude the app's own scrolls.
+    ma_nc = strip_comments(ma_raw)
+    by_user = re.search(r"val byUser = ([^\n]+)", ma_nc)
+    if not (by_user and "userTurned" in by_user.group(1) and "wasProgrammatic" in by_user.group(1)):
+        failures.append("MainActivity.kt: programmatic scrolls are not distinguished from drags.")
+    if re.search(r"if \(byUser\)\s*\{[^{}]*vm\.onUserPageTurn\(page\)", ma_nc) is None:
         failures.append(
             "MainActivity.kt: onUserPageTurn is not gated on a user drag. Without "
             "that guard the app's own scrolls (lock follow, deep link, handoff "
             "latch) arm the intent handoff and a surah changes unasked.")
-    if "val byUser = userTurned" not in ma_raw:
-        failures.append("MainActivity.kt: programmatic scrolls are not distinguished from drags.")
 
     # 8. the handoff must reset arrivals, and a stale anchor must not survive
     handoff_body = vm.split("if (next != null && surahDone)")[1][:2600] if "if (next != null && surahDone)" in vm else ""

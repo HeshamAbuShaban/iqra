@@ -256,8 +256,26 @@ A session can cover one surah or two. When you finish a surah, the app hands
 off to the next surah. The handoff needs evidence that you finished the surah
 that you leave. It also needs a streak of passes, like the forward move.
 
+"Finished" has two accepted proofs, either of which is sufficient: the last
+ayah's own phoneme window covers at least 0.85, **or** every word the mushaf
+gives that ayah carries a terminal verdict (`CORRECT` or `WRONG`) in this
+session. The second exists because the measured 1:7 had every word decided
+while its window coverage stayed near 0.41, so a coverage-only gate could never
+hand off and left the lock stranded on the surah's last ayah. `SKIPPED` and
+`UNKNOWN` are non-verdicts and never count as completion.
+
 The boundary for a handoff is the **last ayah of the surah**. It is not the
 last ayah on the page.
+
+The page may show the next surah before the lock moves, but only when that
+surah's opening covers at least 0.50 for three consecutive frames. The earlier
+0.25 threshold was below the noise floor between neighbouring surahs: it turned
+the page 42 s early, and the reciter had to swipe back twice. A finger-driven
+page turn now pins the page. The pin releases only when the engine's target
+moves beyond both the pinned page and the page it already wanted when the pin
+was set; a jump, anchor, handoff or new session clears it through
+`sessionEpoch`. Swiping back onto a page of the current surah also cancels an
+armed intent handoff, because that swipe withdraws the intent.
 
 A page boundary must never end a surah. Measured on your own session: the lock
 left surah 18 at ayah 27 and went to 19:1 while you were still inside surah 18.
