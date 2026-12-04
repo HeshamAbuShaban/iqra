@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-05T01:42:31+02:00",
+  "generated_at": "2026-12-05T01:45:50+02:00",
   "source": {
-    "commit": "fff1529e1af7b1750a599e2c1d9fcf0d5e20621f",
-    "commit_short": "fff1529",
+    "commit": "5f245440b6d1721c8529b938f5fd048d62148746",
+    "commit_short": "5f24544",
     "branch": "main",
     "dirty": true,
-    "head_at": 1796427724,
+    "head_at": 1796427800,
     "head_date": "2026-12-05",
-    "head_iso": "2026-12-05T01:42:04+02:00",
+    "head_iso": "2026-12-05T01:43:20+02:00",
     "repo": "HeshamAbuShaban/iqra"
   },
   "project": {
@@ -16,16 +16,16 @@
     "description": "A second pair of eyes for the hours you practise alone."
   },
   "git": {
-    "commits": 358,
+    "commits": 360,
     "first": {
       "at": 1787762380,
       "date": "2026-08-26",
       "iso": "2026-08-26T19:39:40+03:00"
     },
     "last": {
-      "at": 1796427724,
+      "at": 1796427800,
       "date": "2026-12-05",
-      "iso": "2026-12-05T01:42:04+02:00"
+      "iso": "2026-12-05T01:43:20+02:00"
     },
     "days": 101,
     "weeks": [
@@ -339,29 +339,29 @@
       },
       {
         "week": "2026-11-30",
-        "commits": 20,
-        "add": 9185,
-        "del": 1079,
+        "commits": 22,
+        "add": 9288,
+        "del": 1171,
         "areas": {
-          "app": 11,
+          "app": 12,
           "engine": 2,
           "docs": 0,
           "tooling": 0,
           "web": 0,
-          "other": 7
+          "other": 8
         },
         "cumulative": {
-          "app": 26140,
+          "app": 26141,
           "engine": 22102,
           "docs": 7799,
           "tooling": 12476,
           "web": 0,
-          "other": 6456
+          "other": 6466
         }
       }
     ],
-    "total_add": 88674,
-    "total_del": 13701
+    "total_add": 88777,
+    "total_del": 13793
   },
   "tags": [
     {
@@ -1287,7 +1287,7 @@
     ]
   },
   "gate": {
-    "ran_at": "2026-12-05T01:42:09+02:00",
+    "ran_at": "2026-12-05T01:45:48+02:00",
     "ran_day": "2026-12-05",
     "stale": false,
     "total": 47,
@@ -1491,7 +1491,7 @@
     "loc": {
       "Config": 161,
       "Python": 21186,
-      "Kotlin": 25238,
+      "Kotlin": 25239,
       "XML": 1363,
       "JavaScript": 444,
       "Shell": 158
@@ -1507,7 +1507,7 @@
     "composition": [
       {
         "label": "Kotlin",
-        "lines": 25238,
+        "lines": 25239,
         "files": 47
       },
       {
@@ -1540,7 +1540,7 @@
       {
         "key": "app",
         "label": "App",
-        "lines": 26613
+        "lines": 26614
       },
       {
         "key": "engine",
@@ -1560,7 +1560,7 @@
     ],
     "markdown": {
       "files": 50,
-      "words": 111964
+      "words": 111950
     },
     "assets": {
       "files": 3,
@@ -2938,7 +2938,7 @@
     ]
   },
   "headline": {
-    "commits": 358,
+    "commits": 360,
     "builds": 44,
     "days": 101,
     "sessions": 41,
@@ -2947,7 +2947,7 @@
     "checks": 47,
     "mutants": 31,
     "gate_failed": 0,
-    "kotlin": 25238,
+    "kotlin": 25239,
     "python": 21186,
     "ayat_seen": 427
   }
