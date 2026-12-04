@@ -125,6 +125,9 @@ CHECKS = [
      "long-press selects then extends a range, order kept, tap or chrome ends it"),
     ("paint_scope_parity", "none",
      "a verdict is permanent for the session, and hide reveals on the verdict"),
+    ("reader_ink_parity", "none",
+     "every state ink clears AA on the day and night pages; the standing "
+     "word is outlined, not filled"),
     ("hide_mask_parity", "none",
      "hide mode prints only a word's own verdict: no position, outline or side "
      "row opens a mask"),

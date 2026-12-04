@@ -338,8 +338,13 @@ internal val goldColor = Color(0xFFD9B36B)
  * The night palette is chosen against near-black and the day page is cream.
  * Gold #D9B36B on parchment is about 1.5:1 - visible as a wash, invisible as
  * text - which is why a coloured word could read at night and plain by day.
+ *
+ * 0.58 is the darkening that takes every state ink to WCAG AA (4.5:1) on the
+ * day mat; gold is the binding hue (4.7:1 here, 4.25:1 at 0.62). The page's
+ * own paper is lighter than the mat, so the measured ratio is the
+ * conservative one. `reader_ink_parity.py` holds the floor in both themes.
  */
-internal fun onPaper(c: Color) = Color(c.red * 0.62f, c.green * 0.62f, c.blue * 0.62f, c.alpha)
+internal fun onPaper(c: Color) = Color(c.red * 0.58f, c.green * 0.58f, c.blue * 0.58f, c.alpha)
 private val PAGE_MASK = Color(0xFFF3ECD9) // parchment, used to hide words on light page images
 private fun lightReaderScheme(night: Boolean, mat: Color, ink: Color, chrome: Color) = lightColorScheme(
     primary = accentColor,

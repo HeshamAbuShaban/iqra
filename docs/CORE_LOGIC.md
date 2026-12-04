@@ -326,6 +326,15 @@ There are three things to keep true:
 The advisory mark must not show on a masked word. It would show which word the
 engine had a note about.
 
+The state colour is not the glyph. The page image prints the word, so a fill
+drawn over it dims the letters; painting the glyph in the hue itself made the
+word read at night and vanish by day (gold on parchment is 1.75:1). The glyph
+stays `onSurface` in both themes and the state lives in the wash. The standing
+word and the recitation word also get a 2dp outline, which is visible without
+touching the letters. Day ink is the night hue darkened by one factor (0.58)
+to clear 4.5:1 on the cream mat; `reader_ink_parity.py` measures all four
+state inks on both pages and pins the outline.
+
 ### A verdict is final for the session
 
 CORRECT is final: once a word is heard with every unit matched, nothing in the
@@ -592,7 +601,7 @@ Run the gate:
 python3 engine/replay/run_checks.py
 ```
 
-It runs 46 checks. Every check must be shown able to fail. Break the thing that
+It runs 47 checks. Every check must be shown able to fail. Break the thing that
 a check measures, and see the check go red. A check that cannot fail measures
 nothing.
 

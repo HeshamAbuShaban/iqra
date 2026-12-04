@@ -53,12 +53,18 @@ and none of them was reachable by a token corpus.
 
 ## Open, ranked by what is actually hurting you
 
-**0b. Jump-swallowed ayahs never get judged (found in the verified walk).**
+**0b. Jump-swallowed ayahs: FIXED in code, not yet seen on a device jump.**
 `lock 1 → 3` fired on 107:1→107:2→107:3 in one poll (jump coverage 0.92 fit a
 future ayah) and `107:2`'s four words were never the locked ayah again, so
 they retired UNKNOWN - never accused, but also never judged, in a session the
-reciter completed. `advanceLockTo` (PracticeViewModel.kt:1695) just moves the
-lock; the passed-over ayah has no re-judge path. Design not started. The
+reciter completed. The **jump catch-up** now stamps each passed-over ayah's
+arrival and re-judges it against its own evidence window, promoting only words
+whose every unit matched: it can turn UNKNOWN green, never invent red. Gated
+by `jump_rejudge_parity.py` (five clauses, each fault-injected) and written
+into CORE_LOGIC step 4. The walk's record is not in the repo, so how many of
+`107:2`'s four words the catch-up promotes is not re-measured here. A jump of
+more than one ayah still gives only the first skipped ayah a non-empty
+window; the rest stay UNKNOWN, which is the truth the engine holds. The
 walk's smaller artifacts, both recovered: after the escape-back the reader
 stayed on the page ahead until the manual turn ("page turn within s=106:
 navigation only"), and the first re-recited ayah advanced only via the pinned
