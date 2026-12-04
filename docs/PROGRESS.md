@@ -1,6 +1,6 @@
 # The ledger — Iqra, measured
 
-_Generated 3 December 2026 from `main@c2cf02f`._
+_Generated 5 December 2026 from `main@f27afbc`._
 
 The visual version is [`dashboard/index.html`](../dashboard/index.html).
 This page is the same numbers in a form GitHub can read.
@@ -9,9 +9,9 @@ This page is the same numbers in a form GitHub can read.
 
 | | |
 |---|---:|
-| Commits | 352 |
-| Tagged builds | 41 |
-| Days | 99 |
+| Commits | 356 |
+| Tagged builds | 44 |
+| Days | 101 |
 | Pulled sessions | 41 |
 | Words heard | 12,996 |
 | Words decided (correct + wrong) | 10,490 |
@@ -20,9 +20,9 @@ This page is the same numbers in a form GitHub can read.
 | Gate checks | 46 |
 | Gate failures | 0 |
 | Mutations across checks | 31 |
-| Kotlin lines | 25,190 |
-| Python lines | 21,031 |
-| Documentation | 111,775 words in 50 files |
+| Kotlin lines | 25,233 |
+| Python lines | 21,039 |
+| Documentation | 111,782 words in 50 files |
 
 Accuracy is correct ÷ (correct + wrong). Coverage is correct ÷ everything heard.
 A word the engine could not hear is counted as unheard, never as zero.
@@ -42,7 +42,7 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 ## The gate
 
-46 passed, 0 failed, 0 skipped in 158s on 3 December 2026.
+46 passed, 0 failed, 0 skipped in 134s on 5 December 2026.
 
 - 46 checks: 39 run anywhere, 7 need the gated dumps.
 - 31 mutations across 4 checks.
@@ -59,6 +59,9 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 | Date | Build | Subject |
 |---|---|---|
+| 3 Dec | build 355 | The statistics screen no longer crashes when scrolled to the bottom |
+| 3 Dec | build 354 | Let the reader chrome follow the theme and end the page box |
+| 3 Dec | build 353 | Regenerate the ledger from main@c2cf02f |
 | 6 Nov | build 338 | Ayat completed, and the time it took - the same silent family |
 | 5 Nov | build 335 | The letters count, silent |
 | 5 Nov | build 334 | The pause is honest on the surface too: the dot stops pulsing and the bar says what happened |
@@ -66,9 +69,6 @@ A word the engine could not hear is counted as unheard, never as zero.
 | 1 Nov | build 310 | Settings in reasoned groups, and the gate read BEFORE the push this time |
 | 1 Nov | build 307 | The two re-pointings the drill-down owed: the pins follow the behaviour into its new shape |
 | 1 Nov | build 305 | Latin digits by standing policy, Arabic names to the last card, the session delete, and two live crashes buried |
-| 1 Nov | build 304 | The launcher wears the user's own mark: the eight-point star, generated as a full adaptive set |
-| 1 Nov | build 303 | The prototype became the build, with his go |
-| 1 Nov | build 301 | The language round documented, and the deeper direction awaits his eye |
 
 ## Still open
 

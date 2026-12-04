@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-03T03:23:20+02:00",
+  "generated_at": "2026-12-05T01:31:37+02:00",
   "source": {
-    "commit": "c2cf02f813fc65b6a9c4fa258b014caed0986376",
-    "commit_short": "c2cf02f",
+    "commit": "f27afbc3d233e1ba964d6437b93792d23570c817",
+    "commit_short": "f27afbc",
     "branch": "main",
     "dirty": true,
-    "head_at": 1796260805,
-    "head_date": "2026-12-03",
-    "head_iso": "2026-12-03T03:20:05+02:00",
+    "head_at": 1796426193,
+    "head_date": "2026-12-05",
+    "head_iso": "2026-12-05T01:16:33+02:00",
     "repo": "HeshamAbuShaban/iqra"
   },
   "project": {
@@ -16,18 +16,18 @@
     "description": "A second pair of eyes for the hours you practise alone."
   },
   "git": {
-    "commits": 352,
+    "commits": 356,
     "first": {
       "at": 1787762380,
       "date": "2026-08-26",
       "iso": "2026-08-26T19:39:40+03:00"
     },
     "last": {
-      "at": 1796260805,
-      "date": "2026-12-03",
-      "iso": "2026-12-03T03:20:05+02:00"
+      "at": 1796426193,
+      "date": "2026-12-05",
+      "iso": "2026-12-05T01:16:33+02:00"
     },
-    "days": 99,
+    "days": 101,
     "weeks": [
       {
         "week": "2026-08-24",
@@ -339,29 +339,29 @@
       },
       {
         "week": "2026-11-30",
-        "commits": 14,
-        "add": 8687,
-        "del": 834,
+        "commits": 18,
+        "add": 8912,
+        "del": 999,
         "areas": {
-          "app": 8,
+          "app": 11,
           "engine": 1,
           "docs": 0,
           "tooling": 0,
           "web": 0,
-          "other": 5
+          "other": 6
         },
         "cumulative": {
-          "app": 26085,
+          "app": 26140,
           "engine": 21936,
           "docs": 7799,
           "tooling": 12476,
           "web": 0,
-          "other": 6424
+          "other": 6429
         }
       }
     ],
-    "total_add": 88176,
-    "total_del": 13456
+    "total_add": 88401,
+    "total_del": 13621
   },
   "tags": [
     {
@@ -732,16 +732,43 @@
       "type": "commit",
       "subject": "Ayat completed, and the time it took - the same silent family",
       "build": 338
+    },
+    {
+      "tag": "v0.2.0-build353",
+      "at": 1796261008,
+      "date": "2026-12-03",
+      "iso": "2026-12-03T03:23:28+02:00",
+      "type": "commit",
+      "subject": "Regenerate the ledger from main@c2cf02f",
+      "build": 353
+    },
+    {
+      "tag": "v0.2.0-build354",
+      "at": 1796261838,
+      "date": "2026-12-03",
+      "iso": "2026-12-03T03:37:18+02:00",
+      "type": "commit",
+      "subject": "Let the reader chrome follow the theme and end the page box",
+      "build": 354
+    },
+    {
+      "tag": "v0.2.0-build355",
+      "at": 1796272388,
+      "date": "2026-12-03",
+      "iso": "2026-12-03T06:33:08+02:00",
+      "type": "commit",
+      "subject": "The statistics screen no longer crashes when scrolled to the bottom",
+      "build": 355
     }
   ],
   "latest_build": {
-    "tag": "v0.2.0-build338",
-    "at": 1793987115,
-    "date": "2026-11-06",
-    "iso": "2026-11-06T19:45:15+02:00",
+    "tag": "v0.2.0-build355",
+    "at": 1796272388,
+    "date": "2026-12-03",
+    "iso": "2026-12-03T06:33:08+02:00",
     "type": "commit",
-    "subject": "Ayat completed, and the time it took - the same silent family",
-    "build": 338
+    "subject": "The statistics screen no longer crashes when scrolled to the bottom",
+    "build": 355
   },
   "checks": {
     "total": 46,
@@ -834,7 +861,7 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 530,
+        "lines": 538,
         "file": "engine/replay/evidence_window_parity.py"
       },
       {
@@ -1250,14 +1277,14 @@
     ]
   },
   "gate": {
-    "ran_at": "2026-12-03T03:23:11+02:00",
-    "ran_day": "2026-12-03",
+    "ran_at": "2026-12-05T01:31:33+02:00",
+    "ran_day": "2026-12-05",
     "stale": false,
     "total": 46,
     "pass": 46,
     "fail": 0,
     "skip": 0,
-    "seconds": 158.0,
+    "seconds": 134.0,
     "items": {
       "dp_source_parity": {
         "status": "PASS",
@@ -1449,8 +1476,8 @@
     "files": 292,
     "loc": {
       "Config": 161,
-      "Python": 21031,
-      "Kotlin": 25190,
+      "Python": 21039,
+      "Kotlin": 25233,
       "XML": 1363,
       "JavaScript": 444,
       "Shell": 158
@@ -1466,12 +1493,12 @@
     "composition": [
       {
         "label": "Kotlin",
-        "lines": 25190,
+        "lines": 25233,
         "files": 47
       },
       {
         "label": "Python",
-        "lines": 21031,
+        "lines": 21039,
         "files": 91
       },
       {
@@ -1499,12 +1526,12 @@
       {
         "key": "app",
         "label": "App",
-        "lines": 26565
+        "lines": 26608
       },
       {
         "key": "engine",
         "label": "Engine",
-        "lines": 16867
+        "lines": 16875
       },
       {
         "key": "tooling",
@@ -1519,7 +1546,7 @@
     ],
     "markdown": {
       "files": 50,
-      "words": 111775
+      "words": 111782
     },
     "assets": {
       "files": 3,
@@ -2901,17 +2928,17 @@
     ]
   },
   "headline": {
-    "commits": 352,
-    "builds": 41,
-    "days": 99,
+    "commits": 356,
+    "builds": 44,
+    "days": 101,
     "sessions": 41,
     "words": 12996,
     "accuracy": 94.7,
     "checks": 46,
     "mutants": 31,
     "gate_failed": 0,
-    "kotlin": 25190,
-    "python": 21031,
+    "kotlin": 25233,
+    "python": 21039,
     "ayat_seen": 427
   }
 }
