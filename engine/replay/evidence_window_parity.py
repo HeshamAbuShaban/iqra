@@ -234,9 +234,17 @@ def check_sources():
             "MainActivity.kt: no RECITATION_AYAH arm mentions SKIPPED or UNKNOWN. "
             "Those states must render muted rather than falling through to a mark.")
 
-    # WRONG must still be red, or the palette fix went too far
-    if "HighlightLayer.WRONG -> WordStyle(wrongColor" not in ma:
-        failures.append("MainActivity.kt: HighlightLayer.WRONG no longer paints wrongColor.")
+    # WRONG must still be red, or the palette fix went too far. The day palette
+    # darkens the same hue through `onPaper`; the requirement is that the WRONG
+    # arm paints THAT red and that the red is still derived from wrongColor.
+    # The hide-mode branch also carries an (unreachable) WRONG arm, so a plain
+    # search can pass on the dead one while the visible arm is gone. Read only
+    # the last `return when (layer)`, which is the non-hide palette.
+    visible_palette = ma.rsplit("return when (layer)", 1)[-1]
+    if re.search(r"HighlightLayer\.WRONG -> WordStyle\(wrongInk", visible_palette) is None:
+        failures.append("MainActivity.kt: HighlightLayer.WRONG no longer paints the wrong-verdict ink.")
+    if re.search(r"val wrongInk = if \(night\) wrongColor else onPaper\(wrongColor\)", ma) is None:
+        failures.append("MainActivity.kt: the wrong-verdict ink is no longer derived from wrongColor.")
 
     # 5. the handoff must require the surah being left to be finished
     # The CONSTANT existing proves nothing - the mutation test showed the check

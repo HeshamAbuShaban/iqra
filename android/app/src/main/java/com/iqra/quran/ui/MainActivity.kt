@@ -331,6 +331,15 @@ private const val HIDDEN_OUTSET_PX = 3f
 private const val MIN_WORD_H = 24f
 internal val wrongColor = Color(0xFFE0625A)
 internal val goldColor = Color(0xFFD9B36B)
+
+/**
+ * A highlight hue dark enough to read on the cream day page.
+ *
+ * The night palette is chosen against near-black and the day page is cream.
+ * Gold #D9B36B on parchment is about 1.5:1 - visible as a wash, invisible as
+ * text - which is why a coloured word could read at night and plain by day.
+ */
+internal fun onPaper(c: Color) = Color(c.red * 0.62f, c.green * 0.62f, c.blue * 0.62f, c.alpha)
 private val PAGE_MASK = Color(0xFFF3ECD9) // parchment, used to hide words on light page images
 private fun lightReaderScheme(night: Boolean, mat: Color, ink: Color, chrome: Color) = lightColorScheme(
     primary = accentColor,
@@ -550,6 +559,7 @@ private fun ExpectedWordsLine(
     modifier: Modifier = Modifier,
     advisories: Map<String, Advisory> = emptyMap(),
     hide: Boolean,
+    night: Boolean,
 ) {
     // Hide mode: this bar printed the standing ayah's words in full, and it
     // is the one place in the reader where a hidden verse's text was drawn
@@ -574,14 +584,18 @@ private fun ExpectedWordsLine(
         val isHead = gi != null && gi == playHead
         val isCur = key == currentKey
         val hasNote = advisories[key] != null && showInFlowNotes
+        val accentInk = if (night) accentColor else onPaper(accentColor)
+        val goldInk = if (night) goldColor else onPaper(goldColor)
+        val amberInk = if (night) amberColor else onPaper(amberColor)
+        val wrongInk = if (night) wrongColor else onPaper(wrongColor)
         val fg = when {
-            st == null && hasNote -> amberColor
+            st == null && hasNote -> amberInk
             st == null -> MaterialTheme.colorScheme.onSurface
-            st == WordStatus.WRONG -> wrongColor
-            isCur -> accentColor
-            isPlayed || isHead -> goldColor
-            st == WordStatus.UNKNOWN && hasNote -> amberColor
-            st == WordStatus.SKIPPED && hasNote -> amberColor
+            st == WordStatus.WRONG -> wrongInk
+            isCur -> accentInk
+            isPlayed || isHead -> goldInk
+            st == WordStatus.UNKNOWN && hasNote -> amberInk
+            st == WordStatus.SKIPPED && hasNote -> amberInk
             st == WordStatus.SKIPPED -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
             else -> MaterialTheme.colorScheme.onSurface
         }
@@ -1981,7 +1995,7 @@ fun ReaderScreen(
                     if (recording && standWords.isNotEmpty()) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            ExpectedWordsLine(standWords, statusMap, currentKey, playIndex, playHead, Modifier.fillMaxWidth(), advisories = advisoryMap, hide = hide)
+                            ExpectedWordsLine(standWords, statusMap, currentKey, playIndex, playHead, Modifier.fillMaxWidth(), advisories = advisoryMap, hide = hide, night = night)
                             // How far through the surah the recitation has come.
                             // Was hide-only; a reciter with the words visible has
                             // the same question (where am I in this surah) and
@@ -3273,6 +3287,7 @@ private fun resolveWordStyle(
     hide: Boolean,
     onSurface: Color,
     background: Color,
+    night: Boolean,
     advisory: Advisory? = null,
     advisoryCue: Boolean = false,
     // This word's ayah was judged but its own verdict is not in hand. It only
@@ -3281,6 +3296,7 @@ private fun resolveWordStyle(
     // THIS word was, and the reader has no proof for anything stronger.
     judgedAyah: Boolean = false,
 ): WordStyle {
+    val wrongInk = if (night) wrongColor else onPaper(wrongColor)
     if (hide) {
         // `judgedAyah` is deliberately not read below. An ayah being judged
         // says nothing about any one word in it, so it must never open a mask;
@@ -3306,7 +3322,7 @@ private fun resolveWordStyle(
                 return WordStyle(onSurface, Color.Transparent, Color.Transparent,
                     0f, false, false)
             WordStatus.WRONG ->
-                return WordStyle(wrongColor, Color.Transparent, wrongColor, 0.6f, true, false)
+                return WordStyle(wrongInk, Color.Transparent, wrongInk, 0.6f, true, false)
             else -> Unit
         }
         // Every layer below is a POSITION, not a verdict: where the lock is,
@@ -3323,7 +3339,7 @@ private fun resolveWordStyle(
             // A verdict, so a reveal. The WordStatus arms above return first,
             // so this is unreachable today; it is kept so that a future layer
             // cannot make a wrong word vanish.
-            HighlightLayer.WRONG -> WordStyle(wrongColor, Color.Transparent, wrongColor, 0.6f, true, false)
+            HighlightLayer.WRONG -> WordStyle(wrongInk, Color.Transparent, wrongInk, 0.6f, true, false)
             HighlightLayer.AUDIO_WORD,
             HighlightLayer.AUDIO,
             HighlightLayer.RECITATION_WORD,
@@ -3335,11 +3351,21 @@ private fun resolveWordStyle(
         }
     }
     return when (layer) {
-        HighlightLayer.AUDIO_WORD -> WordStyle(goldColor, goldColor.copy(alpha = 0.25f), goldColor, 0.7f, true, false)
-        HighlightLayer.AUDIO -> WordStyle(goldColor, goldColor.copy(alpha = 0.20f), goldColor, 0.30f, false, false)
-        HighlightLayer.WRONG -> WordStyle(wrongColor, wrongColor.copy(alpha = 0.25f), wrongColor, 0.40f, true, false)
-        HighlightLayer.RECITATION_WORD -> WordStyle(accentColor, accentColor.copy(alpha = 0.40f), accentColor, 0.55f, true, false)
-        HighlightLayer.SELECTION -> WordStyle(accentColor, accentColor.copy(alpha = 0.30f), accentColor, 0.30f, true, false)
+        // Positional highlights keep the glyph in the page's own ink and show
+        // the state in the wash/outline. Painting the glyph itself gold or teal
+        // works on black and disappears on the cream day page (gold #D9B36B on
+        // parchment is about 1.5:1), which is why the same word looked coloured
+        // at night and plain by day.
+        //
+        // The standing word gets an OUTLINE, not just a wash. On the image page
+        // a fill is drawn over the bitmap glyphs, so raising its alpha to make
+        // it noticeable also dims the word; a 2dp accent box is unmistakable
+        // and leaves the letters untouched in both themes.
+        HighlightLayer.AUDIO_WORD -> WordStyle(onSurface, goldColor.copy(alpha = 0.22f), goldColor, 0.55f, true, false, outline = true)
+        HighlightLayer.AUDIO -> WordStyle(onSurface, goldColor.copy(alpha = 0.14f), goldColor, 0.16f, false, false)
+        HighlightLayer.WRONG -> WordStyle(wrongInk, wrongColor.copy(alpha = 0.25f), wrongColor, 0.45f, true, false)
+        HighlightLayer.RECITATION_WORD -> WordStyle(onSurface, accentColor.copy(alpha = 0.22f), accentColor, 0.92f, true, false, outline = true)
+        HighlightLayer.SELECTION -> WordStyle(onSurface, accentColor.copy(alpha = 0.22f), accentColor, 0.45f, true, false)
         // SKIPPED means "no evidence for this word" - the reciter has not got
         // to it, or the audio window has moved past it. It is the ABSENCE of a
         // judgement, and it used to paint wrongColor with a strikethrough: a
@@ -3564,7 +3590,7 @@ fun MushafPageView(
                 when (line.type) {
                     "surah-header" -> SurahHeader(line.text ?: "")
                     "basmala" -> Basmala()
-                    "text" -> LineText(line.words ?: emptyList(), statusMap, hide, currentKey, active, activeVerse, playOrder, playHead, selectedAyah, activeWindow, scopeSurah, advisories, earned, judgedAyahs)
+                    "text" -> LineText(line.words ?: emptyList(), statusMap, hide, currentKey, active, activeVerse, playOrder, playHead, selectedAyah, activeWindow, scopeSurah, advisories, earned, judgedAyahs, night = night)
                 }
             }
         }
@@ -3699,7 +3725,7 @@ fun MushafPageView(
                         hide, inScope && judgedAyahs[w.verse].judged(),
                     )
                     val style = resolveWordStyle(
-                        layer, st ?: WordStatus.SKIPPED, hide, cs.onSurface, cs.background,
+                        layer, st ?: WordStatus.SKIPPED, hide, cs.onSurface, cs.background, night,
                         advisory = advisories[key],
                         advisoryCue = !hide && ReaderPrefs.advisoryDisplay(ctx) == ReaderPrefs.AdvisoryDisplay.IN_FLOW,
                         judgedAyah = st == null && !hide && inScope && judgedAyahs[w.verse].judged(),
@@ -3912,18 +3938,26 @@ fun MushafPageView(
                         drawImage(bmp, dstSize = dst, filterQuality = FilterQuality.High, colorFilter = inkF)
                     }
                     for (d in draws) {
-                        if (d.style.tintAlpha <= 0f) continue
+                        val hasTint = d.style.tintAlpha > 0f
+                        // An outlined style wants both: a quiet wash to lift the
+                        // word off its neighbours and a crisp box that survives
+                        // the page's own ink. A fill alone covers the glyphs.
+                        val wash = d.style.outline && d.style.bg.alpha > 0f
+                        if (!hasTint && !wash) continue
                         val off = Offset(d.rect.left * sx, d.rect.top * sy)
                         val sz = Size(d.rect.width() * sx, d.rect.height() * sy)
-                        if (d.style.outline) {
-                            drawRect(d.style.tint, off, sz, alpha = d.style.tintAlpha, style = Stroke(width = 3f))
-                        } else {
-                            drawRect(d.style.tint, off, sz, alpha = d.style.tintAlpha)
+                        if (wash) drawRect(d.style.bg, off, sz)
+                        if (hasTint) {
+                            if (d.style.outline) {
+                                drawRect(d.style.tint, off, sz, alpha = d.style.tintAlpha, style = Stroke(width = 2.dp.toPx()))
+                            } else {
+                                drawRect(d.style.tint, off, sz, alpha = d.style.tintAlpha)
+                            }
                         }
                     }
                     // The play-head word is already painted by the loop above:
                     // resolveLayer gives it HighlightLayer.AUDIO_WORD, which
-                    // resolveWordStyle tints gold at 0.70 with an outline in
+                    // resolveWordStyle tints gold at 0.55 with an outline in
                     // both themes. The old drawPlayHeadWord() added a second,
                     // un-clipped gold rect at 0.55 on top of that, and it could
                     // never fire anyway: it looked the boxes up as
@@ -3982,6 +4016,7 @@ fun LineText(
     // that as the engine changing its mind.
     earned: Map<String, WordStatus> = emptyMap(),
     judgedAyahs: Map<Int, ScopeAyah> = emptyMap(),
+    night: Boolean = false,
 ) {
     if (words.isEmpty()) return
     // This is the only renderer where the app draws the mushaf text itself, so
@@ -4012,7 +4047,7 @@ fun LineText(
             hide, inScope && judgedAyahs[w.verse].judged(),
         )
         val style = resolveWordStyle(
-            layer, st ?: WordStatus.SKIPPED, hide, cs.onSurface, cs.background,
+            layer, st ?: WordStatus.SKIPPED, hide, cs.onSurface, cs.background, night,
             advisory = advisories[key],
             advisoryCue = !hide && ReaderPrefs.advisoryDisplay(LocalContext.current) == ReaderPrefs.AdvisoryDisplay.IN_FLOW,
             judgedAyah = st == null && !hide && inScope && judgedAyahs[w.verse].judged(),
