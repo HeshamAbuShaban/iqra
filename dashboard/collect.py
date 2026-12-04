@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DASH = ROOT / "dashboard"
 DEFAULT_RECORDS = [ROOT.parent / ".iqra-records", DASH / "records"]
 
-# The 45 checks, grouped by the surface they defend. A check may appear in
+# The 47 checks, grouped by the surface they defend. A check may appear in
 # exactly one group; the collector asserts that below, because a check that
 # falls out of the taxonomy would vanish from the ledger's inventory.
 DOMAINS = {
@@ -47,8 +47,9 @@ DOMAINS = {
     ],
     "reader": [
         "ui_state_parity", "pref_consumption", "selection_parity",
-        "paint_scope_parity", "hide_mask_parity", "session_epoch_parity",
-        "live_scope_inherit_parity", "latin_wrap_parity", "pause_scope_report",
+        "paint_scope_parity", "reader_ink_parity", "hide_mask_parity",
+        "session_epoch_parity", "live_scope_inherit_parity", "latin_wrap_parity",
+        "pause_scope_report",
         "tone_measurement",
     ],
     "text": ["search_parity", "word_alignment_parity"],

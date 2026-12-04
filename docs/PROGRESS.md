@@ -1,6 +1,6 @@
 # The ledger — Iqra, measured
 
-_Generated 5 December 2026 from `main@f27afbc`._
+_Generated 5 December 2026 from `main@fff1529`._
 
 The visual version is [`dashboard/index.html`](../dashboard/index.html).
 This page is the same numbers in a form GitHub can read.
@@ -9,7 +9,7 @@ This page is the same numbers in a form GitHub can read.
 
 | | |
 |---|---:|
-| Commits | 356 |
+| Commits | 358 |
 | Tagged builds | 44 |
 | Days | 101 |
 | Pulled sessions | 41 |
@@ -17,12 +17,12 @@ This page is the same numbers in a form GitHub can read.
 | Words decided (correct + wrong) | 10,490 |
 | Accuracy where decided | 94.7% |
 | Coverage of everything heard | 76.5% |
-| Gate checks | 46 |
+| Gate checks | 47 |
 | Gate failures | 0 |
 | Mutations across checks | 31 |
-| Kotlin lines | 25,233 |
-| Python lines | 21,039 |
-| Documentation | 111,782 words in 50 files |
+| Kotlin lines | 25,238 |
+| Python lines | 21,186 |
+| Documentation | 111,964 words in 50 files |
 
 Accuracy is correct ÷ (correct + wrong). Coverage is correct ÷ everything heard.
 A word the engine could not hear is counted as unheard, never as zero.
@@ -42,16 +42,16 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 ## The gate
 
-46 passed, 0 failed, 0 skipped in 134s on 5 December 2026.
+47 passed, 0 failed, 0 skipped in 134s on 5 December 2026.
 
-- 46 checks: 39 run anywhere, 7 need the gated dumps.
+- 47 checks: 40 run anywhere, 7 need the gated dumps.
 - 31 mutations across 4 checks.
 
 | Surface | Checks | Mutants |
 |---|---:|---:|
 | Engine | 20 | 6 |
 | Record | 10 | 0 |
-| Reader | 10 | 25 |
+| Reader | 11 | 25 |
 | Text | 2 | 0 |
 | Tooling | 4 | 0 |
 
@@ -72,7 +72,6 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 ## Still open
 
-- **STATUS.md** — 0b. Jump-swallowed ayahs never get judged (found in the verified walk)
 - **STATUS.md** — 0. Ground truth on the WRONG verdicts — ask the user
 - **STATUS.md** — 1. Page turn at a surah end — still not right
 - **STATUS.md** — not verified on device
@@ -85,13 +84,13 @@ A word the engine could not hear is counted as unheard, never as zero.
 | Document | Words | Last touched |
 |---|---:|---|
 | [`README.md`](../README.md) | 2,487 | 1 Dec |
-| [`docs/STATUS.md`](../docs/STATUS.md) | 25,431 | 3 Dec |
-| [`docs/CORE_LOGIC.md`](../docs/CORE_LOGIC.md) | 6,658 | 3 Dec |
+| [`docs/STATUS.md`](../docs/STATUS.md) | 25,512 | 5 Dec |
+| [`docs/CORE_LOGIC.md`](../docs/CORE_LOGIC.md) | 6,766 | 5 Dec |
 | [`docs/CORE_GAPS.md`](../docs/CORE_GAPS.md) | 1,351 | 1 Dec |
 | [`docs/TODO.md`](../docs/TODO.md) | 5,410 | 1 Dec |
 | [`docs/LESSONS.md`](../docs/LESSONS.md) | 2,677 | 31 Oct |
 | [`docs/DEFECTS_AND_METHOD.md`](../docs/DEFECTS_AND_METHOD.md) | 6,951 | 5 Oct |
-| [`docs/MAINTAINING.md`](../docs/MAINTAINING.md) | 1,537 | 1 Dec |
+| [`docs/MAINTAINING.md`](../docs/MAINTAINING.md) | 1,537 | 5 Dec |
 | [`docs/DEVICE_TESTS.md`](../docs/DEVICE_TESTS.md) | 547 | 1 Nov |
 | [`docs/REVERSE_ENGINEERING.md`](../docs/REVERSE_ENGINEERING.md) | 3,099 | 19 Oct |
 

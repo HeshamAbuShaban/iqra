@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-05T01:31:37+02:00",
+  "generated_at": "2026-12-05T01:42:31+02:00",
   "source": {
-    "commit": "f27afbc3d233e1ba964d6437b93792d23570c817",
-    "commit_short": "f27afbc",
+    "commit": "fff1529e1af7b1750a599e2c1d9fcf0d5e20621f",
+    "commit_short": "fff1529",
     "branch": "main",
     "dirty": true,
-    "head_at": 1796426193,
+    "head_at": 1796427724,
     "head_date": "2026-12-05",
-    "head_iso": "2026-12-05T01:16:33+02:00",
+    "head_iso": "2026-12-05T01:42:04+02:00",
     "repo": "HeshamAbuShaban/iqra"
   },
   "project": {
@@ -16,16 +16,16 @@
     "description": "A second pair of eyes for the hours you practise alone."
   },
   "git": {
-    "commits": 356,
+    "commits": 358,
     "first": {
       "at": 1787762380,
       "date": "2026-08-26",
       "iso": "2026-08-26T19:39:40+03:00"
     },
     "last": {
-      "at": 1796426193,
+      "at": 1796427724,
       "date": "2026-12-05",
-      "iso": "2026-12-05T01:16:33+02:00"
+      "iso": "2026-12-05T01:42:04+02:00"
     },
     "days": 101,
     "weeks": [
@@ -339,29 +339,29 @@
       },
       {
         "week": "2026-11-30",
-        "commits": 18,
-        "add": 8912,
-        "del": 999,
+        "commits": 20,
+        "add": 9185,
+        "del": 1079,
         "areas": {
           "app": 11,
-          "engine": 1,
+          "engine": 2,
           "docs": 0,
           "tooling": 0,
           "web": 0,
-          "other": 6
+          "other": 7
         },
         "cumulative": {
           "app": 26140,
-          "engine": 21936,
+          "engine": 22102,
           "docs": 7799,
           "tooling": 12476,
           "web": 0,
-          "other": 6429
+          "other": 6456
         }
       }
     ],
-    "total_add": 88401,
-    "total_del": 13621
+    "total_add": 88674,
+    "total_del": 13701
   },
   "tags": [
     {
@@ -771,8 +771,8 @@
     "build": 355
   },
   "checks": {
-    "total": 46,
-    "model_free": 39,
+    "total": 47,
+    "model_free": 40,
     "dumps": 7,
     "with_mutants": 4,
     "mutants": 31,
@@ -794,7 +794,7 @@
       {
         "key": "reader",
         "label": "Reader",
-        "checks": 10,
+        "checks": 11,
         "mutants": 25,
         "dumps": 0
       },
@@ -1235,6 +1235,16 @@
         "file": "engine/replay/paint_scope_parity.py"
       },
       {
+        "name": "reader_ink_parity",
+        "needs": "none",
+        "about": "every state ink clears AA on the day and night pages; the standing word is outlined, not filled",
+        "domain": "reader",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 144,
+        "file": "engine/replay/reader_ink_parity.py"
+      },
+      {
         "name": "hide_mask_parity",
         "needs": "none",
         "about": "hide mode prints only a word's own verdict: no position, outline or side row opens a mask",
@@ -1277,11 +1287,11 @@
     ]
   },
   "gate": {
-    "ran_at": "2026-12-05T01:31:33+02:00",
+    "ran_at": "2026-12-05T01:42:09+02:00",
     "ran_day": "2026-12-05",
     "stale": false,
-    "total": 46,
-    "pass": 46,
+    "total": 47,
+    "pass": 47,
     "fail": 0,
     "skip": 0,
     "seconds": 134.0,
@@ -1454,6 +1464,10 @@
         "status": "PASS",
         "detail": "ok"
       },
+      "reader_ink_parity": {
+        "status": "PASS",
+        "detail": "PASS reader_ink_parity PASS: the glyph keeps the page ink, the two standing marks are outlined at 2d"
+      },
       "hide_mask_parity": {
         "status": "PASS",
         "detail": "ok"
@@ -1473,18 +1487,18 @@
     }
   },
   "code": {
-    "files": 292,
+    "files": 293,
     "loc": {
       "Config": 161,
-      "Python": 21039,
-      "Kotlin": 25233,
+      "Python": 21186,
+      "Kotlin": 25238,
       "XML": 1363,
       "JavaScript": 444,
       "Shell": 158
     },
     "files_by_lang": {
       "Config": 3,
-      "Python": 91,
+      "Python": 92,
       "Kotlin": 47,
       "XML": 17,
       "JavaScript": 2,
@@ -1493,13 +1507,13 @@
     "composition": [
       {
         "label": "Kotlin",
-        "lines": 25233,
+        "lines": 25238,
         "files": 47
       },
       {
         "label": "Python",
-        "lines": 21039,
-        "files": 91
+        "lines": 21186,
+        "files": 92
       },
       {
         "label": "XML",
@@ -1526,12 +1540,12 @@
       {
         "key": "app",
         "label": "App",
-        "lines": 26608
+        "lines": 26613
       },
       {
         "key": "engine",
         "label": "Engine",
-        "lines": 16875
+        "lines": 17021
       },
       {
         "key": "tooling",
@@ -1541,12 +1555,12 @@
       {
         "key": "other",
         "label": "Other",
-        "lines": 2004
+        "lines": 2005
       }
     ],
     "markdown": {
       "files": 50,
-      "words": 111782
+      "words": 111964
     },
     "assets": {
       "files": 3,
@@ -2826,18 +2840,18 @@
       {
         "path": "docs/STATUS.md",
         "title": "STATUS",
-        "words": 25431,
-        "lines": 2599,
-        "at": 1796260805,
-        "date": "2026-12-03"
+        "words": 25512,
+        "lines": 2605,
+        "at": 1796427724,
+        "date": "2026-12-05"
       },
       {
         "path": "docs/CORE_LOGIC.md",
         "title": "CORE_LOGIC",
-        "words": 6658,
-        "lines": 667,
-        "at": 1796260805,
-        "date": "2026-12-03"
+        "words": 6766,
+        "lines": 676,
+        "at": 1796427724,
+        "date": "2026-12-05"
       },
       {
         "path": "docs/CORE_GAPS.md",
@@ -2876,8 +2890,8 @@
         "title": "MAINTAINING",
         "words": 1537,
         "lines": 221,
-        "at": 1796140483,
-        "date": "2026-12-01"
+        "at": 1796427724,
+        "date": "2026-12-05"
       },
       {
         "path": "docs/DEVICE_TESTS.md",
@@ -2897,10 +2911,6 @@
       }
     ],
     "fronts": [
-      {
-        "source": "STATUS.md",
-        "title": "0b. Jump-swallowed ayahs never get judged (found in the verified walk)"
-      },
       {
         "source": "STATUS.md",
         "title": "0. Ground truth on the WRONG verdicts — ask the user"
@@ -2928,17 +2938,17 @@
     ]
   },
   "headline": {
-    "commits": 356,
+    "commits": 358,
     "builds": 44,
     "days": 101,
     "sessions": 41,
     "words": 12996,
     "accuracy": 94.7,
-    "checks": 46,
+    "checks": 47,
     "mutants": 31,
     "gate_failed": 0,
-    "kotlin": 25233,
-    "python": 21039,
+    "kotlin": 25238,
+    "python": 21186,
     "ayat_seen": 427
   }
 }
