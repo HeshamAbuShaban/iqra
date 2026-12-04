@@ -21,8 +21,8 @@ This check pins the rule and measures the part that is arithmetic:
      which is why the darkening exists.
 
 The day mat (#F6F1E3) is the surface `pageMat` paints behind the page image.
-The page's own paper is lighter, so the measured ratio is the conservative
-one: if the ink clears on the mat it clears on the paper.
+The page image's own paper is not in the repo, so this measures the mat, not
+the image: the two are close, but no ratio for the image is claimed here.
 
 Run: python3 engine/replay/reader_ink_parity.py
 """
