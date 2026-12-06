@@ -667,19 +667,29 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     private val sessionTerminalAt = HashMap<String, Long>()
 
     /**
-     * The verdict timeline for the engine console: every decided word at its
-     * own decision instant, newest last. Published from the same latch that
-     * stamps `wt` into the record, so the console's timeline and the record's
-     * timeline are one timeline.
+     * Word key -> ms from session start at which a later CORRECT acquitted a
+     * WRONG. Kept beside [sessionTerminalAt] rather than replacing it: `wt` is
+     * the accusation's own time (and the WAV/replay anchor), `wa` is when the
+     * colour actually turned green.
+     */
+    private val sessionAcquittedAt = HashMap<String, Long>()
+
+    /**
+     * The verdict timeline for the engine console: every decision at its own
+     * instant, newest last. A word normally appears once; it appears twice
+     * when a later CORRECT acquits a WRONG, because that is a second decision
+     * with its own time. Published from the same latch that stamps `wt`/`wa`
+     * into the record, so the console's timeline and the record's timeline are
+     * one timeline.
      *
      * Console contract piece (see EngineConsoleScreen): a future engine keeps
-     * this flow alive and the night view keeps working. Bounded by the same
-     * session archive the record writes.
+     * this flow alive and the night view keeps working. Bounded by the
+     * decisions on the same session archive the record writes.
      */
     data class VerdictPoint(
         val key: String,
         val status: WordStatus,
-        /** ms since session start, the record's own `wt` clock. */
+        /** ms since session start, the record's own `wt`/`wa` clock. */
         val atMs: Long,
     )
 
@@ -697,9 +707,15 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
             sessionArchive[key] = v
         }
         if (v == WordStatus.CORRECT || v == WordStatus.WRONG) {
-            if (prev != WordStatus.CORRECT && prev != WordStatus.WRONG) {
-                sessionTerminalCount++
-                // WHEN the word was first decided, in ms from the session start.
+            val firstTerminal = prev != WordStatus.CORRECT && prev != WordStatus.WRONG
+            // A WRONG the reciter has just answered with a full CORRECT is
+            // acquitted. It was already counted, so the count does not move;
+            // the acquittal gets its own timestamp and timeline point, because
+            // the record otherwise said only when the red was earned and never
+            // when the green replaced it.
+            val acquittal = prev == WordStatus.WRONG && v == WordStatus.CORRECT
+            if (firstTerminal || acquittal) {
+                // WHEN the word was decided, in ms from the session start.
                 //
                 // The user reports that colour only appears once most of the
                 // ayah is done, and that they want it "at the exact time I
@@ -707,11 +723,17 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
                 // could not be checked - the same blindness that hid the
                 // blame position until `wu` existed. This is that measurement:
                 // `wt` is the latency between the session opening and the word
-                // earning a verdict, and reading it next to the word's own
+                // first earning a verdict, and reading it next to the word's own
                 // arrival separates "the engine is slow" from "the engine
-                // decided early and the PAINT was late".
+                // decided early and the PAINT was late". An acquittal is a
+                // second decision, so it moves `wa` and appends its own point;
+                // `wt` stays on the accusation the WAV/replay anchors to.
                 val atMs = System.currentTimeMillis() - sessionStartedAtMs
-                sessionTerminalAt[key] = atMs
+                if (firstTerminal) {
+                    sessionTerminalCount++
+                    sessionTerminalAt[key] = atMs
+                }
+                if (acquittal) sessionAcquittedAt[key] = atMs
                 _verdictTimeline.value = _verdictTimeline.value +
                     VerdictPoint(key, v, atMs)
             }
@@ -1103,6 +1125,9 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
             }
             sessionTerminalAt[k]?.let {
                 sb.append(",\"wt\":").append(it)
+            }
+            sessionAcquittedAt[k]?.let {
+                sb.append(",\"wa\":").append(it)
             }
             // UNKNOWN rows carry their own structure, never WRONG kind fields:
             // why no terminal verdict, unit coverage, sub/missed/total, window
@@ -2050,6 +2075,38 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * A backward lock move means the reciter is repeating an ayah. The anchors
+     * recorded for that ayah and the ones after it describe the pass being
+     * abandoned: `ayahArrival` would end the re-entered ayah's window before
+     * its new speech, `ayahSpanEnd` would trim the next ayah against the old
+     * pass, and `lockedSpeechEnd` would raise the ahead window's floor past the
+     * new speech. Clear them from the re-entered ayah forward. The archive is
+     * untouched - a verdict already earned stays earned; only the evidence
+     * anchors are rebuilt.
+     */
+    private fun pruneEvidenceFrom(surah: Int, fromAyah: Int) {
+        fun ayahOf(k: String): Int? {
+            val p = k.split(':')
+            if (p.size != 2 || p[0].toIntOrNull() != surah) return null
+            return p[1].toIntOrNull()
+        }
+        ayahArrival.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
+        ayahSpanEnd.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
+        val speechAyah = ayahOf(lockedSpeechEndKey)
+        if (speechAyah != null && speechAyah >= fromAyah) {
+            lockedSpeechEnd = 0
+            lockedSpeechEndKey = ""
+        }
+        // The WRONG latch is per pass. A streak armed on the abandoned pass
+        // must not paint the re-read word red before the new pass earns it.
+        wrongStreak.keys.removeAll { k ->
+            val p = k.split(':')
+            p.size == 3 && p[0].toIntOrNull() == surah &&
+                (p[1].toIntOrNull() ?: -1) >= fromAyah
+        }
+    }
+
     // When the lock last moved, on the wall clock. Used ONLY by the pinned-lock
     // escape below; nothing else reads it.
     private var lastLockMoveMs = 0L
@@ -2238,6 +2295,10 @@ private fun computeWindow(): List<Int> {
         // page turn and return repeatedly. The latch is cleared where the
         // surah actually changes: loadSurah(), the handoff, and session start.
         lockedAyah = next
+        // A backward move is a new pass over the re-entered ayah. The evidence
+        // anchors for that ayah and the ones after it describe the pass being
+        // abandoned; left in place they end the new window before its speech.
+        if (next < prev) pruneEvidenceFrom(activeSurah, next)
         // A reversal is a move whose direction differs from the previous
         // move's: ping-ponging is exactly what the back-coverage gate exists
         // to prevent, so the count is the evidence for whether it does.
@@ -2359,6 +2420,12 @@ private fun computeWindow(): List<Int> {
         recorder.reset()
         SherpaZipformer.resetStream()
         streamConsumed = 0
+        // The slice is a per-stream cursor too. A full pipeline reset starts a
+        // new stream, so the old slice no longer names a position in it; left
+        // behind, the first frames after a recovery dropped every symbol behind
+        // the old stream's count and `obs` stayed empty until the new stream
+        // outgrew the old one.
+        sliceStart = 0
         fedAbs = 0
         fedTotal = 0
         streamBaseSec = 0f
@@ -3034,6 +3101,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         mistakeShapeOf.clear()
         unknownShapeOf.clear()
         sessionTerminalAt.clear()
+        sessionAcquittedAt.clear()
         _verdictTimeline.value = emptyList()
         _advisoryMap.value = emptyMap()
         // Arrivals and the emission log are SESSION state: an arrival index from
@@ -4212,9 +4280,16 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     // verdict came from aObs indexes two different spans, which
                     // is how the pointer drifts onto a neighbouring word.
                     // Arrivals are absolute log indices; the timestamp array is
-                    // indexed from the current stream's start, so convert.
+                    // indexed from the current stream's start, so convert. The
+                    // current stream's symbol 0 is NOT `emissionBase`: the log
+                    // also holds the symbols appended before this stream began.
+                    // Subtracting only the trim base and the per-stream slice
+                    // mixed the two clocks, and the pointer landed past the
+                    // word it described.
                     val aFrom = ayahArrival["$activeSurah:$a"]
-                    val tOff = if (aFrom != null) (aFrom - emissionBase - sliceStart) else 0
+                    val streamLogBase = emissionBase + emissionLog.size - res.symbols.size
+                    val sliceBase = sliceStart.coerceAtMost(res.symbols.size)
+                    val tOff = if (aFrom != null) (aFrom - streamLogBase - sliceBase) else 0
                     val aTs = if (tOff >= 0 && obsTs.size > tOff)
                         FloatArray(obsTs.size - tOff) { obsTs[tOff + it] }
                     else FloatArray(0)

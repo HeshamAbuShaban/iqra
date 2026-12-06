@@ -29,6 +29,7 @@ Exit code is non-zero if the shipped rule still starves, so it gates.
 """
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -98,6 +99,18 @@ def run(polls, mode):
 
 
 def main():
+    # The slice is a per-stream cursor like `streamConsumed`. A full pipeline
+    # reset starts a new stream, so leaving the old slice makes the first
+    # frames after a recovery drop every symbol behind the old stream's count.
+    vm_path = os.path.join(
+        ROOT, "android/app/src/main/java/com/iqra/quran/ui/PracticeViewModel.kt")
+    vm = open(vm_path, encoding="utf-8").read()
+    m = re.search(r"private fun resetAudioPipeline\(\) \{([\s\S]*?)\n    \}", vm)
+    if not m or "sliceStart = 0" not in m.group(1):
+        print("FAIL: resetAudioPipeline does not reset sliceStart; a recovery "
+              "leaves the per-stream slice past the new stream.")
+        return 1
+
     fixture = os.path.join(ROOT, "engine/replay/fixtures/session_frozen_log.json")
     path = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else fixture
     if not os.path.isfile(path):

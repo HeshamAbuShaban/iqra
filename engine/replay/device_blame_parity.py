@@ -35,6 +35,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 VM = HERE.parent.parent / "android/app/src/main/java/com/iqra/quran/ui/PracticeViewModel.kt"
 MAP = HERE.parent.parent / "android/app/src/main/java/com/iqra/quran/ml/PhonemeMapper.kt"
+LOG = HERE.parent.parent / "android/app/src/main/java/com/iqra/quran/data/PracticeLog.kt"
 SR = HERE.parent.parent / "android/app/src/main/java/com/iqra/quran/ui/SessionReport.kt"
 # The report's user-facing prose lives in resources since the Arabic
 # translation landed; the behaviour under test is "the admission reaches the
@@ -56,6 +57,7 @@ def code(path):
 def main() -> int:
     vm = code(VM)
     mp = code(MAP)
+    log = code(LOG)
     sr = code(SR)
     bad = []
 
@@ -79,7 +81,27 @@ def main() -> int:
         ("the time is taken when the verdict first becomes terminal",
          re.search(r"val atMs = System\.currentTimeMillis\(\) - sessionStartedAtMs[\s\S]{0,120}sessionTerminalAt\[key\] = atMs", vm) is not None),
         ("a word that is re-judged does not get a new time",
-         re.search(r"if \(prev != WordStatus\.CORRECT && prev != WordStatus\.WRONG\) \{[\s\S]{0,400}?sessionTerminalCount\+\+[\s\S]{0,400}?sessionTerminalAt\[key\]", vm) is not None),
+         re.search(r"if \(firstTerminal\) \{[\s\S]{0,160}?sessionTerminalCount\+\+[\s\S]{0,160}?sessionTerminalAt\[key\] = atMs", vm) is not None),
+        # An acquittal is a second decision, not a re-judgment. It gets its own
+        # clock (`wa`) and its own timeline point; `wt` stays the accusation's
+        # time, which the WAV/replay anchors to.
+        ("an acquittal is distinguished from a re-judgment",
+         re.search(r"val acquittal = prev == WordStatus\.WRONG && v == WordStatus\.CORRECT", vm) is not None),
+        ("an acquittal gets its own time and leaves wt alone",
+         re.search(r"if \(acquittal\) sessionAcquittedAt\[key\] = atMs", vm) is not None
+         and re.search(r'append\(",\\\"wa\\\":"', vm) is not None
+         # `wt` is the WAV/replay anchor. A second assignment would move the
+         # accusation's clock to the acquittal, which is the defect this
+         # check exists to prevent - so count the assignments, not the words.
+         and vm.count("sessionTerminalAt[key] = atMs") == 1
+         and vm.count("sessionTerminalCount++") == 1),
+        # Writing `wa` is not enough: the report must read it, or the green row
+        # is still ordered and dated by the red moment it withdrew.
+        ("the reader parses the acquittal clock",
+         re.search(r'wa = if \(w\.has\("wa"\)\) w\.optInt\("wa"\) else null', log) is not None),
+        ("the report dates and orders an acquitted row by when it turned green",
+         "row.wa ?: row.wt" in sr
+         and "sortedBy { it.wa ?: it.wt }" in sr),
         # WHAT was heard. `wu` says where in a word the blame landed and `wt`
         # says when; neither says what the model emitted, and that absence is
         # what left 71% of a real noisy session's false accusations unnamed.

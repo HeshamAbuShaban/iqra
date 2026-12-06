@@ -109,6 +109,25 @@ def main() -> int:
                    "new session could start a window after a position from a "
                    "recitation that no longer exists")
 
+    # A backward move is a new pass. The anchors for the re-entered ayah and
+    # the ones after it belong to the pass being abandoned; left in place they
+    # end the new window before its speech. The archive is not evidence and is
+    # deliberately untouched.
+    prune = fn("pruneEvidenceFrom")
+    if not prune:
+        bad.append("pruneEvidenceFrom is gone; a backward move leaves the old "
+                   "pass's arrivals, spans and speech floor in place")
+    else:
+        if "ayahArrival.keys.removeAll" not in prune:
+            bad.append("the backward prune does not clear ayahArrival")
+        if "ayahSpanEnd.keys.removeAll" not in prune:
+            bad.append("the backward prune does not clear ayahSpanEnd")
+        if "lockedSpeechEnd = 0" not in prune or 'lockedSpeechEndKey = ""' not in prune:
+            bad.append("the backward prune does not clear lockedSpeechEnd and "
+                       "its key; the ahead window keeps the old pass's floor")
+    if not re.search(r"if \(next < prev\) pruneEvidenceFrom\(activeSurah, next\)", vm):
+        bad.append("advanceLockTo does not prune evidence on a backward move")
+
     # THE FIRST-WORD GUARD: a trim that unseats the ayah's opening word must
     # not stand. Measured on the user's 16 October sessions: words blamed on
     # the first unit while their windows held another ayah's text. The guard

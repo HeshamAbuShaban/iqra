@@ -64,6 +64,31 @@ def main() -> int:
                    "so once the reciter moves to the next ayah the pointer "
                    "stays on the locked one for its whole recitation")
 
+    # 2b. the timed word maps an ABSOLUTE arrival into the CURRENT stream's
+    # timestamps. The stream's symbol 0 is not emissionBase: the log also holds
+    # the symbols appended before this stream began. The old subtraction used
+    # only the trim base and the per-stream slice, so the pointer landed past
+    # the word it described.
+    if not re.search(r"val streamLogBase = emissionBase \+ emissionLog\.size - res\.symbols\.size", src):
+        bad.append("the timed-word conversion does not subtract the current "
+                   "stream's absolute origin; the pointer drifts onto a "
+                   "neighbouring word")
+    if not re.search(r"val sliceBase = sliceStart\.coerceAtMost\(res\.symbols\.size\)", src):
+        bad.append("the timed-word conversion uses the raw per-stream slice; "
+                   "a reset can leave it past the stream and drop the pointer")
+    if not re.search(r"val tOff = if \(aFrom != null\) \(aFrom - streamLogBase - sliceBase\) else 0", src):
+        bad.append("the timed-word offset still subtracts the trim base "
+                   "instead of the current stream's origin")
+    # The arithmetic: 100 symbols of log before this stream, 15 symbols in it,
+    # the slice at 10, and the ayah arrived at absolute 110. The first
+    # post-slice timestamp is index 0. The old formula said 100, which is past
+    # the five timestamps the slice actually serves.
+    old_off = 110 - 0 - 10
+    new_off = 110 - (0 + 115 - 15) - 10
+    if new_off != 0 or old_off == 0:
+        bad.append("the timed-word arithmetic no longer maps the arrival to "
+                   "the first post-move timestamp")
+
     # 3. the guarded fallback
     if not re.search(r"if \(currentKey == null\)\s*\{[\s\S]{0,4000}?currentKey = verseWords\[pointerAyah\]", src):
         bad.append("no null fallback for the standing word; a finished ayah "

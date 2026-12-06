@@ -241,9 +241,15 @@ object PracticeLog {
      * KIND of mismatch charged the word: `wsub` units answered with a
      * different sound, `wmiss` answered with nothing, of `wunits` own units.
      * Optional like `wu`; a row without them simply predates the split.
+     *
+     * A CORRECT row that was earlier WRONG also carries `wa`: the moment the
+     * acquittal turned it green. `wt` stays the accusation's own time, which
+     * the WAV/replay anchors to; the report orders and dates the green row by
+     * `wa`, or it would print a green word at the instant it was red.
      */
     data class WordRow(
         val key: String, val st: String, val wu: Int? = null, val wt: Int? = null,
+        val wa: Int? = null,
         val wsub: Int? = null, val wmiss: Int? = null, val wunits: Int? = null,
     )
 
@@ -800,6 +806,7 @@ object PracticeLog {
                         st = st.ifEmpty { "UNKNOWN" },
                         wu = if (w.has("wu")) w.optInt("wu") else null,
                         wt = if (w.has("wt")) w.optInt("wt") else null,
+                        wa = if (w.has("wa")) w.optInt("wa") else null,
                         wsub = if (w.has("wsub")) w.optInt("wsub") else null,
                         wmiss = if (w.has("wmiss")) w.optInt("wmiss") else null,
                         wunits = if (w.has("wunits")) w.optInt("wunits") else null,

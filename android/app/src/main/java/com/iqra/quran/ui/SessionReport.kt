@@ -1427,10 +1427,13 @@ private fun BlameBandsCard(r: PracticeLog.Record, c: IqraColors) {
  * in the word the blame began (`wu`). That is the walk-through the reader can
  * follow: the ayah's own word beside the verdict and the time.
  *
- * Row order is decision order (wt), not mushaf order - a repeat or a
- * backtrack then reads as a repeat. Rows without a decision time (words that
- * received a no-verdict state without a round of the wrong path) follow in
- * record order, under their own heading, so times are never invented.
+ * Row order is decision order (`wa` for an acquitted word, otherwise `wt`),
+ * not mushaf order - a repeat or a backtrack then reads as a repeat. A green
+ * row acquitted from WRONG is dated when it turned green, not when it was
+ * red; `wt` remains in the record as the accusation's own clock. Rows without
+ * a decision time (words that received a no-verdict state without a round of
+ * the wrong path) follow in record order, under their own heading, so times
+ * are never invented.
  *
  * Where the record is silent it says so: suburbs beyond the log (what was
  * actually heard, sound by sound) are the desktop replay's cause panel.
@@ -1453,7 +1456,7 @@ private fun RecitationLogCard(
     // The drill-down: one wrong word unfolds its evidence at a time - the
     // list stays scannable, the proof one tap deep. (توسيعًا وتدليلًا)
     var openKey by remember { mutableStateOf<String?>(null) }
-    val timedAll = r.wordRows.filter { it.wt != null }.sortedBy { it.wt }
+    val timedAll = r.wordRows.filter { it.wt != null }.sortedBy { it.wa ?: it.wt }
     val untimedAll = r.wordRows.filter { it.wt == null }
     val timed = if (wrongOnly) timedAll.filter { it.st == "WRONG" } else timedAll
     val untimed = if (wrongOnly) untimedAll.filter { it.st == "WRONG" } else untimedAll
@@ -1540,7 +1543,7 @@ private fun RecitationLogCard(
                             )
                         }
                         Text(
-                            (row.wt?.let { java.lang.String.format(java.util.Locale.US, "%.1f s", it / 1000f) } ?: "—") +
+                            ((row.wa ?: row.wt)?.let { java.lang.String.format(java.util.Locale.US, "%.1f s", it / 1000f) } ?: "—") +
                                 " · " + surah + ":" + ayah,
                             fontSize = 10.sp, color = c.inkFaint,
                             fontFamily = FontFamily.Monospace,
