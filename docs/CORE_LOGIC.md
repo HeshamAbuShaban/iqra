@@ -326,6 +326,27 @@ There are three things to keep true:
 The advisory mark must not show on a masked word. It would show which word the
 engine had a note about.
 
+### The marker follows the reciter
+
+The standing word is a position, not a verdict and not a clock. It has its own
+per-ayah cursor, `heardWordOf`, written from the alignment's own `emitWord` -
+the expected word each emission was actually charged to. Its time is kept in
+session seconds, so a stream reset cannot make an old position look newer.
+
+Each pass, the marker stands on the word the newest emission reached. A pause
+holds it there; a repeat moves it back; the next ayah's voice moves it forward
+even before the lock does. A word the engine charged entirely with
+substitutions still counts as reached: the marker says where the voice is, not
+which words the engine likes.
+
+The verdict walk and the engine's `timedKey` remain as fallbacks for a session
+with no position evidence. `timedKey` may only speak for the locked ayah - it
+is one ayah's alignment, so it cannot move the marker across a boundary. The
+tracker is dropped with the evidence anchors it indexes: a session clear, a
+surah change, the retention prune, a backward lock move, and any reset of the
+stream clock. `standing_word.py` holds the decision table and each of those
+drop points.
+
 The state colour is not the glyph. The page image prints the word, so a fill
 drawn over it dims the letters; painting the glyph in the hue itself made the
 word read at night and vanish by day (gold on parchment is 1.75:1). The glyph
@@ -576,7 +597,7 @@ is a fraction of.
 | `noWindowWords` on long sessions | Back at 2,501 on the 1,428-second session. Open. |
 | The long jump skips an ayah | Two measured events. Open. |
 | Page turns at a surah end | Code changed. Not confirmed on a device. |
-| The standing-word pointer | Never null (gated fallback), and follows the reciter into the next ayah since 18 October. Needs one device confirmation. |
+| The standing-word pointer | Never null. Since 7 December it tracks the newest emission in any ayah, including the next one before the lock moves, and holds on a pause; the verdict walk is only the fallback. Code changed, not confirmed on a device. |
 | UI polish: text size, list order, RTL on live, search to text | Deferred. |
 
 The truth about the goal: the app keeps a clean lock, and it keeps an honest

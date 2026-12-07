@@ -104,7 +104,12 @@ def main() -> int:
                    "trim ratchets forward")
 
     clear = fn("clearEmissionLog")
-    if not clear or "ayahSpanEnd.clear()" not in clear:
+    anchor = fn("clearAyahAnchors")
+    clears_spans = (
+        "ayahSpanEnd.clear()" in clear
+        or ("clearAyahAnchors()" in clear and "ayahSpanEnd.clear()" in anchor)
+    )
+    if not clear or not clears_spans:
         bad.append("the span ends are not cleared with the log they index; a "
                    "new session could start a window after a position from a "
                    "recitation that no longer exists")

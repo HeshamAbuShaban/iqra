@@ -55,6 +55,16 @@ def fn(name, src):
     return ""
 
 
+def clears(name, src, token):
+    """The token is cleared on this function's OWN path, directly or through
+    the one anchor helper it delegates to."""
+    body = fn(name, src)
+    return token in body or (
+        "clearAyahAnchors()" in body
+        and token in fn("clearAyahAnchors", src)
+    )
+
+
 def main() -> int:
     vm = VM.read_text(encoding="utf-8")
     bad = []
@@ -112,11 +122,11 @@ def main() -> int:
     if not clear:
         bad.append("clearEmissionLog is gone")
     else:
-        if 'lockedSpeechEndKey = ""' not in clear:
+        if not clears("clearEmissionLog", vm, 'lockedSpeechEndKey = ""'):
             bad.append("the locked speech end survives a session boundary; "
                        "the next session's first ahead window would trust a "
                        "boundary from a recitation that no longer exists")
-        if "lockedObsStart = -1" not in clear:
+        if not clears("clearEmissionLog", vm, "lockedObsStart = -1"):
             bad.append("the served-window origin survives a session boundary")
 
     if "private var lockedSpeechEnd = 0" not in vm:

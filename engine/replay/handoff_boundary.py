@@ -165,6 +165,27 @@ def main() -> int:
     # rule is dead.
     src0 = VM.read_text(encoding="utf-8")
     src0_nc = re.sub(r"//[^\n]*", "", src0)
+
+    def clears_anchors(body, token):
+        """The handoff's own path clears the anchor, directly or through the
+        shared helper. A call outside the handoff body does not count."""
+        if token in body:
+            return True
+        if "clearAyahAnchors()" not in body:
+            return False
+        m = re.search(r"private fun clearAyahAnchors\(\)", src0_nc)
+        if not m:
+            return False
+        depth = 0
+        for i in range(m.start(), len(src0_nc)):
+            if src0_nc[i] == "{":
+                depth += 1
+            elif src0_nc[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    return token in src0_nc[m.start():i + 1]
+        return False
+
     print()
     print("  outgoing-surah gate:")
     gates = {
@@ -191,7 +212,10 @@ def main() -> int:
         "intent needs a frame streak, not one frame":
             "handoffFrames >= if (byIntent) INTENT_FRAMES else HANDOFF_FRAMES" in src0_nc,
         "the handoff clears arrivals for the new surah":
-            "ayahArrival.clear()" in src0_nc.split("if (next != null && surahDone)")[-1][:2600],
+            clears_anchors(
+                src0_nc.split("if (next != null && surahDone)")[-1][:2600],
+                "ayahArrival.clear()",
+            ),
         "the handoff clears the stale anchor":
             "pendingAnchor = null" in src0_nc.split("if (next != null && surahDone)")[-1][:2600],
         "a user page turn can arm intent":

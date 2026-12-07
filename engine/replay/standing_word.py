@@ -1,35 +1,36 @@
 #!/usr/bin/env python3
 """
-The standing word must never be null while a session is live, and it must
-follow the recitation across the ayah boundary.
+The standing word must follow the RECITER, not the clock and not the verdicts.
 
-The pointer is derived per poll in the verdict pass. The original walk took the
-first word whose predecessor had a real verdict, which is right while the ayah
-is in progress and wrong at its end: a fully-spoken ayah has no un-judged word
-left, so `currentKey` stayed null. The user saw it as "standingWord always
-null" - the highlight vanished exactly when the ayah was finished, when they
-needed it most.
+Three cursors were being confused in one value. The verdict walk asked "which
+word has a terminal verdict and what is the first unjudged word after it"; the
+timer asked "which word does the newest emission carry"; and the ahya boundary
+asked "has the lock moved". None of them is a position. The consequences were
+reported on device: the highlight sat on the ayah behind the voice while the
+next ayah was being recited, it stayed on the last JUDGED word through a pause,
+and a repeat could not move it back without a lock move to announce it.
 
-The second defect: the walk only ever ran on the LOCKED ayah, so while the
-reciter was speaking the next ayah (which the lock reaches only at 60%
-coverage) the pointer sat on the ayah behind the voice. The pointer ayah is
-therefore the next ayah once it holds any real verdict - and only then, only
-after a forward lock move, because a repeat must not be dragged forward by
-the next ayah's stale verdicts.
+The tracker (`heardWordOf` / `heardAtOf`) is a per-ayah position cursor. It is
+written from the alignment's own `emitWord` - which expected word each emission
+was actually charged to - and its time is stored in SESSION seconds so that a
+stream reset cannot invert the comparison. The pointer then prefers the ayah
+with the newest position evidence, and only falls back to `timedKey`, the
+verdict walk and the last-word rest when there is no tracker data.
 
 What must hold:
 
-  1. the pointer ayah is the LOCKED ayah unless the next ayah holds a real
-     verdict and the last lock move was forward;
-  2. the engine's timed-word pointer (timedKey) yields to that evidence, or
-     once the reciter moves on the pointer stays on the locked ayah for the
-     whole recitation of the next one;
-  3. the fallback exists and is reached when the walk fails: it uses the
-     pointer ayah's own last word - a real word of what is being recited -
-     never the first word, which would jump the pointer backwards onto
-     judged material;
-  4. the verdict-walk stays in front of the fallback, so the pointer still
-     lands on the word being recited mid-ayah.
+  1. the tracker is written from `emitWord`, not from verdicts;
+  2. its timestamp is session-clock (`streamBaseSec + ...`), because stream
+     timestamps restart at zero and would read as older after a reset;
+  3. recency is measured on the STREAM clock (`fedTotal / 16000f`), because
+     `audioSec` is the session clock and made every post-reset emission stale;
+  4. the pointer ayah is the one with the newer position, and a fresh locked
+     position outranks a stale next-ayah verdict;
+  5. `timedKey` may only speak for the LOCKED ayah; it must not drag the
+     pointer into a different ayah;
+  6. the verdict walk and the last-word rest remain behind the tracker;
+  7. tracker state is dropped with the anchors it indexes: session clear,
+     surah change, retention prune and backward move.
 
 Run: python3 engine/replay/standing_word.py
 """
@@ -38,89 +39,218 @@ import re
 import sys
 from pathlib import Path
 
-VM = (Path(__file__).resolve().parent.parent.parent / "android" / "app" / "src" /
-      "main" / "java" / "com" / "iqra" / "quran" / "ui" / "PracticeViewModel.kt")
+HERE = Path(__file__).resolve().parent
+VM = (HERE.parent.parent / "android" / "app" / "src" / "main" / "java" /
+      "com" / "iqra" / "quran" / "ui" / "PracticeViewModel.kt")
+
+
+def fn(src, name):
+    m = re.search(r"private fun %s\(" % name, src)
+    if not m:
+        return ""
+    depth = 0
+    for i in range(m.start(), len(src)):
+        if src[i] == "{":
+            depth += 1
+        elif src[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return src[m.start():i + 1]
+    return ""
+
+
+def choose(locked_at, ahead_at, ahead_verdict, last_move):
+    """The pointer ayah, mirroring the Kotlin decision table."""
+    # Freshness is its own guard. A backward move clears the next ayah's
+    # position, so a newer timestamp there means the reciter really went on.
+    ahead_tracker = (
+        ahead_at is not None
+        and (locked_at is None or ahead_at > locked_at)
+    )
+    locked_now = (
+        locked_at is not None
+        and (ahead_at is None or locked_at >= ahead_at)
+    )
+    # Verdicts alone still need a forward move: they say a word was judged,
+    # not that the voice is there now.
+    ahead_verdict = ahead_verdict and last_move >= 0
+    ahead_evidence = (ahead_verdict or ahead_tracker) and not locked_now
+    return "ahead" if ahead_evidence else "locked"
 
 
 def main() -> int:
     src = VM.read_text(encoding="utf-8")
     bad = []
 
-    # 1. the pointer may stand on the next ayah only with real evidence there
-    # and a forward lock move; otherwise it stands on the locked ayah
-    if not re.search(
-        r"val aheadHasEvidence = lastMoveDir >= 0 && newMap\.any[\s\S]{0,200}?"
-        r"v == WordStatus\.WRONG", src
-    ):
-        bad.append("the next-ayah pointer is not gated on a real verdict in the "
-                   "next ayah and on a forward lock move; it could drag the "
-                   "pointer onto an ayah that was not recited, or backwards "
-                   "after a repeat")
-    if not re.search(r"val pointerAyah = if \(aheadHasEvidence\) ahead else lockedAyah", src):
-        bad.append("no pointer-ayah selection; the pointer has no defined home")
-    # 2. the timed word yields to the reciter having moved on
-    if not re.search(r"var currentKey: String\? = if \(aheadHasEvidence\) null else timedKey", src):
-        bad.append("the timed-word pointer still beats the next-ayah evidence, "
-                   "so once the reciter moves to the next ayah the pointer "
-                   "stays on the locked one for its whole recitation")
+    # 1. the tracker is written from the alignment's own word mapping.
+    if "private val heardWordOf = HashMap<String, Int>()" not in src:
+        bad.append("the per-ayah heard-word tracker is gone; the pointer has "
+                   "no position cursor of its own")
+    tracker = re.search(
+        r"val hw = al\.emitWord\[lastRel\][\s\S]{0,900}?"
+        r"heardWordOf\[\"\$activeSurah:\$a\"\] = hw", src)
+    if not tracker:
+        bad.append("the tracker is not written from `emitWord`; anything else "
+                   "is a verdict or a clock, not where the voice is")
 
-    # 2b. the timed word maps an ABSOLUTE arrival into the CURRENT stream's
-    # timestamps. The stream's symbol 0 is not emissionBase: the log also holds
-    # the symbols appended before this stream began. The old subtraction used
-    # only the trim base and the per-stream slice, so the pointer landed past
-    # the word it described.
-    if not re.search(r"val streamLogBase = emissionBase \+ emissionLog\.size - res\.symbols\.size", src):
+    # 2. session-clock timestamp. A stream clock restarts at zero; an old
+    #    value then looks newer for the rest of the session.
+    if not re.search(
+        r"heardAtOf\[\"\$activeSurah:\$a\"\]\s*=\s*\n?\s*streamBaseSec \+ aTs\[lastRel\]",
+        src,
+    ):
+        bad.append("the tracker stores STREAM time; after a reset the next "
+                   "ayah's position reads as older and the marker stops "
+                   "following the voice")
+
+    # 3. recency against the stream clock, not the session clock.
+    if not re.search(
+        r"timedWord\(al\.emitWord, aTs, fedTotal / 16000f\)", src):
+        bad.append("timedWord is given session time (`audioSec`) while the "
+                   "timestamps are stream-relative; every post-reset emission "
+                   "then fails the recency test and the pointer falls back to "
+                   "the verdict walk")
+
+    # 4. the decision table, executed. These are the four states that matter:
+    #    reciting the locked ayah, moving on before the lock, a repeat whose
+    #    stale next-ayah verdict must not win, and a real backward move.
+    cases = [
+        ((10.0, None, False, 1), "locked", "no evidence ahead"),
+        ((10.0, 12.0, False, 1), "ahead", "voice is already in the next ayah"),
+        ((12.0, 10.0, True, 1), "locked", "fresh locked position beats a stale "
+                                          "next-ayah verdict"),
+        ((12.0, 10.0, True, -1), "locked", "stale next-ayah evidence cannot be "
+                                           "dragged forward after a repeat"),
+        ((10.0, 12.0, False, -1), "ahead", "a real position in the next ayah "
+                                           "outranks the backward move"),
+        ((None, None, True, 1), "ahead", "legacy verdict evidence still works"),
+        ((None, None, True, -1), "locked", "a verdict alone cannot cross a "
+                                           "backward move"),
+        ((None, 5.0, False, 1), "ahead", "tracker alone may carry the pointer"),
+        ((10.0, 10.0, True, 1), "locked", "a tie belongs to the lock"),
+    ]
+    for args, want, why in cases:
+        got = choose(*args)
+        if got != want:
+            bad.append("pointer decision wrong (%s): got %s" % (why, got))
+    if not re.search(
+        r"val aheadHasTracker = aheadHeardAt != null &&"
+        r"[\s\S]{0,120}?aheadHeardAt > lockedHeardAt", src):
+        bad.append("the Kotlin no longer expresses the tracker branch the "
+                   "decision table tests")
+    if not re.search(
+        r"val lockedHeardNow = lockedHeardAt != null &&"
+        r"[\s\S]{0,120}?lockedHeardAt >= aheadHeardAt", src):
+        bad.append("the Kotlin no longer gives a fresh locked position "
+                   "priority over stale next-ayah evidence")
+    if not re.search(
+        r"val aheadHasEvidence = \(aheadHasVerdict \|\| aheadHasTracker\) && "
+        r"!lockedHeardNow", src):
+        bad.append("the pointer-ayah gate is not the measured combination of "
+                   "verdict evidence, tracker evidence and locked freshness")
+
+    # 5. the tracker is preferred, and timedKey may only speak for the lock.
+    if not re.search(
+        r"var currentKey: String\? = heardWordOf\[\"\$activeSurah:\$pointerAyah\"\]",
+        src,
+    ):
+        bad.append("the tracker is not consulted before the old timed pointer; "
+                   "it cannot fix a marker it never drives")
+    if not re.search(
+        r"currentKey = if \(aheadHasEvidence\) null else timedKey", src):
+        bad.append("timedKey is allowed to speak for an ayah other than the "
+                   "locked one, so it can drag the marker across the boundary")
+
+    # 6. the walks remain behind the tracker. A tracker that names a word must
+    #    win; with none, the verdict walk still finds the word being recited.
+    if not re.search(
+        r"if \(currentKey == null\)\s*\{[\s\S]{0,4000}?currentKey = "
+        r"verseWords\[pointerAyah\]", src):
+        bad.append("no null fallback for the standing word; a finished ayah "
+                   "removes the pointer exactly when it is needed")
+    if not re.search(
+        r"if \(st != WordStatus\.CORRECT && seen\)\s*\{[\s\S]{0,120}?currentKey",
+        src,
+    ):
+        bad.append("the verdict walk is gone; a session with no tracker data "
+                   "has no pointer at all")
+    if (src.index("heardWordOf[\"$activeSurah:$pointerAyah\"]")
+            > src.index("if (st != WordStatus.CORRECT && seen)")):
+        bad.append("the tracker is consulted AFTER the verdict walk, so a "
+                   "verdict can still overrule where the reciter stands")
+    if "verseWords[pointerAyah]?.lastOrNull()" not in src:
+        bad.append("the last-word rest is gone; a finished ayah has no "
+                   "guaranteed resting word")
+
+    # 7. state that indexes audio dies with the audio.
+    clear = fn(src, "clearAyahAnchors")
+    if not clear:
+        bad.append("clearAyahAnchors is gone; anchors have no single owner")
+    else:
+        for token in ("ayahArrival.clear()", "ayahSpanEnd.clear()",
+                      "ayahObsStart.clear()", "heardWordOf.clear()",
+                      "heardAtOf.clear()"):
+            if token not in clear:
+                bad.append("clearAyahAnchors does not clear %s" % token)
+    if fn(src, "clearEmissionLog").count("clearAyahAnchors()") != 1:
+        bad.append("a new session does not clear the tracker with the log it "
+                   "indexes")
+    # Four call sites besides the helper definition: the session clear and the
+    # three surah-change paths (intent follow, handoff, escape). A surah change
+    # that keeps tracker times compares positions in two different ayat
+    # sequences.
+    calls = re.findall(r"(?<!fun )clearAyahAnchors\(\)", src)
+    if len(calls) < 4:
+        bad.append("a surah-change path does not clear the anchors; the new "
+                   "surah inherits positions from the old one")
+    pipeline = fn(src, "resetAudioPipeline")
+    for token in ("heardWordOf.clear()", "heardAtOf.clear()"):
+        if token not in pipeline:
+            bad.append("a full pipeline reset keeps %s; the tracker's clock "
+                       "restarts at zero, so every old position looks newer "
+                       "and the marker stops following the voice" % token)
+    prune = fn(src, "pruneAyahWindows")
+    for token in ("heardWordOf.keys.removeAll", "heardAtOf.keys.removeAll"):
+        if token not in prune:
+            bad.append("the retention prune does not drop %s; the tracker "
+                       "outlives the audio it describes" % token)
+    back = fn(src, "pruneEvidenceFrom")
+    for token in ("heardWordOf.keys.removeAll", "heardAtOf.keys.removeAll"):
+        if token not in back:
+            bad.append("a backward move does not drop %s; the old pass's "
+                       "position survives into the new one" % token)
+
+    # The arrival conversion the tracker rides on: the served window start,
+    # not the arrival, is the origin of `emitWord`. The stream's symbol 0 is
+    # not emissionBase, and the slice is per-stream.
+    if not re.search(
+        r"val streamLogBase = emissionBase \+ emissionLog\.size - res\.symbols\.size",
+        src,
+    ):
         bad.append("the timed-word conversion does not subtract the current "
                    "stream's absolute origin; the pointer drifts onto a "
                    "neighbouring word")
-    if not re.search(r"val sliceBase = sliceStart\.coerceAtMost\(res\.symbols\.size\)", src):
+    if not re.search(r"val windowStart = ayahObsStart\[\"\$activeSurah:\$a\"\] \?: aFrom", src):
+        bad.append("the timestamp slice does not start at the SERVED window; "
+                   "emitWord indexes that window, so the pointer lands one "
+                   "lead past the word it describes")
+    if not re.search(
+        r"val tOff = if \(windowStart != null\)\s*"
+        r"\(windowStart - streamLogBase - sliceBase\) else -1", src):
+        bad.append("the timed-word offset does not use the served start and "
+                   "both clocks")
+    if not re.search(
+        r"val sliceBase = sliceStart\.coerceAtMost\(res\.symbols\.size\)", src):
         bad.append("the timed-word conversion uses the raw per-stream slice; "
                    "a reset can leave it past the stream and drop the pointer")
-    if not re.search(r"val tOff = if \(aFrom != null\) \(aFrom - streamLogBase - sliceBase\) else 0", src):
-        bad.append("the timed-word offset still subtracts the trim base "
-                   "instead of the current stream's origin")
-    # The arithmetic: 100 symbols of log before this stream, 15 symbols in it,
-    # the slice at 10, and the ayah arrived at absolute 110. The first
-    # post-slice timestamp is index 0. The old formula said 100, which is past
-    # the five timestamps the slice actually serves.
-    old_off = 110 - 0 - 10
-    new_off = 110 - (0 + 115 - 15) - 10
-    if new_off != 0 or old_off == 0:
-        bad.append("the timed-word arithmetic no longer maps the arrival to "
-                   "the first post-move timestamp")
-
-    # 3. the guarded fallback
-    if not re.search(r"if \(currentKey == null\)\s*\{[\s\S]{0,4000}?currentKey = verseWords\[pointerAyah\]", src):
-        bad.append("no null fallback for the standing word; a finished ayah "
-                   "removes the pointer exactly when it is needed")
-    else:
-        block = re.search(r"if \(currentKey == null\)\s*\{[\s\S]{0,4000}?currentKey = verseWords\[pointerAyah\][^\n]*", src).group(0)
-        if "lastOrNull" not in block:
-            bad.append("the fallback is not the ayah's last word; it would jump "
-                       "the pointer backwards onto already-judged material")
-        if "firstOrNull" in block:
-            bad.append("the fallback uses the ayah's FIRST word, which moves the "
-                       "pointer backwards instead of marking what was finished")
-
-    # 4. the verdict walk still runs first
-    walk = re.search(r"if \(st != WordStatus\.CORRECT && seen\)\s*\{[\s\S]{0,120}?currentKey", src)
-    if not walk:
-        bad.append("the verdict walk is gone; the pointer would always sit on "
-                   "the ayah's last word instead of the word being recited")
-    elif "verseWords[pointerAyah]?.lastOrNull()" not in src:
-        bad.append("the fallback's last-word literal is gone; the pointer has "
-                   "no guaranteed resting word on a finished ayah")
-    elif (src.index("if (st != WordStatus.CORRECT && seen)")
-          > src.index("verseWords[pointerAyah]?.lastOrNull()")):
-        bad.append("the fallback runs BEFORE the verdict walk, so the pointer "
-                   "can never land on the word actually being recited")
 
     if bad:
         for b in bad:
             print("FAIL:", b)
         return 1
-    print("ok: the standing word is never null, follows the reciter across the "
-          "ayah boundary, and the verdict walk still leads")
+    print("ok: the standing word follows the newest position evidence, a "
+          "repeat moves it back, a pause holds it, and the verdict walk only "
+          "speaks when the tracker cannot")
     return 0
 
 

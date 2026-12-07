@@ -1730,13 +1730,21 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         // The console must not show the previous session's tail while the new
         // one has not spoken yet.
         _heardUnits.value = HeardUnits(emptyList(), 0, 0, 0L)
+        clearAyahAnchors()
+    }
+
+    /**
+     * Drops every per-ayah anchor that indexes the emission log: arrivals,
+     * span ends, served starts, and the tracker's heard word and time. They
+     * describe positions in audio that no longer exists, and a stale start is
+     * worse than none - the window it shapes is still presented as evidence.
+     */
+    private fun clearAyahAnchors() {
         ayahArrival.clear()
-        // And the span ends, which index into that log. Leaving them would make
-        // the next session's first window start after a position from a
-        // recitation that no longer exists.
         ayahSpanEnd.clear()
-        // The lock-scoped speech end too, value and key alike: either alone is
-        // a boundary in a stream that no longer exists.
+        ayahObsStart.clear()
+        heardWordOf.clear()
+        heardAtOf.clear()
         lockedSpeechEnd = 0
         lockedSpeechEndKey = ""
         lockedObsStart = -1
@@ -1787,6 +1795,30 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
      * `clearEmissionLog` and `pruneAyahWindows`.
      */
     private val ayahSpanEnd = HashMap<String, Int>()
+
+    /**
+     * "surah:ayah" -> the log index the served `ayahObs()` window started at.
+     *
+     * `emitWord` indexes the SERVED window, so the timestamp array handed to
+     * `timedWord` must start there too. The pointer used the ayah's arrival,
+     * which is one interval into the window whenever the window reaches back
+     * for the previous ayah's tail - and it always does, because the lock
+     * arrives 60% through the target. The timestamps were therefore shifted
+     * forward by that lead and the pointer landed past the word it described.
+     */
+    private val ayahObsStart = HashMap<String, Int>()
+
+    /**
+     * "surah:ayah" -> the word the reciter's latest emission landed on, and
+     * that emission's timestamp.
+     *
+     * This is the position tracker's cursor, kept apart from the verdicts:
+     * the marker follows the reciter's voice, not the last word judged. A
+     * repeat moves it backwards; a pause leaves it on the last word heard;
+     * the next ayah's voice moves it forward even before the lock does.
+     */
+    private val heardWordOf = HashMap<String, Int>()
+    private val heardAtOf = HashMap<String, Float>()
 
     /**
      * Log index the LOCKED ayah's most recent `ayahObs()` window started at,
@@ -1982,6 +2014,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         // list, so a speech end measured against any other origin is wrong by
         // the difference - which is how the trim ratcheted once already.
         if (surah == activeSurah && ayah == lockedAyah) lockedObsStart = trimmed
+        ayahObsStart[key] = trimmed
         return emissionLog.subList(trimmed - emissionBase, hi - emissionBase)
     }
 
@@ -2067,12 +2100,20 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     private fun pruneAyahWindows(surah: Int, around: Int) {
         val keepFrom = maxOf(1, around - RETENTION_AYAH_SPAN)
         val keepTo = around + RETENTION_AYAH_SPAN
-        ayahArrival.keys.removeAll { k ->
+        fun keep(k: String): Boolean {
             val parts = k.split(":")
             val s = parts.getOrNull(0)?.toIntOrNull()
             val a = parts.getOrNull(1)?.toIntOrNull()
-            s != surah || a == null || a < keepFrom || a > keepTo
+            return s == surah && a != null && a in keepFrom..keepTo
         }
+        ayahArrival.keys.removeAll { !keep(it) }
+        // These index the same windows. A served start, a heard word or an
+        // emission time that outlives its arrival describes audio the log no
+        // longer holds.
+        ayahSpanEnd.keys.removeAll { !keep(it) }
+        ayahObsStart.keys.removeAll { !keep(it) }
+        heardWordOf.keys.removeAll { !keep(it) }
+        heardAtOf.keys.removeAll { !keep(it) }
     }
 
     /**
@@ -2093,6 +2134,9 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         }
         ayahArrival.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
         ayahSpanEnd.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
+        ayahObsStart.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
+        heardWordOf.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
+        heardAtOf.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
         val speechAyah = ayahOf(lockedSpeechEndKey)
         if (speechAyah != null && speechAyah >= fromAyah) {
             lockedSpeechEnd = 0
@@ -2429,6 +2473,13 @@ private fun computeWindow(): List<Int> {
         fedAbs = 0
         fedTotal = 0
         streamBaseSec = 0f
+        // The tracker stores times on the stream+base clock this reset just
+        // zeroed. Keeping them compares a fresh stream's seconds against an
+        // older stream's, and the stale value always looks newer - the marker
+        // would stop following the voice until a later prune. Positions are
+        // evidence; when their clock is gone, drop them.
+        heardWordOf.clear()
+        heardAtOf.clear()
         tailBuf = FloatArray(0)
         // The cursor briefly loses everything the old stream knew mid-verse. That
         // says something about the engine state at that word, even when the
@@ -2966,7 +3017,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         lastAdvanceAt = System.currentTimeMillis()
         pendingNextAyah = null; pendingNextFrames = 0
         pendingBackAyah = null; pendingBackFrames = 0
-        ayahArrival.clear()
+        clearAyahAnchors()
         intentHandoffAyah = 0
         intentArmedAt = 0L
         handoffFrames = 0
@@ -3445,7 +3496,6 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             }
             val obsProbs = res.probs.drop(base)
             val obsTs = res.timestamps.drop(base)
-            val audioSec = streamBaseSec + fedTotal / 16000f
 
             // Handoff: at the end of what is IN SCOPE, check whether the next
             // thing is the next surah's opening.
@@ -3534,7 +3584,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                         // Arrivals belong to the surah being LEFT; the new surah
                         // starts a fresh window rather than inheriting indices
                         // that were recorded against a different ayah sequence.
-                        ayahArrival.clear()
+                        clearAyahAnchors()
                         intentHandoffAyah = 0
                         handoffFrames = 0
                         // A pending anchor names an ayah in the surah being
@@ -3640,7 +3690,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     lastAdvanceAt = System.currentTimeMillis()
                     pendingNextAyah = null; pendingNextFrames = 0
                     pendingBackAyah = null; pendingBackFrames = 0
-                    ayahArrival.clear()
+                    clearAyahAnchors()
                     intentHandoffAyah = 0
                     handoffFrames = 0
                     pendingAnchor = null
@@ -4274,28 +4324,73 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     // one and a busy one is indistinguishable from a broken one.
                     archiveVerdict(key, s)
                 }
-                if (a == lockedAyah && al != null) {
+                if (al != null) {
                     // The play-head must be derived from the SAME window the
                     // verdict came from. Timing it against `obs` while the
                     // verdict came from aObs indexes two different spans, which
                     // is how the pointer drifts onto a neighbouring word.
-                    // Arrivals are absolute log indices; the timestamp array is
-                    // indexed from the current stream's start, so convert. The
-                    // current stream's symbol 0 is NOT `emissionBase`: the log
-                    // also holds the symbols appended before this stream began.
-                    // Subtracting only the trim base and the per-stream slice
-                    // mixed the two clocks, and the pointer landed past the
-                    // word it described.
+                    //
+                    // `emitWord` indexes the SERVED window, so the timestamp
+                    // slice must start at `ayahObsStart`, not at the ayah's
+                    // arrival. The window reaches back for the previous ayah's
+                    // tail (the lock arrives 60% through the target), so the
+                    // arrival is one interval into it; starting the timestamps
+                    // there shifted the pointer forward by that lead.
+                    //
+                    // The current stream's symbol 0 is also NOT `emissionBase`:
+                    // the log holds the symbols appended before this stream
+                    // began. Both clocks are subtracted here, once.
                     val aFrom = ayahArrival["$activeSurah:$a"]
                     val streamLogBase = emissionBase + emissionLog.size - res.symbols.size
                     val sliceBase = sliceStart.coerceAtMost(res.symbols.size)
-                    val tOff = if (aFrom != null) (aFrom - streamLogBase - sliceBase) else 0
+                    val windowStart = ayahObsStart["$activeSurah:$a"] ?: aFrom
+                    val tOff = if (windowStart != null)
+                        (windowStart - streamLogBase - sliceBase) else -1
                     val aTs = if (tOff >= 0 && obsTs.size > tOff)
                         FloatArray(obsTs.size - tOff) { obsTs[tOff + it] }
                     else FloatArray(0)
-                    val tw = if (aTs.isNotEmpty())
-                        PhonemeMapper.timedWord(al.emitWord, aTs, audioSec) else null
-                    if (tw != null && tw < ws.size) timedKey = keyOf(ws[tw])
+                    if (aTs.isNotEmpty()) {
+                        // `aTs` is on the STREAM clock; the session clock
+                        // includes all audio before the stream's start
+                        // (`streamBaseSec`). After the first lock move the two
+                        // differ, so a session-clock recency test called every
+                        // post-reset emission stale and the pointer fell back to
+                        // the verdict walk for the rest of the session. Measure
+                        // age inside the stream, where both ends live.
+                        val tw = PhonemeMapper.timedWord(al.emitWord, aTs, fedTotal / 16000f)
+                        // A pause is not an absence of a position. `timedWord`
+                        // returns null once the last emission is older than its
+                        // recency window; the tracker keeps the last word the
+                        // reciter actually reached instead of falling back to a
+                        // verdict walk that can sit ahead or behind the voice.
+                        val lastRel = if (tw != null)
+                            al.emitWord.indices.lastOrNull {
+                                al.emitWord[it] == tw && it < aTs.size
+                            }
+                        else
+                            al.emitWord.indices.lastOrNull {
+                                al.emitWord[it] >= 0 && it < aTs.size
+                            }
+                        if (lastRel != null) {
+                            val hw = al.emitWord[lastRel]
+                            // Reached is not the same as matched. A word the
+                            // DP charged entirely with substitutions has
+                            // coverage 0, but the reciter is standing on it -
+                            // and the marker must say where the voice is, not
+                            // wait for a word the engine likes.
+                            if (hw in ws.indices &&
+                                al.wordCoverage.getOrElse(hw) { -1f } >= 0f
+                            ) {
+                                heardWordOf["$activeSurah:$a"] = hw
+                                // Store SESSION time so comparisons survive a
+                                // stream reset; the stream's own timestamps
+                                // restart at zero.
+                                heardAtOf["$activeSurah:$a"] =
+                                    streamBaseSec + aTs[lastRel]
+                                if (a == lockedAyah) timedKey = keyOf(ws[hw])
+                            }
+                        }
+                    }
                 }
             }
             pruneAyahWindows(activeSurah, lockedAyah)
@@ -4319,14 +4414,40 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // backward lock move reverses this: the reciter is repeating the
             // locked ayah and the next ayah's stale verdicts must not drag the
             // pointer on.
+            //
+            // The tracker is the better witness. It names the ayah whose
+            // latest emission is newest, so a repeat moves the pointer back to
+            // the locked ayah even before the lock does, and a pause leaves it
+            // on the last word heard rather than on the last word judged.
             val ahead = lockedAyah + 1
             val aheadKey = "$activeSurah:$ahead:"
-            val aheadHasEvidence = lastMoveDir >= 0 && newMap.any { (k, v) ->
+            val aheadHasVerdict = lastMoveDir >= 0 && newMap.any { (k, v) ->
                 k.startsWith(aheadKey) &&
                     (v == WordStatus.CORRECT || v == WordStatus.WRONG)
             }
+            val lockedHeardAt = heardAtOf["$activeSurah:$lockedAyah"]
+            val aheadHeardAt = heardAtOf["$activeSurah:$ahead"]
+            // The tracker needs no forward-move gate: freshness is its own
+            // guard. `pruneEvidenceFrom` clears the next ayah's position on a
+            // backward move, so a timestamp there can only be newer because
+            // the reciter actually went on to recite it - which is exactly
+            // when the marker must follow, lock or no lock.
+            val aheadHasTracker = aheadHeardAt != null &&
+                (lockedHeardAt == null || aheadHeardAt > lockedHeardAt)
+            // Stale verdicts do not outrank a fresh position. If the reciter's
+            // latest emission is in the locked ayah, the next ayah's verdicts
+            // belong to an earlier pass and must not pull the marker off the
+            // voice.
+            val lockedHeardNow = lockedHeardAt != null &&
+                (aheadHeardAt == null || lockedHeardAt >= aheadHeardAt)
+            val aheadHasEvidence = (aheadHasVerdict || aheadHasTracker) && !lockedHeardNow
             val pointerAyah = if (aheadHasEvidence) ahead else lockedAyah
-            var currentKey: String? = if (aheadHasEvidence) null else timedKey
+            var currentKey: String? = heardWordOf["$activeSurah:$pointerAyah"]?.let { idx ->
+                verseWords[pointerAyah]?.getOrNull(idx)?.let { keyOf(it) }
+            }
+            if (currentKey == null) {
+                currentKey = if (aheadHasEvidence) null else timedKey
+            }
             if (currentKey == null) {
                 val ws = verseWords[pointerAyah] ?: emptyList()
                 var seen = false

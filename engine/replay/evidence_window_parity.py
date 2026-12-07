@@ -114,6 +114,28 @@ def strip_comments(src):
     return "".join(out)
 
 
+def clears_anchors(body, vm, token):
+    """The token is cleared on this code path, directly or through the single
+    anchor helper it delegates to. A mention is not a guard; the call must be
+    in the body being examined."""
+    if token in body:
+        return True
+    if "clearAyahAnchors()" not in body:
+        return False
+    m = re.search(r"private fun clearAyahAnchors\(\)", vm)
+    if not m:
+        return False
+    depth = 0
+    for i in range(m.start(), len(vm)):
+        if vm[i] == "{":
+            depth += 1
+        elif vm[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return token in vm[m.start():i + 1]
+    return False
+
+
 def check_window_semantics():
     """Model the window rule and assert it contains each ayah's whole speech."""
     failures = []
@@ -400,7 +422,7 @@ def check_sources():
     # 8. the handoff must reset arrivals, and a stale anchor must not survive
     handoff_body = vm.split("if (next != null && surahDone)")[1][:2600] if "if (next != null && surahDone)" in vm else ""
     if handoff_body:
-        if "ayahArrival.clear()" not in handoff_body:
+        if not clears_anchors(handoff_body, vm, "ayahArrival.clear()"):
             failures.append(
                 "PracticeViewModel.kt: the handoff does not clear ayahArrival, so "
                 "the new surah inherits indices recorded against the old ayah "
