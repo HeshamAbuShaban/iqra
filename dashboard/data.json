@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-05T01:45:50+02:00",
+  "generated_at": "2026-12-08T10:00:37+02:00",
   "source": {
-    "commit": "5f245440b6d1721c8529b938f5fd048d62148746",
-    "commit_short": "5f24544",
+    "commit": "9e5acfffd06262b1621e7f19c9c05222eac1f6df",
+    "commit_short": "9e5acff",
     "branch": "main",
     "dirty": true,
-    "head_at": 1796427800,
-    "head_date": "2026-12-05",
-    "head_iso": "2026-12-05T01:43:20+02:00",
+    "head_at": 1796702878,
+    "head_date": "2026-12-08",
+    "head_iso": "2026-12-08T06:07:58+02:00",
     "repo": "HeshamAbuShaban/iqra"
   },
   "project": {
@@ -16,18 +16,18 @@
     "description": "A second pair of eyes for the hours you practise alone."
   },
   "git": {
-    "commits": 360,
+    "commits": 367,
     "first": {
       "at": 1787762380,
       "date": "2026-08-26",
       "iso": "2026-08-26T19:39:40+03:00"
     },
     "last": {
-      "at": 1796427800,
-      "date": "2026-12-05",
-      "iso": "2026-12-05T01:43:20+02:00"
+      "at": 1796702878,
+      "date": "2026-12-08",
+      "iso": "2026-12-08T06:07:58+02:00"
     },
-    "days": 101,
+    "days": 104,
     "weeks": [
       {
         "week": "2026-08-24",
@@ -339,20 +339,42 @@
       },
       {
         "week": "2026-11-30",
-        "commits": 22,
-        "add": 9288,
-        "del": 1171,
+        "commits": 24,
+        "add": 9516,
+        "del": 1232,
         "areas": {
-          "app": 12,
+          "app": 13,
           "engine": 2,
           "docs": 0,
           "tooling": 0,
           "web": 0,
-          "other": 8
+          "other": 9
         },
         "cumulative": {
-          "app": 26141,
+          "app": 26308,
           "engine": 22102,
+          "docs": 7799,
+          "tooling": 12476,
+          "web": 0,
+          "other": 6466
+        }
+      },
+      {
+        "week": "2026-12-07",
+        "commits": 5,
+        "add": 1455,
+        "del": 215,
+        "areas": {
+          "app": 0,
+          "engine": 5,
+          "docs": 0,
+          "tooling": 0,
+          "web": 0,
+          "other": 0
+        },
+        "cumulative": {
+          "app": 26308,
+          "engine": 23342,
           "docs": 7799,
           "tooling": 12476,
           "web": 0,
@@ -360,8 +382,8 @@
         }
       }
     ],
-    "total_add": 88777,
-    "total_del": 13793
+    "total_add": 90460,
+    "total_del": 14069
   },
   "tags": [
     {
@@ -771,8 +793,8 @@
     "build": 355
   },
   "checks": {
-    "total": 47,
-    "model_free": 40,
+    "total": 48,
+    "model_free": 41,
     "dumps": 7,
     "with_mutants": 4,
     "mutants": 31,
@@ -794,7 +816,7 @@
       {
         "key": "reader",
         "label": "Reader",
-        "checks": 11,
+        "checks": 12,
         "mutants": 25,
         "dumps": 0
       },
@@ -851,7 +873,7 @@
         "domain": "record",
         "mutants": 0,
         "asserts": 0,
-        "lines": 153,
+        "lines": 166,
         "file": "engine/replay/emission_log_replay.py"
       },
       {
@@ -861,7 +883,7 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 538,
+        "lines": 560,
         "file": "engine/replay/evidence_window_parity.py"
       },
       {
@@ -931,7 +953,7 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 856,
+        "lines": 925,
         "file": "engine/replay/word_verdicts.py"
       },
       {
@@ -981,7 +1003,7 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 256,
+        "lines": 280,
         "file": "engine/replay/handoff_boundary.py"
       },
       {
@@ -991,7 +1013,7 @@
         "domain": "record",
         "mutants": 0,
         "asserts": 0,
-        "lines": 170,
+        "lines": 197,
         "file": "engine/replay/advisory_parity.py"
       },
       {
@@ -1051,7 +1073,7 @@
         "domain": "record",
         "mutants": 0,
         "asserts": 0,
-        "lines": 137,
+        "lines": 233,
         "file": "engine/replay/honest_numbers.py"
       },
       {
@@ -1111,7 +1133,7 @@
         "domain": "record",
         "mutants": 0,
         "asserts": 0,
-        "lines": 337,
+        "lines": 359,
         "file": "engine/replay/device_blame_parity.py"
       },
       {
@@ -1141,7 +1163,7 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 168,
+        "lines": 192,
         "file": "engine/replay/window_anchor_parity.py"
       },
       {
@@ -1151,17 +1173,17 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 138,
+        "lines": 148,
         "file": "engine/replay/ahead_window_parity.py"
       },
       {
         "name": "standing_word",
         "needs": "none",
-        "about": "the standing word is never null, and the verdict walk still leads",
+        "about": "the standing word follows the voice, a repeat pass is credited once, and the session clock does not gain the replayed tail",
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 104,
+        "lines": 357,
         "file": "engine/replay/standing_word.py"
       },
       {
@@ -1245,6 +1267,16 @@
         "file": "engine/replay/reader_ink_parity.py"
       },
       {
+        "name": "reader_chrome_parity",
+        "needs": "none",
+        "about": "the reader follows the picked theme, the system bars follow its paper, and Find reads page, surah, ayah and word",
+        "domain": "reader",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 89,
+        "file": "engine/replay/reader_chrome_parity.py"
+      },
+      {
         "name": "hide_mask_parity",
         "needs": "none",
         "about": "hide mode prints only a word's own verdict: no position, outline or side row opens a mask",
@@ -1289,7 +1321,7 @@
   "gate": {
     "ran_at": "2026-12-05T01:45:48+02:00",
     "ran_day": "2026-12-05",
-    "stale": false,
+    "stale": true,
     "total": 47,
     "pass": 47,
     "fail": 0,
@@ -1487,18 +1519,18 @@
     }
   },
   "code": {
-    "files": 293,
+    "files": 294,
     "loc": {
       "Config": 161,
-      "Python": 21186,
-      "Kotlin": 25239,
+      "Python": 22384,
+      "Kotlin": 25659,
       "XML": 1363,
       "JavaScript": 444,
       "Shell": 158
     },
     "files_by_lang": {
       "Config": 3,
-      "Python": 92,
+      "Python": 93,
       "Kotlin": 47,
       "XML": 17,
       "JavaScript": 2,
@@ -1507,13 +1539,13 @@
     "composition": [
       {
         "label": "Kotlin",
-        "lines": 25239,
+        "lines": 25659,
         "files": 47
       },
       {
         "label": "Python",
-        "lines": 21186,
-        "files": 92
+        "lines": 22384,
+        "files": 93
       },
       {
         "label": "XML",
@@ -1540,12 +1572,12 @@
       {
         "key": "app",
         "label": "App",
-        "lines": 26614
+        "lines": 27034
       },
       {
         "key": "engine",
         "label": "Engine",
-        "lines": 17021
+        "lines": 17965
       },
       {
         "key": "tooling",
@@ -1555,12 +1587,12 @@
       {
         "key": "other",
         "label": "Other",
-        "lines": 2005
+        "lines": 2259
       }
     ],
     "markdown": {
       "files": 50,
-      "words": 111950
+      "words": 114066
     },
     "assets": {
       "files": 3,
@@ -1568,6 +1600,814 @@
     }
   },
   "records": {
+    "acquitted": 0,
+    "wrong_words": 552,
+    "coverage": {
+      "surahs": 114,
+      "touched": 13,
+      "ayat_tested": 427,
+      "ayat_total": 6236,
+      "rows": [
+        {
+          "surah": 1,
+          "name": "Al-Faatiha",
+          "ayahs": 7,
+          "tested": 7,
+          "share": 100.0
+        },
+        {
+          "surah": 2,
+          "name": "Al-Baqara",
+          "ayahs": 286,
+          "tested": 22,
+          "share": 7.7
+        },
+        {
+          "surah": 3,
+          "name": "Aal-i-Imraan",
+          "ayahs": 200,
+          "tested": 19,
+          "share": 9.5
+        },
+        {
+          "surah": 4,
+          "name": "An-Nisaa",
+          "ayahs": 176,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 5,
+          "name": "Al-Maaida",
+          "ayahs": 120,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 6,
+          "name": "Al-An'aam",
+          "ayahs": 165,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 7,
+          "name": "Al-A'raaf",
+          "ayahs": 206,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 8,
+          "name": "Al-Anfaal",
+          "ayahs": 75,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 9,
+          "name": "At-Tawba",
+          "ayahs": 129,
+          "tested": 71,
+          "share": 55.0
+        },
+        {
+          "surah": 10,
+          "name": "Yunus",
+          "ayahs": 109,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 11,
+          "name": "Hud",
+          "ayahs": 123,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 12,
+          "name": "Yusuf",
+          "ayahs": 111,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 13,
+          "name": "Ar-Ra'd",
+          "ayahs": 43,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 14,
+          "name": "Ibrahim",
+          "ayahs": 52,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 15,
+          "name": "Al-Hijr",
+          "ayahs": 99,
+          "tested": 48,
+          "share": 48.5
+        },
+        {
+          "surah": 16,
+          "name": "An-Nahl",
+          "ayahs": 128,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 17,
+          "name": "Al-Israa",
+          "ayahs": 111,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 18,
+          "name": "Al-Kahf",
+          "ayahs": 110,
+          "tested": 110,
+          "share": 100.0
+        },
+        {
+          "surah": 19,
+          "name": "Maryam",
+          "ayahs": 98,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 20,
+          "name": "Taa-Haa",
+          "ayahs": 135,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 21,
+          "name": "Al-Anbiyaa",
+          "ayahs": 112,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 22,
+          "name": "Al-Hajj",
+          "ayahs": 78,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 23,
+          "name": "Al-Muminoon",
+          "ayahs": 118,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 24,
+          "name": "An-Noor",
+          "ayahs": 64,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 25,
+          "name": "Al-Furqaan",
+          "ayahs": 77,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 26,
+          "name": "Ash-Shu'araa",
+          "ayahs": 227,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 27,
+          "name": "An-Naml",
+          "ayahs": 93,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 28,
+          "name": "Al-Qasas",
+          "ayahs": 88,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 29,
+          "name": "Al-Ankaboot",
+          "ayahs": 69,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 30,
+          "name": "Ar-Room",
+          "ayahs": 60,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 31,
+          "name": "Luqman",
+          "ayahs": 34,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 32,
+          "name": "As-Sajda",
+          "ayahs": 30,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 33,
+          "name": "Al-Ahzaab",
+          "ayahs": 73,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 34,
+          "name": "Saba",
+          "ayahs": 54,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 35,
+          "name": "Faatir",
+          "ayahs": 45,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 36,
+          "name": "Yaseen",
+          "ayahs": 83,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 37,
+          "name": "As-Saaffaat",
+          "ayahs": 182,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 38,
+          "name": "Saad",
+          "ayahs": 88,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 39,
+          "name": "Az-Zumar",
+          "ayahs": 75,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 40,
+          "name": "Ghafir",
+          "ayahs": 85,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 41,
+          "name": "Fussilat",
+          "ayahs": 54,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 42,
+          "name": "Ash-Shura",
+          "ayahs": 53,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 43,
+          "name": "Az-Zukhruf",
+          "ayahs": 89,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 44,
+          "name": "Ad-Dukhaan",
+          "ayahs": 59,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 45,
+          "name": "Al-Jaathiya",
+          "ayahs": 37,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 46,
+          "name": "Al-Ahqaf",
+          "ayahs": 35,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 47,
+          "name": "Muhammad",
+          "ayahs": 38,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 48,
+          "name": "Al-Fath",
+          "ayahs": 29,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 49,
+          "name": "Al-Hujuraat",
+          "ayahs": 18,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 50,
+          "name": "Qaaf",
+          "ayahs": 45,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 51,
+          "name": "Adh-Dhaariyat",
+          "ayahs": 60,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 52,
+          "name": "At-Tur",
+          "ayahs": 49,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 53,
+          "name": "An-Najm",
+          "ayahs": 62,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 54,
+          "name": "Al-Qamar",
+          "ayahs": 55,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 55,
+          "name": "Ar-Rahmaan",
+          "ayahs": 78,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 56,
+          "name": "Al-Waaqia",
+          "ayahs": 96,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 57,
+          "name": "Al-Hadid",
+          "ayahs": 29,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 58,
+          "name": "Al-Mujaadila",
+          "ayahs": 22,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 59,
+          "name": "Al-Hashr",
+          "ayahs": 24,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 60,
+          "name": "Al-Mumtahana",
+          "ayahs": 13,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 61,
+          "name": "As-Saff",
+          "ayahs": 14,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 62,
+          "name": "Al-Jumu'a",
+          "ayahs": 11,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 63,
+          "name": "Al-Munaafiqoon",
+          "ayahs": 11,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 64,
+          "name": "At-Taghaabun",
+          "ayahs": 18,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 65,
+          "name": "At-Talaaq",
+          "ayahs": 12,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 66,
+          "name": "At-Tahrim",
+          "ayahs": 12,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 67,
+          "name": "Al-Mulk",
+          "ayahs": 30,
+          "tested": 30,
+          "share": 100.0
+        },
+        {
+          "surah": 68,
+          "name": "Al-Qalam",
+          "ayahs": 52,
+          "tested": 52,
+          "share": 100.0
+        },
+        {
+          "surah": 69,
+          "name": "Al-Haaqqa",
+          "ayahs": 52,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 70,
+          "name": "Al-Ma'aarij",
+          "ayahs": 44,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 71,
+          "name": "Nooh",
+          "ayahs": 28,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 72,
+          "name": "Al-Jinn",
+          "ayahs": 28,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 73,
+          "name": "Al-Muzzammil",
+          "ayahs": 20,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 74,
+          "name": "Al-Muddaththir",
+          "ayahs": 56,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 75,
+          "name": "Al-Qiyaama",
+          "ayahs": 40,
+          "tested": 20,
+          "share": 50.0
+        },
+        {
+          "surah": 76,
+          "name": "Al-Insaan",
+          "ayahs": 31,
+          "tested": 19,
+          "share": 61.3
+        },
+        {
+          "surah": 77,
+          "name": "Al-Mursalaat",
+          "ayahs": 50,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 78,
+          "name": "An-Naba",
+          "ayahs": 40,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 79,
+          "name": "An-Naazi'aat",
+          "ayahs": 46,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 80,
+          "name": "Abasa",
+          "ayahs": 42,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 81,
+          "name": "At-Takwir",
+          "ayahs": 29,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 82,
+          "name": "Al-Infitaar",
+          "ayahs": 19,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 83,
+          "name": "Al-Mutaffifin",
+          "ayahs": 36,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 84,
+          "name": "Al-Inshiqaaq",
+          "ayahs": 25,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 85,
+          "name": "Al-Burooj",
+          "ayahs": 22,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 86,
+          "name": "At-Taariq",
+          "ayahs": 17,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 87,
+          "name": "Al-A'laa",
+          "ayahs": 19,
+          "tested": 19,
+          "share": 100.0
+        },
+        {
+          "surah": 88,
+          "name": "Al-Ghaashiya",
+          "ayahs": 26,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 89,
+          "name": "Al-Fajr",
+          "ayahs": 30,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 90,
+          "name": "Al-Balad",
+          "ayahs": 20,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 91,
+          "name": "Ash-Shams",
+          "ayahs": 15,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 92,
+          "name": "Al-Lail",
+          "ayahs": 21,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 93,
+          "name": "Ad-Dhuhaa",
+          "ayahs": 11,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 94,
+          "name": "Ash-Sharh",
+          "ayahs": 8,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 95,
+          "name": "At-Tin",
+          "ayahs": 8,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 96,
+          "name": "Al-Alaq",
+          "ayahs": 19,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 97,
+          "name": "Al-Qadr",
+          "ayahs": 5,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 98,
+          "name": "Al-Bayyina",
+          "ayahs": 8,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 99,
+          "name": "Az-Zalzala",
+          "ayahs": 8,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 100,
+          "name": "Al-Aadiyaat",
+          "ayahs": 11,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 101,
+          "name": "Al-Qaari'a",
+          "ayahs": 11,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 102,
+          "name": "At-Takaathur",
+          "ayahs": 8,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 103,
+          "name": "Al-Asr",
+          "ayahs": 3,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 104,
+          "name": "Al-Humaza",
+          "ayahs": 9,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 105,
+          "name": "Al-Fil",
+          "ayahs": 5,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 106,
+          "name": "Quraish",
+          "ayahs": 4,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 107,
+          "name": "Al-Maa'un",
+          "ayahs": 7,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 108,
+          "name": "Al-Kawthar",
+          "ayahs": 3,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 109,
+          "name": "Al-Kaafiroon",
+          "ayahs": 6,
+          "tested": 6,
+          "share": 100.0
+        },
+        {
+          "surah": 110,
+          "name": "An-Nasr",
+          "ayahs": 3,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 111,
+          "name": "Al-Masad",
+          "ayahs": 5,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 112,
+          "name": "Al-Ikhlaas",
+          "ayahs": 4,
+          "tested": 4,
+          "share": 100.0
+        },
+        {
+          "surah": 113,
+          "name": "Al-Falaq",
+          "ayahs": 5,
+          "tested": 0,
+          "share": 0.0
+        },
+        {
+          "surah": 114,
+          "name": "An-Naas",
+          "ayahs": 6,
+          "tested": 0,
+          "share": 0.0
+        }
+      ]
+    },
     "source_dirs": [
       "/home/oldbrain_exe/WorkingOn/SideProject/.iqra-records",
       "/home/oldbrain_exe/WorkingOn/SideProject/iqra/dashboard/records"
@@ -1597,7 +2437,10 @@
         "duration": 341.4,
         "ended": true,
         "reason": "user stop",
-        "words": 276
+        "words": 276,
+        "unheard_share": 31.9,
+        "poll": 0.291,
+        "work_poll": 0.038
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1620,7 +2463,10 @@
         "duration": 48.9,
         "ended": true,
         "reason": "scope complete",
-        "words": 29
+        "words": 29,
+        "unheard_share": 0.0,
+        "poll": 0.291,
+        "work_poll": 0.04
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1643,7 +2489,10 @@
         "duration": 210.5,
         "ended": true,
         "reason": "user stop",
-        "words": 240
+        "words": 240,
+        "unheard_share": 13.8,
+        "poll": 0.298,
+        "work_poll": 0.045
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1666,7 +2515,10 @@
         "duration": 879.2,
         "ended": true,
         "reason": "scope complete",
-        "words": 333
+        "words": 333,
+        "unheard_share": 14.7,
+        "poll": 0.311,
+        "work_poll": 0.058
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1689,7 +2541,10 @@
         "duration": 3.3,
         "ended": true,
         "reason": "user stop",
-        "words": 0
+        "words": 0,
+        "unheard_share": null,
+        "poll": 0.254,
+        "work_poll": 0.003
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1712,7 +2567,10 @@
         "duration": 154.6,
         "ended": false,
         "reason": "",
-        "words": 131
+        "words": 131,
+        "unheard_share": 13.7,
+        "poll": 0.572,
+        "work_poll": 0.321
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1735,7 +2593,10 @@
         "duration": 258.5,
         "ended": true,
         "reason": "user stop",
-        "words": 256
+        "words": 256,
+        "unheard_share": 24.6,
+        "poll": 0.648,
+        "work_poll": 0.397
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1758,7 +2619,10 @@
         "duration": 93.1,
         "ended": true,
         "reason": "user stop",
-        "words": 36
+        "words": 36,
+        "unheard_share": 25.0,
+        "poll": 0.297,
+        "work_poll": 0.047
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1781,7 +2645,10 @@
         "duration": 19.4,
         "ended": true,
         "reason": "scope complete",
-        "words": 15
+        "words": 15,
+        "unheard_share": 0.0,
+        "poll": 0.314,
+        "work_poll": 0.061
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1804,7 +2671,10 @@
         "duration": 1173.0,
         "ended": true,
         "reason": "user stop",
-        "words": 1579
+        "words": 1579,
+        "unheard_share": 24.0,
+        "poll": 0.3,
+        "work_poll": 0.047
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1827,7 +2697,10 @@
         "duration": 52.0,
         "ended": true,
         "reason": "scope complete",
-        "words": 29
+        "words": 29,
+        "unheard_share": 0.0,
+        "poll": 0.284,
+        "work_poll": 0.033
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1850,7 +2723,10 @@
         "duration": 109.2,
         "ended": true,
         "reason": "user stop",
-        "words": 141
+        "words": 141,
+        "unheard_share": 14.9,
+        "poll": 0.3,
+        "work_poll": 0.047
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1873,7 +2749,10 @@
         "duration": 155.1,
         "ended": true,
         "reason": "user stop",
-        "words": 84
+        "words": 84,
+        "unheard_share": 28.6,
+        "poll": 0.296,
+        "work_poll": 0.044
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1896,7 +2775,10 @@
         "duration": 64.9,
         "ended": true,
         "reason": "user stop",
-        "words": 29
+        "words": 29,
+        "unheard_share": 6.9,
+        "poll": 0.289,
+        "work_poll": 0.037
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1919,7 +2801,10 @@
         "duration": 100.3,
         "ended": true,
         "reason": "user stop",
-        "words": 36
+        "words": 36,
+        "unheard_share": 25.0,
+        "poll": 0.292,
+        "work_poll": 0.039
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1942,7 +2827,10 @@
         "duration": 342.4,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 2.1,
+        "poll": 0.287,
+        "work_poll": 0.034
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1965,7 +2853,10 @@
         "duration": 242.1,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 16.2,
+        "poll": 0.294,
+        "work_poll": 0.041
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -1988,7 +2879,10 @@
         "duration": 151.5,
         "ended": true,
         "reason": "user stop",
-        "words": 20
+        "words": 20,
+        "unheard_share": 70.0,
+        "poll": 0.287,
+        "work_poll": 0.034
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2011,7 +2905,10 @@
         "duration": 949.6,
         "ended": true,
         "reason": "user stop",
-        "words": 633
+        "words": 633,
+        "unheard_share": 11.4,
+        "poll": 0.28,
+        "work_poll": 0.028
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2034,7 +2931,10 @@
         "duration": 202.1,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 12.3,
+        "poll": 0.3,
+        "work_poll": 0.047
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2057,7 +2957,10 @@
         "duration": 9.9,
         "ended": true,
         "reason": "user stop",
-        "words": 23
+        "words": 23,
+        "unheard_share": 100.0,
+        "poll": 0.309,
+        "work_poll": 0.058
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2080,7 +2983,10 @@
         "duration": 198.4,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 34.2,
+        "poll": 0.289,
+        "work_poll": 0.036
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2103,7 +3009,10 @@
         "duration": 237.5,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 10.2,
+        "poll": 0.293,
+        "work_poll": 0.04
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2126,7 +3035,10 @@
         "duration": 256.8,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 9.3,
+        "poll": 0.288,
+        "work_poll": 0.035
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2149,7 +3061,10 @@
         "duration": 212.0,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 19.2,
+        "poll": 0.307,
+        "work_poll": 0.054
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2172,7 +3087,10 @@
         "duration": 2159.7,
         "ended": true,
         "reason": "user stop",
-        "words": 1400
+        "words": 1400,
+        "unheard_share": 9.4,
+        "poll": 0.295,
+        "work_poll": 0.042
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2195,7 +3113,10 @@
         "duration": 1016.2,
         "ended": true,
         "reason": "user stop",
-        "words": 1498
+        "words": 1498,
+        "unheard_share": 31.2,
+        "poll": 0.306,
+        "work_poll": 0.053
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2218,7 +3139,10 @@
         "duration": 222.3,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 24.0,
+        "poll": 0.284,
+        "work_poll": 0.031
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2241,7 +3165,10 @@
         "duration": 230.5,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 11.4,
+        "poll": 0.29,
+        "work_poll": 0.037
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2264,7 +3191,10 @@
         "duration": 28.3,
         "ended": true,
         "reason": "user stop",
-        "words": 23
+        "words": 23,
+        "unheard_share": 100.0,
+        "poll": 0.311,
+        "work_poll": 0.06
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2287,7 +3217,10 @@
         "duration": 19.5,
         "ended": true,
         "reason": "user stop",
-        "words": 0
+        "words": 0,
+        "unheard_share": null,
+        "poll": 0.25,
+        "work_poll": 0.06
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2310,7 +3243,10 @@
         "duration": 10.8,
         "ended": true,
         "reason": "back out of reader",
-        "words": 0
+        "words": 0,
+        "unheard_share": null,
+        "poll": 0.25,
+        "work_poll": 0.06
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2333,7 +3269,10 @@
         "duration": 22.7,
         "ended": true,
         "reason": "user stop",
-        "words": 20
+        "words": 20,
+        "unheard_share": 70.0,
+        "poll": 0.283,
+        "work_poll": 0.03
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2356,7 +3295,10 @@
         "duration": 193.5,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 13.2,
+        "poll": 0.286,
+        "work_poll": 0.035
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2379,7 +3321,10 @@
         "duration": 891.9,
         "ended": true,
         "reason": "user stop",
-        "words": 1387
+        "words": 1387,
+        "unheard_share": 25.2,
+        "poll": 0.326,
+        "work_poll": 0.073
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2402,7 +3347,10 @@
         "duration": 183.9,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 13.8,
+        "poll": 0.3,
+        "work_poll": 0.047
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2425,7 +3373,10 @@
         "duration": 256.4,
         "ended": true,
         "reason": "user stop",
-        "words": 333
+        "words": 333,
+        "unheard_share": 14.7,
+        "poll": 0.292,
+        "work_poll": 0.041
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2448,7 +3399,10 @@
         "duration": 77.1,
         "ended": true,
         "reason": "user stop",
-        "words": 72
+        "words": 72,
+        "unheard_share": 12.5,
+        "poll": 0.3,
+        "work_poll": 0.049
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2471,7 +3425,10 @@
         "duration": 31.1,
         "ended": true,
         "reason": "user stop",
-        "words": 26
+        "words": 26,
+        "unheard_share": 7.7,
+        "poll": 0.324,
+        "work_poll": 0.072
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2494,7 +3451,10 @@
         "duration": 383.5,
         "ended": true,
         "reason": "user stop",
-        "words": 351
+        "words": 351,
+        "unheard_share": 18.5,
+        "poll": 0.295,
+        "work_poll": 0.043
       },
       {
         "name": "s-1796059098208-67-#336",
@@ -2517,7 +3477,10 @@
         "duration": 251.1,
         "ended": true,
         "reason": "live done",
-        "words": 333
+        "words": 333,
+        "unheard_share": 11.4,
+        "poll": 0.286,
+        "work_poll": 0.035
       }
     ],
     "totals": {
@@ -2530,6 +3493,9 @@
       "heard": 12996,
       "accuracy": 94.7,
       "coverage": 76.5,
+      "unheard_share": 19.3,
+      "poll": 0.294,
+      "work_poll": 0.043,
       "wpm": 82.8,
       "seconds": 12444.2,
       "first": "2026-10-19",
@@ -2546,6 +3512,9 @@
         "heard": 878,
         "accuracy": 96.5,
         "coverage": 77.8,
+        "unheard_share": 19.4,
+        "poll": 0.294,
+        "work_poll": 0.042,
         "wpm": 72.2,
         "seconds": 1480.0,
         "first": "2026-10-19",
@@ -2563,6 +3532,9 @@
         "heard": 0,
         "accuracy": null,
         "coverage": null,
+        "unheard_share": null,
+        "poll": 0.254,
+        "work_poll": 0.003,
         "wpm": 70.0,
         "seconds": 3.3,
         "first": "2026-10-19",
@@ -2580,6 +3552,9 @@
         "heard": 2017,
         "accuracy": 92.8,
         "coverage": 71.2,
+        "unheard_share": 23.3,
+        "poll": 0.314,
+        "work_poll": 0.061,
         "wpm": 66.4,
         "seconds": 1698.6,
         "first": "2026-10-20",
@@ -2597,6 +3572,9 @@
         "heard": 254,
         "accuracy": 95.2,
         "coverage": 78.3,
+        "unheard_share": 17.7,
+        "poll": 0.296,
+        "work_poll": 0.044,
         "wpm": 60.4,
         "seconds": 316.3,
         "first": "2026-10-24",
@@ -2614,6 +3592,9 @@
         "heard": 29,
         "accuracy": 96.3,
         "coverage": 89.7,
+        "unheard_share": 6.9,
+        "poll": 0.289,
+        "work_poll": 0.037,
         "wpm": 41.3,
         "seconds": 64.9,
         "first": "2026-10-24",
@@ -2631,6 +3612,9 @@
         "heard": 36,
         "accuracy": 96.3,
         "coverage": 72.2,
+        "unheard_share": 25.0,
+        "poll": 0.292,
+        "work_poll": 0.039,
         "wpm": 40.7,
         "seconds": 100.3,
         "first": "2026-10-24",
@@ -2648,6 +3632,9 @@
         "heard": 333,
         "accuracy": 98.8,
         "coverage": 96.7,
+        "unheard_share": 2.1,
+        "poll": 0.287,
+        "work_poll": 0.034,
         "wpm": 62.3,
         "seconds": 342.4,
         "first": "2026-10-24",
@@ -2665,6 +3652,9 @@
         "heard": 9449,
         "accuracy": 94.8,
         "coverage": 76.7,
+        "unheard_share": 19.1,
+        "poll": 0.293,
+        "work_poll": 0.042,
         "wpm": 95.1,
         "seconds": 8438.4,
         "first": "2026-11-12",
@@ -2684,6 +3674,9 @@
         "heard": 3547,
         "accuracy": 94.7,
         "coverage": 75.9,
+        "unheard_share": 19.8,
+        "poll": 0.296,
+        "work_poll": 0.044,
         "wpm": 63.5,
         "seconds": 4005.8,
         "first": "2026-10-19",
@@ -2700,6 +3693,9 @@
         "heard": 0,
         "accuracy": null,
         "coverage": null,
+        "unheard_share": null,
+        "poll": null,
+        "work_poll": null,
         "wpm": null,
         "seconds": 0,
         "first": null,
@@ -2716,6 +3712,9 @@
         "heard": 0,
         "accuracy": null,
         "coverage": null,
+        "unheard_share": null,
+        "poll": null,
+        "work_poll": null,
         "wpm": null,
         "seconds": 0,
         "first": null,
@@ -2732,6 +3731,9 @@
         "heard": 1319,
         "accuracy": 95.2,
         "coverage": 82.1,
+        "unheard_share": 13.7,
+        "poll": 0.29,
+        "work_poll": 0.038,
         "wpm": 88.6,
         "seconds": 1545.3,
         "first": "2026-11-12",
@@ -2748,6 +3750,9 @@
         "heard": 4586,
         "accuracy": 94.8,
         "coverage": 75.2,
+        "unheard_share": 20.6,
+        "poll": 0.294,
+        "work_poll": 0.041,
         "wpm": 105.8,
         "seconds": 4312.8,
         "first": "2026-11-16",
@@ -2764,6 +3769,9 @@
         "heard": 2860,
         "accuracy": 94.4,
         "coverage": 75.5,
+        "unheard_share": 20.1,
+        "poll": 0.292,
+        "work_poll": 0.049,
         "wpm": 89.2,
         "seconds": 1945.7,
         "first": "2026-11-25",
@@ -2780,6 +3788,9 @@
         "heard": 684,
         "accuracy": 95.4,
         "coverage": 81.0,
+        "unheard_share": 15.1,
+        "poll": 0.29,
+        "work_poll": 0.039,
         "wpm": 98.0,
         "seconds": 634.6,
         "first": "2026-11-30",
@@ -2840,18 +3851,18 @@
       {
         "path": "docs/STATUS.md",
         "title": "STATUS",
-        "words": 25512,
-        "lines": 2605,
-        "at": 1796427724,
-        "date": "2026-12-05"
+        "words": 26625,
+        "lines": 2706,
+        "at": 1796702878,
+        "date": "2026-12-08"
       },
       {
         "path": "docs/CORE_LOGIC.md",
         "title": "CORE_LOGIC",
-        "words": 6766,
-        "lines": 676,
-        "at": 1796427724,
-        "date": "2026-12-05"
+        "words": 7769,
+        "lines": 757,
+        "at": 1796702878,
+        "date": "2026-12-08"
       },
       {
         "path": "docs/CORE_GAPS.md",
@@ -2938,17 +3949,17 @@
     ]
   },
   "headline": {
-    "commits": 360,
+    "commits": 367,
     "builds": 44,
-    "days": 101,
+    "days": 104,
     "sessions": 41,
     "words": 12996,
     "accuracy": 94.7,
-    "checks": 47,
+    "checks": 48,
     "mutants": 31,
     "gate_failed": 0,
-    "kotlin": 25239,
-    "python": 21186,
+    "kotlin": 25659,
+    "python": 22384,
     "ayat_seen": 427
   }
 }

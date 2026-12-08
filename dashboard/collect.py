@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DASH = ROOT / "dashboard"
 DEFAULT_RECORDS = [ROOT.parent / ".iqra-records", DASH / "records"]
 
-# The 47 checks, grouped by the surface they defend. A check may appear in
+# The 48 checks, grouped by the surface they defend. A check may appear in
 # exactly one group; the collector asserts that below, because a check that
 # falls out of the taxonomy would vanish from the ledger's inventory.
 DOMAINS = {
@@ -47,7 +47,8 @@ DOMAINS = {
     ],
     "reader": [
         "ui_state_parity", "pref_consumption", "selection_parity",
-        "paint_scope_parity", "reader_ink_parity", "hide_mask_parity",
+        "paint_scope_parity", "reader_ink_parity", "reader_chrome_parity",
+        "hide_mask_parity",
         "session_epoch_parity", "live_scope_inherit_parity", "latin_wrap_parity",
         "pause_scope_report",
         "tone_measurement",
@@ -460,7 +461,44 @@ def collect_codebase() -> dict:
 # the records pulled off the phone
 # --------------------------------------------------------------------------
 
-def collect_records(paths: list[Path]) -> dict:
+def collect_mushaf() -> dict | None:
+    """Surah lengths and names, from the same asset the app reads.
+
+    The coverage grid needs a denominator per surah, and the only honest one is
+    the surah's own length. Read from the app's asset rather than a second copy:
+    a duplicated table drifts, and the dashboard would then draw a coverage
+    fraction the app does not share.
+    """
+    p = ROOT / "android/app/src/main/assets/quran.json"
+    if not p.exists():
+        return None
+    try:
+        rows = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    counts: Counter = Counter()
+    names: dict[int, str] = {}
+    for r in rows:
+        sn = safe_int(r.get("surah")) if isinstance(r, dict) else 0
+        if not sn:
+            continue
+        counts[sn] += 1
+        if sn not in names and r.get("surah_name_en"):
+            names[sn] = str(r["surah_name_en"])
+    if not counts:
+        return None
+    return {"ayah_counts": dict(counts), "names": names}
+
+
+def median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    v = sorted(values)
+    mid = len(v) // 2
+    return round(v[mid] if len(v) % 2 else (v[mid - 1] + v[mid]) / 2, 3)
+
+
+def collect_records(paths: list[Path], mushaf: dict | None = None) -> dict:
     raw_files = []
     for root in paths:
         if root and root.exists():
@@ -484,6 +522,12 @@ def collect_records(paths: list[Path]) -> dict:
     ayat: set[str] = set()
     surahs: set[int] = set()
     advisories: Counter = Counter()
+    # surah -> the distinct ayah numbers a pulled record actually judged. A set,
+    # because the same surah is recited across dozens of sessions and the grid
+    # is a coverage map, not a session count.
+    ayat_by_surah: dict[int, set[int]] = defaultdict(set)
+    acquitted = 0
+    wrong_words = 0
     for d in seen.values():
         words = d.get("words") or []
         st = Counter(w.get("st") for w in words if isinstance(w, dict))
@@ -495,7 +539,22 @@ def collect_records(paths: list[Path]) -> dict:
         build = str(d.get("build") or "unknown")
         for a in d.get("ayahStatus") or []:
             if isinstance(a, dict) and a.get("ayah"):
-                ayat.add(str(a["ayah"]))
+                key = str(a["ayah"])
+                ayat.add(key)
+                sn = key.split(":", 1)[0]
+                an = key.split(":", 1)[1] if ":" in key else ""
+                if sn.isdigit() and an.isdigit():
+                    ayat_by_surah[int(sn)].add(int(an))
+        counters = d.get("counters") or {}
+        words = d.get("words") or []
+        if isinstance(words, list):
+            for wrow in words:
+                if not isinstance(wrow, dict):
+                    continue
+                if wrow.get("st") == "WRONG":
+                    wrong_words += 1
+                if "wa" in wrow:
+                    acquitted += 1
         sn = safe_int(d.get("surahStart"))
         if sn:
             surahs.add(sn)
@@ -521,6 +580,12 @@ def collect_records(paths: list[Path]) -> dict:
             "ended": bool(d.get("ended")),
             "reason": d.get("reason") or "",
             "words": len(words),
+            "unheard_share": pct(s + u, heard),
+            # Decoder latency, from the record's own counters: the wall-clock
+            # gap between audio polls (pollSec) and the work one poll costs
+            # (workPollSec). Device numbers, not a harness estimate.
+            "poll": round(float(counters.get("pollSec") or 0), 3) or None,
+            "work_poll": round(float(counters.get("workPollSec") or 0), 3) or None,
         })
     sessions.sort(key=lambda r: (r["at"] or 0))
 
@@ -538,6 +603,9 @@ def collect_records(paths: list[Path]) -> dict:
             "heard": heard,
             "accuracy": pct(c, c + w),
             "coverage": pct(c, heard),
+            "unheard_share": pct(s + u, heard),
+            "poll": median([r["poll"] for r in rows if r.get("poll")]),
+            "work_poll": median([r["work_poll"] for r in rows if r.get("work_poll")]),
             "wpm": round(sum(wpm) / len(wpm), 1) if wpm else None,
             "seconds": round(sum(r["duration"] for r in rows), 1),
             "first": rows[0]["date"] if rows else None,
@@ -578,7 +646,34 @@ def collect_records(paths: list[Path]) -> dict:
         weeks.sort(key=lambda w: w["week"])
 
     totals = agg(sessions)
+
+    # The 114-cell coverage map. `tested` is distinct ayat this surah has in a
+    # pulled record - evidence the device reached them, not a claim of mastery.
+    coverage = None
+    if mushaf:
+        rows = []
+        for sn in range(1, 115):
+            total = safe_int(mushaf["ayah_counts"].get(sn))
+            tested = len(ayat_by_surah.get(sn, ()))
+            rows.append({
+                "surah": sn,
+                "name": mushaf["names"].get(sn, ""),
+                "ayahs": total,
+                "tested": min(tested, total) if total else tested,
+                "share": pct(min(tested, total) if total else tested, total),
+            })
+        coverage = {
+            "surahs": 114,
+            "touched": sum(1 for r in rows if r["tested"] > 0),
+            "ayat_tested": sum(r["tested"] for r in rows),
+            "ayat_total": sum(r["ayahs"] for r in rows),
+            "rows": rows,
+        }
+
     return {
+        "acquitted": acquitted,
+        "wrong_words": wrong_words,
+        "coverage": coverage,
         "source_dirs": [str(p) for p in paths if p and p.exists()],
         "raw_files": len(raw_files),
         "unreadable": unreadable,
@@ -681,7 +776,7 @@ def main() -> int:
     print("collecting the source tree…", file=sys.stderr)
     code = collect_codebase()
     print("collecting session records…", file=sys.stderr)
-    records = collect_records(record_dirs)
+    records = collect_records(record_dirs, collect_mushaf())
     print("collecting documents…", file=sys.stderr)
     docs = collect_docs()
 

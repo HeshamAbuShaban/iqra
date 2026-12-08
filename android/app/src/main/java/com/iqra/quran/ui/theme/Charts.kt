@@ -3,6 +3,7 @@ package com.iqra.quran.ui.theme
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -81,6 +83,8 @@ fun TrendLine(
     yMax: Float = 1f,
     /** Gridlines and their labels. Null hides them. */
     gridLines: Int = 3,
+    /** Unit appended to every grid label. "%" fits a fraction; a count has none. */
+    gridSuffix: String = "%",
     gridColor: Color = Color(0x14FFFFFF),
     labelColor: Color = Color(0xFF93A8A0),
     /** Drawn under each x position, e.g. a session count. */
@@ -89,8 +93,25 @@ fun TrendLine(
     strokeWidth: Float = 2.5f,
     /** Sweeps in on first composition. */
     animate: Boolean = true,
+    /**
+     * Touch scrub: when non-null, dragging across the chart reports the nearest
+     * point's index and draws its value. A chart that can only be read at its
+     * two ends hides the sessions in between, which is where a reciter's worst
+     * day sits.
+     */
+    scrub: ((Int) -> String?)? = null,
 ) {
     val measurer = rememberTextMeasurer()
+    var scrubX by remember(points) { mutableStateOf<Float?>(null) }
+    val scrubMod = if (scrub == null) Modifier else Modifier.pointerInput(points) {
+        detectHorizontalDragGestures(
+            onDragStart = { scrubX = it.x },
+            onHorizontalDrag = { change, _ -> scrubX = change.position.x },
+            // The readout stays after the finger lifts. A value that vanishes
+            // on release cannot be read: the point of scrubbing is to stop on
+            // the session you meant, then look at its number.
+        )
+    }
     // Sweep in from the left edge on first composition, so the line reads as
     // being drawn rather than simply appearing.
     var drawn by remember { mutableStateOf(0f) }
@@ -99,7 +120,7 @@ fun TrendLine(
     val grid = gridLines.coerceAtLeast(0)
     val gridStyle = TextStyle(fontSize = 9.sp, color = labelColor)
 
-    Canvas(modifier) {
+    Canvas(modifier.then(scrubMod)) {
         if (points.isEmpty() || yMax <= yMin) return@Canvas
         fun mapY(v: Float): Float {
             val t = ((v - yMin) / (yMax - yMin)).coerceIn(0f, 1f)
@@ -116,8 +137,10 @@ fun TrendLine(
                     pathEffect = if (i == grid - 1) null
                     else PathEffect.dashPathEffect(floatArrayOf(3f, 5f)),
                 )
+                val gv = yMax - (yMax - yMin) * t
                 val txt = measurer.measure(
-                    ((yMax - (yMax - yMin) * t) * 100).toInt().toString() + "%",
+                    if (gridSuffix == "%") (gv * 100).toInt().toString() + "%"
+                    else gv.toInt().toString() + gridSuffix,
                     gridStyle,
                 )
                 drawText(txt, topLeft = Offset(size.width - txt.size.width, y - txt.size.height - 1f))
@@ -187,6 +210,21 @@ fun TrendLine(
             // The top corners: the bottom is the bars' ground, and a date
             // printed inside a bar was one more floating value.
             drawText(txt, topLeft = Offset(x, 2f))
+        }
+
+        val at = scrubX
+        if (scrub != null && at != null && pts.size > 1) {
+            val i = ((at / size.width) * (pts.size - 1))
+                .toInt().coerceIn(0, pts.size - 1)
+            val p = pts[i]
+            drawLine(gridColor, Offset(p.x, 0f), Offset(p.x, size.height), 1.2f)
+            drawCircle(line, 4.5f, p)
+            scrub(i)?.let { value ->
+                val t = measurer.measure(value, gridStyle)
+                val tx = (p.x - t.size.width / 2f)
+                    .coerceIn(0f, (size.width - t.size.width).coerceAtLeast(0f))
+                drawText(t, topLeft = Offset(tx, size.height - t.size.height - 2f))
+            }
         }
     }
 }

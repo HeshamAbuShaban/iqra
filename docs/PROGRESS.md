@@ -1,6 +1,6 @@
 # The ledger — Iqra, measured
 
-_Generated 5 December 2026 from `main@5f24544`._
+_Generated 8 December 2026 from `main@9e5acff`._
 
 The visual version is [`dashboard/index.html`](../dashboard/index.html).
 This page is the same numbers in a form GitHub can read.
@@ -9,20 +9,20 @@ This page is the same numbers in a form GitHub can read.
 
 | | |
 |---|---:|
-| Commits | 360 |
+| Commits | 367 |
 | Tagged builds | 44 |
-| Days | 101 |
+| Days | 104 |
 | Pulled sessions | 41 |
 | Words heard | 12,996 |
 | Words decided (correct + wrong) | 10,490 |
 | Accuracy where decided | 94.7% |
 | Coverage of everything heard | 76.5% |
-| Gate checks | 47 |
+| Gate checks | 48 |
 | Gate failures | 0 |
 | Mutations across checks | 31 |
-| Kotlin lines | 25,239 |
-| Python lines | 21,186 |
-| Documentation | 111,950 words in 50 files |
+| Kotlin lines | 25,659 |
+| Python lines | 22,384 |
+| Documentation | 114,066 words in 50 files |
 
 Accuracy is correct ÷ (correct + wrong). Coverage is correct ÷ everything heard.
 A word the engine could not hear is counted as unheard, never as zero.
@@ -44,14 +44,14 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 47 passed, 0 failed, 0 skipped in 134s on 5 December 2026.
 
-- 47 checks: 40 run anywhere, 7 need the gated dumps.
+- 48 checks: 41 run anywhere, 7 need the gated dumps.
 - 31 mutations across 4 checks.
 
 | Surface | Checks | Mutants |
 |---|---:|---:|
 | Engine | 20 | 6 |
 | Record | 10 | 0 |
-| Reader | 11 | 25 |
+| Reader | 12 | 25 |
 | Text | 2 | 0 |
 | Tooling | 4 | 0 |
 
@@ -84,8 +84,8 @@ A word the engine could not hear is counted as unheard, never as zero.
 | Document | Words | Last touched |
 |---|---:|---|
 | [`README.md`](../README.md) | 2,487 | 1 Dec |
-| [`docs/STATUS.md`](../docs/STATUS.md) | 25,512 | 5 Dec |
-| [`docs/CORE_LOGIC.md`](../docs/CORE_LOGIC.md) | 6,766 | 5 Dec |
+| [`docs/STATUS.md`](../docs/STATUS.md) | 26,625 | 8 Dec |
+| [`docs/CORE_LOGIC.md`](../docs/CORE_LOGIC.md) | 7,769 | 8 Dec |
 | [`docs/CORE_GAPS.md`](../docs/CORE_GAPS.md) | 1,351 | 1 Dec |
 | [`docs/TODO.md`](../docs/TODO.md) | 5,410 | 1 Dec |
 | [`docs/LESSONS.md`](../docs/LESSONS.md) | 2,677 | 31 Oct |

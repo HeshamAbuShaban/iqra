@@ -3,6 +3,7 @@ package com.iqra.quran.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,12 +60,12 @@ import com.iqra.quran.data.MushafWord
 import com.iqra.quran.data.PracticeLog
 import com.iqra.quran.data.QuranData
 import com.iqra.quran.data.SurahInfo
-import com.iqra.quran.ui.theme.AccuracyRing
 import com.iqra.quran.ui.theme.ActivityHeatmap
 import com.iqra.quran.ui.theme.IqraColors
 import com.iqra.quran.ui.theme.LocalIqraColors
 import com.iqra.quran.ui.theme.TrendLine
 import com.iqra.quran.ui.theme.TrendPoint
+import com.iqra.quran.ui.theme.trendX
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -163,20 +165,21 @@ fun PracticeScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // The sessions open the screen. This is the reciter's own
-                    // log - the list is what a review visit comes for, and it
-                    // sat five screens of aggregate below the fold; the trends
-                    // and the headline are the context, not the destination.
+                    // The studio opens on the four numbers a reciter acts on,
+                    // then one chart. The old surface stacked a headline ring,
+                    // an accuracy trend and a pace trend as three separate
+                    // panels, so the same week appeared three times in three
+                    // shapes and none of them could be compared with another.
+                    item("kpis") { StudioKpis(s, c) }
+                    item("chart") { StudioChart(s, c) }
                     item("plan") { RevisionPlanCard(s, data, pages, c, onOpen) }
                     if (s.recent.isNotEmpty()) item("recent") {
                         RecentSessionsCard(s, data, c, onOpenSession, onManage = { manageFor = it })
                     }
-                    item("hero") { HeadlineCard(s, c) }
-                    item("trend") { AccuracyTrendCard(s, c) }
-                    item("pace") { PaceTrendCard(s, c) }
                     item("activity") { ActivityCard(s, c) }
                     if (s.surahs.isNotEmpty()) item("surahs") { SurahMasteryCard(s, data, c, onOpen) }
                     if (s.hardest.isNotEmpty()) item("hard") { HardestWordsCard(s, data, c, hardWords, pages, onOpen) }
+                    item("lab") { EngineLabCard(s, c, onOpenSession) }
                     item("foot") { Text(
                         stringResource(R.string.practice_footnote),
                         fontSize = 11.sp, lineHeight = 16.sp, color = c.inkFaint,
@@ -325,216 +328,393 @@ private fun PanelTitle(title: String, sub: String?, c: IqraColors) {
     }
 }
 
+/**
+ * The four numbers the studio opens on.
+ *
+ * The old surface put an accuracy ring, an accuracy trend and a pace trend in
+ * three separate panels, so one week appeared three times in three shapes and
+ * none of them could be compared with another. These are the same numbers, in
+ * one row of figures with their comparison attached.
+ *
+ * A delta is only drawn when BOTH the current seven days and the seven before
+ * them carry a decided word. With one week there is no baseline, and the old
+ * card's "level with your previous session" compared against a session that did
+ * not exist.
+ */
 @Composable
-private fun HeadlineCard(s: PracticeLog.Summary, c: IqraColors) {
-    val acc by animateFloatAsState(s.accuracy ?: 0f, tween(700), label = "acc")
-    Panel(c) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AccuracyRing(
-                fraction = s.accuracy,
-                accent = c.accent,
-                track = c.chartEmpty,
-                caption = s.accuracy?.let { pct1(it) } ?: "—",
-                captionColor = c.ink,
-                accentColor = c.ink,
+private fun StudioKpis(s: PracticeLog.Summary, c: IqraColors) {
+    val today = todayKey()
+    val cut7 = PracticeLog.shiftDay(today, -6)
+    val cut14 = PracticeLog.shiftDay(today, -13)
+    val priorCut = PracticeLog.shiftDay(today, -7)
+    val current = s.series.filter { it.dayKey in cut7..today }
+    val prior = s.series.filter { it.dayKey in cut14..priorCut }
+
+    val accNow = pooledAccuracy(current)
+    val accPrev = pooledAccuracy(prior)
+    val paceNow = meanPace(current)
+    val pacePrev = meanPace(prior)
+    val accDelta = if (accNow != null && accPrev != null) (accNow - accPrev) * 100f else null
+    val paceDelta = if (paceNow != null && pacePrev != null) paceNow - pacePrev else null
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            KpiTile(
+                label = stringResource(R.string.studio_clarity),
+                value = s.accuracy?.let { pct1(it) } ?: "—",
+                unit = if (s.accuracy != null) "%" else null,
+                hint = stringResource(R.string.studio_clarity_sub),
+                delta = accDelta,
+                c = c,
             )
-            Spacer(Modifier.width(18.dp))
-            Column(Modifier.weight(1f)) {
-                Metric(
-                    c.ink, "${s.judgedWords}",
-                    stringResource(R.string.practice_words_judged),
-                    stringResource(R.string.practice_all_time),
-                )
-                Spacer(Modifier.height(12.dp))
-                s.letters?.let {
-                    Metric(
-                        c.ink, n(it),
-                        stringResource(R.string.practice_letters),
-                        stringResource(R.string.practice_all_time),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-                s.ayatDone?.let {
-                    Metric(
-                        c.ink, n(it),
-                        stringResource(R.string.practice_ayat_done),
-                        stringResource(R.string.practice_all_time),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-                if (s.totalTimeSec > 0) {
-                    val h = s.totalTimeSec / 3600
-                    val m = (s.totalTimeSec % 3600) / 60
-                    Metric(
-                        c.ink, if (h > 0) n(h) + "h " + n(m) + "m" else n(m) + "m",
-                        stringResource(R.string.practice_time_total),
-                        stringResource(R.string.practice_all_time),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-                Metric(
-                    c.ink, "${s.currentStreak}",
-                    if (s.currentStreak == 1) stringResource(R.string.practice_streak_day)
-                    else stringResource(R.string.practice_streak_days),
-                    // Both arms rendered "best ${s.longestStreak}": the test was
-                    // decoration, a comparison that could not change the answer,
-                    // which is worse than no comparison because it looks like
-                    // one. If the intent was "best vs current", the two numbers
-                    // must differ, and until they do this says the one true
-                    // thing.
-                    stringResource(R.string.practice_streak_best, n(s.longestStreak)),
-                )
-            }
+            KpiTile(
+                label = stringResource(R.string.studio_ayat_done),
+                value = s.ayatDone?.let { n(it) } ?: "—",
+                unit = null,
+                hint = if (s.ayatDone != null) stringResource(R.string.studio_ayat_done_sub)
+                else stringResource(R.string.practice_all_time),
+                delta = null,
+                c = c,
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            KpiTile(
+                label = stringResource(R.string.practice_streak_days),
+                value = n(s.currentStreak),
+                unit = null,
+                hint = stringResource(R.string.practice_streak_best, n(s.longestStreak)),
+                delta = null,
+                c = c,
+            )
+            KpiTile(
+                label = stringResource(R.string.studio_metric_pace),
+                value = meanPace(s.series)?.let {
+                    java.lang.String.format(java.util.Locale.US, "%.0f", it)
+                } ?: "—",
+                unit = null,
+                hint = stringResource(R.string.practice_wpm),
+                delta = paceDelta,
+                c = c,
+            )
+        }
+        if (accDelta != null || paceDelta != null) {
+            Text(
+                stringResource(R.string.studio_vs_prior),
+                fontSize = 10.sp, color = c.inkFaint,
+                modifier = Modifier.padding(start = 4.dp),
+            )
         }
 
-        // The disclosure the headline needs. Accuracy drops UNKNOWN from both
-        // sides, which is right for "how well did you read" and wrong for "how much
-        // did the app understand" - so the second figure is shown rather than the
-        // first being quietly flattering.
+        // The accounting the headline needs. Accuracy drops UNKNOWN from both
+        // sides, which is right for "how well did you read" and wrong for "how
+        // much did the app understand", so the second figure is shown rather
+        // than the first being quietly flattering.
         val full = s.accuracyWithUnknown
         if (full != null && s.accuracy != null && s.accuracy - full > 0.02f) {
-            Spacer(Modifier.height(14.dp))
-            Hairline(c)
-            Spacer(Modifier.height(12.dp))
             Text(
                 stringResource(
                     R.string.practice_accuracy_with_unknown,
                     n(100 - (full * 100).toInt()), pct1(full),
                 ),
-                fontSize = 12.sp, lineHeight = 17.sp, color = c.inkMuted,
-            )
-        }
-        // A comparison needs two things to compare. With one session there is no
-        // previous, and the old wording claimed "level with your previous session"
-        // against a session that does not exist.
-        val withAcc = s.series.filter { it.accuracy != null }
-        if (withAcc.size >= 2) {
-            Spacer(Modifier.height(14.dp))
-            val d = (withAcc.last().accuracy ?: 0f) - (withAcc[withAcc.size - 2].accuracy ?: 0f)
-            Text(
-                when {
-                    d > 0.005f -> stringResource(R.string.practice_trend_up, pct1(d))
-                    d < -0.005f -> stringResource(R.string.practice_trend_down, pct1(-d))
-                    else -> stringResource(R.string.practice_trend_level)
-                },
-                fontSize = 12.sp,
-                color = if (d > 0.005f) c.chartGood else if (d < -0.005f) c.chartBad else c.inkMuted,
-            )
-        } else if (withAcc.size == 1) {
-            Spacer(Modifier.height(14.dp))
-            Text(
-                stringResource(R.string.practice_first_session),
-                fontSize = 12.sp, lineHeight = 17.sp, color = c.inkFaint,
+                fontSize = 11.sp, lineHeight = 16.sp, color = c.inkMuted,
+                modifier = Modifier.padding(start = 4.dp),
             )
         }
     }
 }
 
+/** A figure, its label, and a comparison that names what it compares against. */
 @Composable
-private fun AccuracyTrendCard(s: PracticeLog.Summary, c: IqraColors) {
-    val withAcc = s.series.filter { it.accuracy != null }
+private fun RowScope.KpiTile(
+    label: String,
+    value: String,
+    unit: String?,
+    hint: String,
+    delta: Float?,
+    c: IqraColors,
+) {
+    Column(
+        Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.surface)
+            .border(1.dp, c.hairline, RoundedCornerShape(16.dp))
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label, Modifier.weight(1f),
+                fontSize = 10.sp, lineHeight = 13.sp, color = c.inkMuted,
+            )
+            if (delta != null) DeltaPill(delta, c)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                value, fontSize = 24.sp, lineHeight = 27.sp, color = c.ink,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+            )
+            if (unit != null) Text(
+                unit, fontSize = 12.sp, color = c.inkMuted,
+                modifier = Modifier.padding(start = 1.dp, bottom = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(hint, fontSize = 10.sp, lineHeight = 13.sp, color = c.inkFaint, maxLines = 2)
+    }
+}
+
+@Composable
+private fun DeltaPill(delta: Float, c: IqraColors) {
+    val good = delta >= 0f
+    val colour = if (good) c.chartGood else c.chartBad
+    Text(
+        (if (good) "↑ " else "↓ ") + n1(kotlin.math.abs(delta)),
+        fontSize = 10.sp, color = colour,
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(colour.copy(alpha = 0.12f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+/**
+ * One chart for the whole practice history.
+ *
+ * Range and measure are separate controls because they answer different
+ * questions: "the last month" is a slice, "pace" is a measure. Drawing every
+ * measure at once on one axis was the alternative and it is a lie - accuracy is
+ * a fraction, pace is a rate, and a shared axis invents a relationship.
+ */
+@Composable
+private fun StudioChart(s: PracticeLog.Summary, c: IqraColors) {
+    var range by remember { mutableStateOf(1) }
+    var metric by remember { mutableStateOf(0) }
+    val days = when (range) {
+        0 -> 7
+        1 -> 30
+        else -> null
+    }
+    val cutoff = days?.let { PracticeLog.shiftDay(todayKey(), -(it - 1)) } ?: 0L
+    val scoped = s.series.filter { it.dayKey >= cutoff }
+    val points = when (metric) {
+        0 -> scoped.filter { it.accuracy != null && it.judged > 0 }
+        1 -> scoped.filter { it.wpm > 1.0 && it.judged > 0 }
+        else -> scoped.filter { it.judged > 0 }
+    }
+    val colour = when (metric) {
+        0 -> c.series1
+        1 -> c.series2
+        else -> c.accent
+    }
+    val wpmUnit = stringResource(R.string.practice_wpm)
+    // A date followed by a number reorders under an RTL paragraph: "29 Nov ·
+    // 96.8%" came out as "Nov · 96.8% 29". The isolate keeps the readout in
+    // the order it was built, whatever the interface direction.
+    val scrubLabels = points.map { p ->
+        "\u202D" + shortDate(p.dayKey) + " · " + when (metric) {
+            0 -> pct1(p.accuracy ?: 0f) + "%"
+            1 -> java.lang.String.format(java.util.Locale.US, "%.0f", p.wpm) + " " + wpmUnit
+            else -> stringResource(R.string.practice_row_words, n(p.judged))
+        } + "\u202C"
+    }
+    val yOf: (PracticeLog.SessionPoint) -> Float = when (metric) {
+        0 -> { p -> p.accuracy ?: 0f }
+        1 -> { p -> p.wpm.toFloat() }
+        else -> { p -> p.judged.toFloat() }
+    }
+
     Panel(c) {
         PanelTitle(
-            stringResource(R.string.practice_panel_accuracy),
-            if (withAcc.size < 2) stringResource(R.string.practice_needs_two)
-            else stringResource(R.string.practice_n_sessions, n(withAcc.size)),
+            stringResource(R.string.studio_chart_title),
+            stringResource(R.string.studio_chart_sub, n(scoped.size)),
             c,
         )
-        if (withAcc.size >= 2) {
-            Spacer(Modifier.height(14.dp))
-            // The y-range fits the data, not the 0..100 sky: a history living
-            // between 60 and 97% on a full-scale axis draws as a flat line in
-            // the clouds and the chart reads as broken. Padded a little so the
-            // best and worst sessions keep air around them.
-            val accs = withAcc.mapNotNull { it.accuracy }
-            val lo = ((accs.minOrNull() ?: 0f) - 0.04f).coerceAtLeast(0f)
-            val hi = ((accs.maxOrNull() ?: 1f) + 0.04f).coerceAtMost(1f)
-            TrendLine(
-                points = withAcc.mapIndexed { i, p ->
-                    TrendPoint(
-                        com.iqra.quran.ui.theme.trendX(i, withAcc.size),
-                        p.accuracy ?: 0f,
-                        shortDate(p.dayKey),
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            StudioChip(stringResource(R.string.studio_range_7d), range == 0, c) { range = 0 }
+            StudioChip(stringResource(R.string.studio_range_30d), range == 1, c) { range = 1 }
+            StudioChip(stringResource(R.string.studio_range_all), range == 2, c) { range = 2 }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            StudioChip(stringResource(R.string.studio_metric_accuracy), metric == 0, c) { metric = 0 }
+            StudioChip(stringResource(R.string.studio_metric_pace), metric == 1, c) { metric = 1 }
+            StudioChip(stringResource(R.string.studio_metric_volume), metric == 2, c) { metric = 2 }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        if (points.isEmpty()) {
+            Text(
+                stringResource(R.string.studio_chart_empty),
+                fontSize = 11.sp, lineHeight = 16.sp, color = c.inkFaint,
+            )
+            return@Panel
+        }
+
+        val ys = points.map(yOf)
+        val yMin: Float
+        val yMax: Float
+        when (metric) {
+            0 -> {
+                val mn = ys.minOrNull() ?: 0f
+                val mx = ys.maxOrNull() ?: 1f
+                yMin = (mn - 0.04f).coerceAtLeast(0f)
+                yMax = (mx + 0.04f).coerceAtMost(1f).let {
+                    if (it <= yMin) (yMin + 0.1f).coerceAtMost(1f) else it
+                }
+            }
+            1 -> {
+                val mn = ys.minOrNull() ?: 0f
+                val mx = ys.maxOrNull() ?: 20f
+                yMin = (mn - 10f).coerceAtLeast(0f)
+                yMax = (mx + 10f).let { if (it <= yMin) yMin + 20f else it }
+            }
+            else -> {
+                yMin = 0f
+                yMax = ((ys.maxOrNull() ?: 1f) * 1.15f).coerceAtLeast(1f)
+            }
+        }
+
+        TrendLine(
+            points = points.mapIndexed { i, p ->
+                TrendPoint(trendX(i, points.size), yOf(p), shortDate(p.dayKey))
+            },
+            line = colour,
+            fill = colour,
+            yMin = yMin,
+            yMax = yMax,
+            gridLines = 3,
+            gridSuffix = if (metric == 0) "%" else "",
+            gridColor = c.hairline,
+            labelColor = c.inkFaint,
+            bars = if (metric == 0) points.map { it.judged.toFloat() } else emptyList(),
+            barColor = colour.copy(alpha = 0.12f),
+            modifier = Modifier.fillMaxWidth().height(152.dp),
+            scrub = if (points.size > 1) { i -> scrubLabels.getOrNull(i) } else null,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            when (metric) {
+                0 -> stringResource(R.string.practice_accuracy_chart_hint)
+                1 -> stringResource(R.string.practice_pace_hint)
+                else -> stringResource(R.string.studio_chart_scrub)
+            },
+            fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
+        )
+    }
+}
+
+@Composable
+private fun StudioChip(label: String, selected: Boolean, c: IqraColors, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) c.accent.copy(alpha = 0.14f) else Color.Transparent)
+            .border(
+                1.dp,
+                if (selected) c.accent.copy(alpha = 0.36f) else c.hairline,
+                RoundedCornerShape(9.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            label, fontSize = 11.sp,
+            color = if (selected) c.accent else c.inkMuted,
+        )
+    }
+}
+
+/**
+ * The engine's own shelf.
+ *
+ * Observer, console and blame diagnostics belong in the session report, where
+ * the record they describe is open. What belongs here is the one durable thing
+ * they say across sessions: which advisories the engine kept filing. Collapsed
+ * by default so a reciter's practice surface is not a developer console.
+ */
+@Composable
+private fun EngineLabCard(
+    s: PracticeLog.Summary,
+    c: IqraColors,
+    onOpenSession: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val byKind = remember(s.recent) {
+        s.recent.flatMap { it.advisories }
+            .groupBy { it.kind }
+            .mapValues { (_, notes) -> notes.map { it.key }.distinct().size }
+            .toList()
+            .sortedByDescending { it.second }
+    }
+    Panel(c) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                PanelTitle(
+                    stringResource(R.string.studio_engine_lab),
+                    stringResource(R.string.studio_engine_lab_sub),
+                    c,
+                )
+            }
+            Text(if (open) "▴" else "▾", fontSize = 12.sp, color = c.inkFaint)
+        }
+        if (!open) return@Panel
+        Spacer(Modifier.height(12.dp))
+        if (byKind.isEmpty()) {
+            Text(
+                stringResource(R.string.studio_engine_lab_empty),
+                fontSize = 11.sp, lineHeight = 16.sp, color = c.inkFaint,
+            )
+        } else {
+            byKind.forEach { (kind, words) ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        kind, fontFamily = FontFamily.Monospace, fontSize = 10.5.sp,
+                        color = c.inkMuted, modifier = Modifier.weight(1f),
                     )
-                },
-                line = c.series1,
-                fill = c.series1,
-                yMin = lo,
-                yMax = hi,
-                bars = withAcc.map { it.judged.toFloat() },
-                barColor = c.series1.copy(alpha = 0.10f),
-                labelColor = c.inkFaint,
-                gridColor = c.hairline,
-                modifier = Modifier.fillMaxWidth().height(132.dp),
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.practice_accuracy_chart_hint),
-                fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
-            )
+                    Text(
+                        stringResource(R.string.studio_engine_lab_words, n(words)),
+                        fontSize = 10.5.sp, color = c.inkFaint,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.studio_engine_lab_note),
+            fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
+        )
+        s.recent.firstOrNull()?.let { latest ->
+            TextButton(onClick = { onOpenSession(latest.name) }) {
+                Text(
+                    stringResource(R.string.studio_engine_lab_open) + " →",
+                    fontSize = 11.sp, color = c.accent,
+                )
+            }
         }
     }
 }
 
-@Composable
-private fun PaceTrendCard(s: PracticeLog.Summary, c: IqraColors) {
-    // A session where nothing was judged has no pace. Pace is a rate, and a rate
-    // over zero recited words is not a slow session - it is no session. Showing
-    // "70 words per minute" beside "0 words judged" was reporting a stopwatch
-    // reading for a run that never happened.
-    val paced = s.series.filter { it.wpm > 1.0 && it.judged > 0 }
-    Panel(c) {
-        PanelTitle(
-            stringResource(R.string.practice_panel_pace),
-            if (paced.isEmpty()) stringResource(R.string.practice_needs_judged) else null,
-            c,
-        )
-        if (paced.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Row {
-                val last = paced.last()
-                Metric(
-                    c.ink, java.lang.String.format(java.util.Locale.US, "%.0f", last.wpm),
-                    stringResource(R.string.practice_wpm), stringResource(R.string.practice_most_recent),
-                )
-                Spacer(Modifier.width(24.dp))
-                val best = paced.maxByOrNull { it.wpm }
-                Metric(
-                    c.gold, java.lang.String.format(java.util.Locale.US, "%.0f", best?.wpm ?: 0.0),
-                    stringResource(R.string.practice_fastest), stringResource(R.string.practice_best),
-                )
-            }
-            if (paced.size >= 2) {
-                Spacer(Modifier.height(14.dp))
-                // The range fits the data, as the accuracy chart does: a
-                // reciter pacing 60-90 wpm on a 20-180 axis draws a flat
-                // line and learns nothing from it.
-                val wpms = paced.map { it.wpm.toFloat() }
-                val lo = ((wpms.minOrNull() ?: 20f) - 10f).coerceAtLeast(0f)
-                val hi = (wpms.maxOrNull() ?: 180f) + 10f
-                TrendLine(
-                    points = paced.mapIndexed { i, p ->
-                        TrendPoint(
-                            com.iqra.quran.ui.theme.trendX(i, paced.size),
-                            p.wpm.toFloat(), shortDate(p.dayKey),
-                        )
-                    },
-                    line = c.series2,
-                    fill = c.series2,
-                    yMin = lo, yMax = hi,
-                    labelColor = c.inkFaint, gridColor = c.hairline,
-                    gridLines = 0,
-                    modifier = Modifier.fillMaxWidth().height(80.dp),
-                    strokeWidth = 2f,
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                stringResource(R.string.practice_pace_hint),
-                fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
-            )
-        }
-    }
+/** Pooled accuracy over a window: correct / judged, weighted by each session's own count. */
+private fun pooledAccuracy(points: List<PracticeLog.SessionPoint>): Float? {
+    val judged = points.filter { it.accuracy != null && it.judged > 0 }
+    val total = judged.sumOf { it.judged }
+    if (total <= 0) return null
+    return judged.sumOf { ((it.accuracy ?: 0f) * it.judged).toDouble() }.toFloat() / total
+}
+
+/** Mean pace over sessions that actually judged a word. A rate over nothing is not zero. */
+private fun meanPace(points: List<PracticeLog.SessionPoint>): Float? {
+    val paced = points.filter { it.wpm > 1.0 && it.judged > 0 }
+    if (paced.isEmpty()) return null
+    return paced.sumOf { it.wpm }.toFloat() / paced.size
 }
 
 @Composable
@@ -1063,11 +1243,6 @@ private fun Metric(
         if (hint != null) Text(hint, fontSize = 10.sp, lineHeight = 13.sp,
             color = colour.copy(alpha = 0.42f))
     }
-}
-
-@Composable
-private fun Hairline(c: IqraColors) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
 }
 
 /** "87.4" not "87". A denominator of one word looks identical to one of 400. Latin digits, always. */
