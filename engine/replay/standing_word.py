@@ -92,7 +92,7 @@ REPEAT_START_COVERAGE = 0.25
 ADVANCE_COVERAGE = 0.60
 
 
-def repeat_pass(lock, target, awaiting, coverage, obs_empty):
+def repeat_pass(lock, target, awaiting, coverage, obs_empty, at_end):
     """-> (pass_complete, awaiting_after). Mirrors the Kotlin repeat hook."""
     if lock < target:
         return False, awaiting
@@ -102,7 +102,10 @@ def repeat_pass(lock, target, awaiting, coverage, obs_empty):
     # silence before coverage can count, or the finished pass counts twice.
     if awaiting and (obs_empty or coverage <= REPEAT_START_COVERAGE):
         awaiting = False
-    if not awaiting and coverage >= ADVANCE_COVERAGE:
+    # Coverage alone is not the end. The newest emission must be charged to
+    # the ayah's last word, or a 60%-through recitation is reset mid-pass and
+    # its tail is fed into the next one.
+    if not awaiting and at_end and coverage >= ADVANCE_COVERAGE:
         return True, awaiting
     return False, awaiting
 
@@ -193,24 +196,35 @@ def main() -> int:
         bad.append("a lock move past the target is not credited as a "
                    "completed repeat pass")
     if not re.search(
-        r"val coveredTarget = onTarget && !repeatAwaitingPass &&\s*"
-        r"hereCov >= ADVANCE_COVERAGE", src):
+        r"val coveredTarget = reachedEnd && !repeatAwaitingPass", src):
+        bad.append("the repeat pass is not latched; the coverage that finished "
+                   "one pass completes the next without a recitation")
+    if not re.search(
+        r"val coveredTarget = [^\n]*\n\s*hereCov >= ADVANCE_COVERAGE", src):
         bad.append("a repeat pass is not measured on the target's CURRENT "
                    "slice at the lock's own coverage bar")
+    if not re.search(
+        r"val reachedEnd = onTarget && hereAl != null && hereExp != null &&\s*"
+        r"hereAl\.emitWord\.lastOrNull \{ it >= 0 \} == hereExp\.wordCount - 1",
+        src):
+        bad.append("a pass can complete at 0.60 coverage mid-ayah; the reset "
+                   "then cuts the last part of the pass into the next one")
     if not re.search(
         r"resetAudioPipeline\(\)\s*\n\s*repeatAwaitingPass = true", src):
         bad.append("the next repeat pass is not re-armed after the reset, so "
                    "one pass can count several times")
     cases = [
-        ((1, 3, False, 0.90, False), (False, False), "lock is still behind"),
-        ((3, 3, True, 0.90, False), (False, True),
+        ((1, 3, False, 0.90, False, True), (False, False), "lock is still behind"),
+        ((3, 3, True, 0.90, False, True), (False, True),
          "stale coverage cannot complete the pass before the slice is quiet"),
-        ((3, 3, True, 0.10, False), (False, False), "a quiet slice arms it"),
-        ((3, 3, False, 0.59, False), (False, False), "below the lock's bar"),
-        ((3, 3, False, 0.60, False), (True, False), "the target was recited"),
-        ((4, 3, True, 0.0, True), (True, True),
+        ((3, 3, True, 0.10, False, False), (False, False), "a quiet slice arms it"),
+        ((3, 3, False, 0.59, False, True), (False, False), "below the lock's bar"),
+        ((3, 3, False, 0.60, False, False), (False, False),
+         "coverage without the last word is a pass still in progress"),
+        ((3, 3, False, 0.60, False, True), (True, False), "the target was recited"),
+        ((4, 3, True, 0.0, True, False), (True, True),
          "the lock moved past the target, which it only does on evidence"),
-        ((3, 3, False, 0.30, True), (False, False),
+        ((3, 3, False, 0.30, True, False), (False, False),
          "an empty slice is not a completed pass"),
     ]
     for args, want, why in cases:

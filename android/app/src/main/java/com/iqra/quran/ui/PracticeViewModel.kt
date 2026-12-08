@@ -3642,7 +3642,8 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             val nextExp = PhonemeMapper.expected(activeSurah, nextAyah)
             val nextCov = if (nextExp != null) PhonemeMapper.align(obs, nextExp).coverage else 0f
             val hereExp = PhonemeMapper.expected(activeSurah, lockedAyah)
-            val hereCov = if (hereExp != null) PhonemeMapper.align(obs, hereExp).coverage else 0f
+            val hereAl = hereExp?.let { PhonemeMapper.align(obs, it) }
+            val hereCov = hereAl?.coverage ?: 0f
             // How long the lock has been sitting still. Computed here, at the
             // top of the decision, because both the stall-recovery path and the
             // published readout need it and the readout comes later.
@@ -3922,11 +3923,15 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // A pass is complete when the lock has actually moved past the
             // target (the lock only advances on heard coverage), or when the
             // target's own slice has been recited to the same 0.60 the lock
-            // uses to say an ayah is under way. `hereCov` is measured against
+            // uses to say an ayah is under way AND the newest emission is
+            // charged to the ayah's LAST word. `hereCov` is measured against
             // `obs`, the slice since the last rebase, so it is the CURRENT
             // pass, not the ayah's window (which keeps the previous pass).
-            // After every count the slice and stream are reset, so the next
-            // pass must earn its coverage again.
+            // The last-word test is what stops a 60%-through recitation from
+            // being reset in the middle: the reset would cut the last 40% off
+            // the pass and feed it into the next one. After every count the
+            // slice and stream are reset, so the next pass must earn its
+            // coverage again.
             val rep = repeatAyah
             if (rep != null) {
                 val passedTarget = activeSurah == rep.first && lockedAyah > rep.second
@@ -3936,7 +3941,9 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 ) {
                     repeatAwaitingPass = false
                 }
-                val coveredTarget = onTarget && !repeatAwaitingPass &&
+                val reachedEnd = onTarget && hereAl != null && hereExp != null &&
+                    hereAl.emitWord.lastOrNull { it >= 0 } == hereExp.wordCount - 1
+                val coveredTarget = reachedEnd && !repeatAwaitingPass &&
                     hereCov >= ADVANCE_COVERAGE
                 if ((passedTarget || coveredTarget) && repeatLeftCount > 0) {
                     repeatLeftCount--

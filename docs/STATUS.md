@@ -2659,10 +2659,12 @@ count drained one repetition per poll with nothing recited, and the reciter saw
 "3 left" reach 0 before speaking. It now credits a pass when the lock has
 actually moved past the target, or when the target's **current slice** (audio
 since the last rebase, not the wide ayah window that still holds the previous
-pass) reaches the same 0.60 the lock uses, under a latch that requires the
-slice to fall back before the next pass can count. Not measured on a phone yet:
-the gate checks the decision table and the source, and only a same-build
-session can say how it feels.
+pass) reaches the same 0.60 the lock uses AND the newest emission is charged to
+the ayah's last word, under a latch that requires the slice to fall back before
+the next pass can count. The last-word test is the ending: at 0.60 alone a
+reciter mid-ayah would be reset and the rest of the pass would land in the next
+one. Not measured on a phone yet: the gate checks the decision table and the
+source, and only a same-build session can say how it feels.
 
 **The report's pass line dropped the surah and the acquittal.** Each frame row
 has carried `s` since build 300, but `FramePoint` did not parse it, so the pass

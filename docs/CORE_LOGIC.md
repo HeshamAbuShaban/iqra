@@ -274,11 +274,14 @@ for: they repeat the same ayah, so the lock never leaves it.
 A pass is complete when the lock has actually moved past the target (the lock
 only advances on heard coverage), or when the target's **current slice** -
 audio since the last rebase, not the ayah's wide window - reaches the same
-0.60 the lock uses to say an ayah is under way. After each count the slice and
-the recogniser stream are reset, and a `repeatAwaitingPass` latch keeps the
-coverage that finished the previous pass from counting again. A repeat does
-not re-judge: verdicts stay final for the session, and the pass only moves the
-lock back so the reciter can say it again.
+0.60 the lock uses to say an ayah is under way, **and** the newest emission is
+charged to the ayah's last word. Coverage alone is not an ending: a reciter
+sixty percent through the ayah would be reset mid-pass, and the reset cuts the
+remaining words into the next pass. After each count the slice and the
+recogniser stream are reset, and a `repeatAwaitingPass` latch keeps the coverage
+that finished the previous pass from counting again. A repeat does not re-judge:
+verdicts stay final for the session, and the pass only moves the lock back so
+the reciter can say it again.
 
 ### The boundaries
 
