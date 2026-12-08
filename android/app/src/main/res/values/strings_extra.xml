@@ -7,4 +7,13 @@
     <string name="home_bookmark_removed_page">Page bookmark removed</string>
     <string name="setup_files_title">Files</string>
     <string name="setup_files_summary">%1$d of %2$d present</string>
+
+    <!-- The surah index line: revelation place, then the ayah count. The
+         count is passed already formatted (%1$s) so the app's Latin-digit
+         rule holds in every locale. -->
+    <string name="home_surah_meta_line">%1$s · %2$s</string>
+    <plurals name="home_ayah_count">
+        <item quantity="one">%1$s ayah</item>
+        <item quantity="other">%1$s ayat</item>
+    </plurals>
 </resources>

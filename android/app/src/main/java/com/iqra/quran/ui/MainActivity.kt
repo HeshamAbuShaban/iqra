@@ -182,6 +182,13 @@ class MainActivity : ComponentActivity() {
         val startupCols = IqraPalettes.of(ReaderPrefs.theme(this))
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        // With a transparent navigation bar Android 10+ paints its own
+        // contrast scrim behind the buttons, which is why a cream app still
+        // sat on a black band. The window background is ours to choose, so
+        // the scrim is off and the bar is the paper it covers.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         window.setBackgroundDrawable(ColorDrawable(startupCols.ground.toArgb()))
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = startupCols.isLight

@@ -1,5 +1,6 @@
 package com.iqra.quran.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
@@ -60,10 +62,21 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -71,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,6 +92,7 @@ import com.iqra.quran.R
 import com.iqra.quran.data.AyahBookmarks
 import com.iqra.quran.data.QuranData
 import com.iqra.quran.data.SurahInfo
+import com.iqra.quran.ui.theme.IqraColors
 import com.iqra.quran.ui.theme.IqraShape
 import com.iqra.quran.ui.theme.LocalIqraColors
 import androidx.compose.material3.MaterialTheme
@@ -134,6 +149,8 @@ fun HomeScreen(
                 fontSize = 24.sp,
                 color = cs.onSurface,
             )
+            Spacer(Modifier.width(8.dp))
+            Ornament(diameter = 7.dp, color = LocalIqraColors.current.gold.copy(alpha = 0.8f))
             Spacer(Modifier.weight(1f))
             if (lastRead != null) {
                 // Resuming is a navigation decision, so it lives here - on
@@ -194,9 +211,12 @@ fun HomeScreen(
                     }
                 }
             },
+            // A quiet filled field: the hairline outline made the search box
+            // the third bordered rectangle on the first screen, next to the
+            // hero and the doors. Only focus draws a line now.
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = cs.primary,
-                unfocusedBorderColor = cs.outline,
+                unfocusedBorderColor = Color.Transparent,
                 focusedContainerColor = cs.surface,
                 unfocusedContainerColor = cs.surface,
             ),
@@ -351,7 +371,8 @@ fun HomeTabRow(
         tabs.forEach { t ->
             val sel = t == selected
             Column(
-                Modifier.weight(1f).clip(IqraShape.field)
+                Modifier.weight(1f).padding(horizontal = 3.dp)
+                    .clip(IqraShape.pill)
                     // selectable, not clickable: TalkBack must announce which
                     // tab is current, and a role alone does not carry state.
                     .selectable(
@@ -359,7 +380,11 @@ fun HomeTabRow(
                         role = Role.Tab,
                         onClick = { onSelect(t) },
                     )
-                    .padding(top = 8.dp, bottom = 6.dp),
+                    // The selected tab is a raised tab, not an underlined text:
+                    // on the paper ground a 2dp line was the only difference
+                    // between three otherwise identical words.
+                    .background(if (sel) c.surfaceHigh else Color.Transparent, IqraShape.pill)
+                    .padding(vertical = 9.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -368,15 +393,10 @@ fun HomeTabRow(
                         HomeTab.Juz -> stringResource(R.string.home_tab_juz)
                         HomeTab.Bookmarks -> stringResource(R.string.home_tab_saved)
                     },
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal,
                     color = if (sel) c.ink else c.inkMuted,
                     maxLines = 1,
-                )
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    Modifier.width(24.dp).height(2.dp)
-                        .background(if (sel) c.accent else Color.Transparent, IqraShape.pill),
                 )
             }
         }
@@ -530,41 +550,60 @@ private fun ResumeDoorsRow(
     val listenInfo = if (lastListen in 1..114)
         surahs.firstOrNull { it.number == lastListen } else null
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DoorTile(
-            label = stringResource(R.string.home_doors_read),
-            place = continueInfo?.let { (info, page) ->
-                info.displayName(LocalConfiguration.current) + " · " +
-                    stringResource(R.string.home_door_page, n(page))
-            },
-            active = continueInfo != null,
-            c = c,
-            modifier = Modifier.weight(1f),
-        ) { continueInfo?.let { (info, page) -> onOpen(info.number, page) } }
-        DoorTile(
-            label = stringResource(R.string.home_doors_recite),
-            place = reciteInfo?.let { (info, ay, _) ->
-                info.displayName(LocalConfiguration.current) + " · " +
-                    stringResource(R.string.home_door_ayah, n(ay))
-            },
-            active = reciteInfo != null,
-            c = c,
-            modifier = Modifier.weight(1f),
-        ) {
-            reciteInfo?.let { (info, ay, page) -> onRecite(info.number, page, ay) }
+    // One panel with two rules, not three bordered chips: the three acts are
+    // one row of a book's index, and separate boxes made them look like three
+    // unrelated features.
+    Surface(shape = IqraShape.row, color = c.surface, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(96.dp)) {
+            DoorTile(
+                icon = Icons.Outlined.AutoStories,
+                label = stringResource(R.string.home_doors_read),
+                place = continueInfo?.let { (info, page) ->
+                    info.displayName(LocalConfiguration.current) + " · " +
+                        stringResource(R.string.home_door_page, n(page))
+                },
+                active = continueInfo != null,
+                c = c,
+                modifier = Modifier.weight(1f),
+            ) { continueInfo?.let { (info, page) -> onOpen(info.number, page) } }
+            DoorRule(c)
+            DoorTile(
+                icon = Icons.Filled.Mic,
+                label = stringResource(R.string.home_doors_recite),
+                place = reciteInfo?.let { (info, ay, _) ->
+                    info.displayName(LocalConfiguration.current) + " · " +
+                        stringResource(R.string.home_door_ayah, n(ay))
+                },
+                active = reciteInfo != null,
+                c = c,
+                modifier = Modifier.weight(1f),
+            ) {
+                reciteInfo?.let { (info, ay, page) -> onRecite(info.number, page, ay) }
+            }
+            DoorRule(c)
+            DoorTile(
+                icon = Icons.Outlined.Headphones,
+                label = stringResource(R.string.home_doors_listen),
+                place = listenInfo?.displayName(LocalConfiguration.current),
+                active = listenInfo != null,
+                c = c,
+                modifier = Modifier.weight(1f),
+            ) { listenInfo?.let { onListen(it.number, it.startPage) } }
         }
-        DoorTile(
-            label = stringResource(R.string.home_doors_listen),
-            place = listenInfo?.displayName(LocalConfiguration.current),
-            active = listenInfo != null,
-            c = c,
-            modifier = Modifier.weight(1f),
-        ) { listenInfo?.let { onListen(it.number, it.startPage) } }
     }
 }
 
 @Composable
+private fun DoorRule(c: com.iqra.quran.ui.theme.IqraColors) {
+    Box(
+        Modifier.fillMaxHeight().width(1.dp).padding(vertical = 18.dp)
+            .background(c.hairline),
+    )
+}
+
+@Composable
 private fun DoorTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     place: String?,
     active: Boolean,
@@ -574,26 +613,33 @@ private fun DoorTile(
 ) {
     Column(
         modifier
-            .heightIn(min = 72.dp)
-            .clip(IqraShape.row)
-            .background(if (active) c.surface else Color.Transparent)
-            .border(1.dp, c.hairline, IqraShape.row)
+            .fillMaxHeight()
             .clickable(enabled = active, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
+        Icon(
+            icon,
+            null,
+            tint = if (active) c.gold else c.inkFaint,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.height(6.dp))
         Text(
             label,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             color = if (active) c.inkMuted else c.inkFaint,
         )
         if (place != null) {
             Text(
                 place,
-                fontSize = 13.sp, lineHeight = 17.sp,
+                fontSize = 12.sp, lineHeight = 16.sp,
                 color = if (active) c.ink else c.inkFaint,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
     }
@@ -633,15 +679,16 @@ private fun RecentMiniCard(
             )
         }
         Spacer(Modifier.height(8.dp))
+        // One panel with dividers instead of a chip per session: two bordered
+        // boxes at 4dp apart read as two unrelated cards, and the list grows
+        // into a stack of them.
+        Column(Modifier.fillMaxWidth().clip(IqraShape.row).background(c.surface)) {
         recent.forEachIndexed { i, r ->
             Row(
                 Modifier.fillMaxWidth()
                     .height(48.dp)
-                    .clip(IqraShape.field)
-                    .background(c.surface)
-                    .border(1.dp, c.hairline, IqraShape.field)
                     .clickable(onClick = onOpenLog)
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // One narrow, right-aligned column so 100% and 96.6% line up.
@@ -672,7 +719,13 @@ private fun RecentMiniCard(
                     color = c.inkMuted,
                 )
             }
-            if (i != recent.lastIndex) Spacer(Modifier.height(4.dp))
+            if (i != recent.lastIndex) {
+                HorizontalDivider(
+                    color = c.hairline.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(start = 14.dp),
+                )
+            }
+        }
         }
     }
 }
@@ -684,39 +737,38 @@ private fun TestHeroCard(
     onTest: () -> Unit,
 ) {
     val c = LocalIqraColors.current
-    // The one object on the page. A real surface with a hairline, not a 10%
-    // accent wash: #DFE5DB against the ground was 1.04:1 and read as a smear.
-    // One microphone, one action; the trailing copy of the same icon is gone.
+    // The one illuminated plate on the home screen. A mushaf page opens with a
+    // ruled frame around the surah's name, so the hero is that frame: a double
+    // gold rule with lozenges, the surah written in the Quran face, and the one
+    // action as a seal inside it. The plate is the accent bled into the paper by
+    // a few percent - a tint, not a hue - and shifts one step from top to
+    // bottom instead of sitting flat.
+    val plate = lerp(c.surface, c.accent, 0.05f)
     Card(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp)
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)
             .clip(IqraShape.card)
-            .clickable(onClick = onTest)
-            .border(1.dp, c.hairline, IqraShape.card),
+            .clickable(onClick = onTest),
         shape = IqraShape.card,
         colors = CardDefaults.cardColors(containerColor = c.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(20.dp),
+            Modifier.fillMaxWidth()
+                .drawBehind {
+                    drawRect(Brush.verticalGradient(listOf(plate, c.surfaceHigh)))
+                    mushafRule(c)
+                }
+                .padding(horizontal = 26.dp, vertical = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).background(c.accent),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.Mic,
-                    null,
-                    tint = c.surface,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            Seal(c)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 if (surahName != null) {
                     Text(
                         surahName,
                         fontFamily = quranFont,
-                        fontSize = 15.sp,
+                        fontSize = 21.sp,
                         color = c.gold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -725,21 +777,37 @@ private fun TestHeroCard(
                 }
                 Text(
                     stringResource(R.string.home_test_title),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
                     color = c.ink,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     stringResource(R.string.home_test_blurb),
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
                     color = c.inkMuted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+    }
+}
+
+/**
+ * The one action on the plate, as a seal: a gold rim around the accent, with
+ * the page colour for the glyph so it reads on every theme.
+ */
+@Composable
+private fun Seal(c: IqraColors) {
+    Box(
+        Modifier.size(52.dp).clip(CircleShape)
+            .background(c.accent)
+            .border(1.5.dp, c.gold.copy(alpha = 0.8f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.Mic, null, tint = c.ground, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -750,15 +818,19 @@ fun SectionHeader(title: String, count: Int, madani: Boolean) {
     // a page that should spend colour in one place. The count is a number, so
     // it is Latin and tabular, not a "· 32" string built in code.
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 24.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 24.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.ink)
-        Spacer(Modifier.weight(1f))
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.ink)
+        Spacer(Modifier.width(10.dp))
+        // The rule is what makes it read as an index heading rather than one
+        // more line of text; the count closes it.
+        Box(Modifier.weight(1f).height(1.dp).background(c.hairline))
+        Spacer(Modifier.width(10.dp))
         Text(
             n(count),
             fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             color = c.inkMuted,
         )
     }
@@ -776,61 +848,44 @@ fun SurahRow(
     // reading opened its FIRST page, and the page you were actually on was
     // reachable only by hunting for it. The continue card knew better; the
     // rows now agree with it.
-    val openPage = if (lastRead?.first == s.number) lastRead.second else s.startPage
-    Card(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp)
-            .clip(IqraShape.row)
-            .clickable { onOpen(s.number, openPage) }
-            .border(1.dp, c.hairline, IqraShape.row),
-        shape = IqraShape.row,
-        colors = CardDefaults.cardColors(containerColor = c.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
+    val resuming = lastRead?.first == s.number
+    val openPage = if (resuming) lastRead.second else s.startPage
+    // An index line, not a card. 114 bordered boxes stacked into one long
+    // wall; the mushaf's own index is ruled lines with a roundel per surah,
+    // and that is what this is. Cards are kept for the things you DO.
+    Column(Modifier.fillMaxWidth().clickable { onOpen(s.number, openPage) }) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // A 24dp number column, not a 42dp tinted disc. The disc was a
-            // third colour marker on every row; the number is the marker.
-            Text(
-                n(s.number),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                color = c.inkFaint,
-                modifier = Modifier.width(24.dp),
-            )
+            AyahRoundel(s.number, c, active = resuming)
             Spacer(Modifier.width(12.dp))
-            if (lastRead?.first == s.number) {
-                // The resume state is visible, not only a tap target.
-                Box(
-                    Modifier.width(2.dp).height(24.dp)
-                        .background(c.accent, IqraShape.pill),
-                )
-                Spacer(Modifier.width(8.dp))
-            }
             Column(Modifier.weight(1f)) {
-                Text(s.name, fontFamily = quranFont, fontSize = 20.sp, color = c.ink, maxLines = 1)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    s.nameEn,
-                    fontSize = 13.sp,
-                    color = c.inkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
+                Text(s.name, fontFamily = quranFont, fontSize = 19.sp, color = c.ink, maxLines = 1)
+                Spacer(Modifier.height(1.dp))
                 Text(
                     stringResource(
-                        R.string.home_surah_meta,
+                        R.string.home_surah_meta_line,
                         stringResource(if (madani) R.string.home_section_madani else R.string.home_section_meccan),
-                        n(s.ayahCount), n(s.startPage), n(s.endPage), n(s.juz),
+                        pluralStringResource(R.plurals.home_ayah_count, s.ayahCount, s.ayahCount),
                     ),
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     color = c.inkMuted,
                     maxLines = 1,
                 )
             }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                n(openPage),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = if (resuming) c.accent else c.inkFaint,
+            )
         }
+        HorizontalDivider(
+            color = c.hairline.copy(alpha = 0.55f),
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
     }
 }
 
@@ -849,7 +904,6 @@ fun SurahGridCell(
             .clip(IqraShape.field)
             .clickable { onOpen(s.number, openPage) }
             .background(c.surface)
-            .border(1.dp, c.hairline, IqraShape.field)
             .heightIn(min = 84.dp)
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -859,7 +913,7 @@ fun SurahGridCell(
                 n(s.number),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
-                color = c.inkFaint,
+                color = c.gold.copy(alpha = 0.85f),
                 modifier = Modifier.align(Alignment.TopStart),
             )
             if (madani) {
@@ -1167,4 +1221,96 @@ private fun BookmarkSectionHeader(text: String) {
         color = LocalIqraColors.current.ink,
         modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp),
     )
+}
+
+// ---------------------------------------------------------------------------
+// The home screen's small drawn details.
+//
+// The app is a mushaf reader, so its shapes come from the mushaf: the ruled
+// frame around a surah's name, the roundel that numbers an ayah, and the
+// lozenge that sits between two words of a heading. They are drawn, never
+// typed as characters, so they scale with the screen and take the theme's
+// gold instead of whatever the font does with an ornament glyph.
+// ---------------------------------------------------------------------------
+
+/** A small gold lozenge - the ornament used between heading words. */
+@Composable
+private fun Ornament(diameter: Dp = 7.dp, color: Color = LocalIqraColors.current.gold) {
+    Canvas(Modifier.size(diameter)) {
+        rotate(45f) {
+            val s = size.minDimension * 0.62f
+            drawRect(
+                color,
+                topLeft = Offset((size.width - s) / 2f, (size.height - s) / 2f),
+                size = Size(s, s),
+            )
+        }
+    }
+}
+
+/**
+ * The surah number in a mushaf roundel: two gold circles with a bead at each
+ * cardinal point. [active] marks the surah that resumes your last read.
+ */
+@Composable
+private fun AyahRoundel(number: Int, c: IqraColors, active: Boolean = false) {
+    val hue = if (active) c.accent else c.gold
+    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension / 2f - 1.dp.toPx()
+            drawCircle(hue.copy(alpha = 0.8f), radius, center, style = Stroke(1.dp.toPx()))
+            drawCircle(
+                hue.copy(alpha = 0.3f), radius - 3.dp.toPx(), center,
+                style = Stroke(0.75.dp.toPx()),
+            )
+            for (i in 0..3) {
+                rotate(i * 90f, pivot = center) {
+                    drawCircle(
+                        hue.copy(alpha = 0.85f), 1.dp.toPx(),
+                        Offset(center.x, center.y - radius),
+                    )
+                }
+            }
+        }
+        Text(
+            n(number),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            color = hue,
+        )
+    }
+}
+
+/**
+ * The double rule of a mushaf page frame, with a lozenge on the top and bottom
+ * rules. Drawn inside the card's own bounds so it never depends on padding.
+ */
+private fun DrawScope.mushafRule(c: IqraColors) {
+    val line = 1.dp.toPx()
+    val inset = 9.dp.toPx()
+    val radius = 13.dp.toPx()
+    drawRoundRect(
+        color = c.gold.copy(alpha = 0.5f),
+        topLeft = Offset(inset, inset),
+        size = Size(size.width - inset * 2, size.height - inset * 2),
+        cornerRadius = CornerRadius(radius),
+        style = Stroke(line),
+    )
+    val inner = inset + 3.dp.toPx()
+    drawRoundRect(
+        color = c.gold.copy(alpha = 0.26f),
+        topLeft = Offset(inner, inner),
+        size = Size(size.width - inner * 2, size.height - inner * 2),
+        cornerRadius = CornerRadius(radius - 3.dp.toPx()),
+        style = Stroke(line * 0.75f),
+    )
+    for (y in listOf(inset, size.height - inset)) {
+        val r = 2.4.dp.toPx()
+        val x = size.width / 2f
+        val path = Path().apply {
+            moveTo(x, y - r); lineTo(x + r, y); lineTo(x, y + r); lineTo(x - r, y); close()
+        }
+        drawPath(path, c.gold.copy(alpha = 0.65f))
+    }
 }

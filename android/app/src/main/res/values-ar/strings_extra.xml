@@ -6,4 +6,15 @@
     <string name="home_bookmark_removed_page">أُزيلت علامة الصفحة</string>
     <string name="setup_files_title">الملفات</string>
     <string name="setup_files_summary">%1$d من %2$d موجود</string>
+
+    <!-- سطر فهرس السور: مكان النزول ثم عدد الآيات. العدد يصل منسّقاً (%1$s)
+         حتى تبقى الأرقام لاتينية في كل لغة. -->
+    <string name="home_surah_meta_line">%1$s · %2$s</string>
+    <plurals name="home_ayah_count">
+        <item quantity="one">آية واحدة</item>
+        <item quantity="two">آيتان</item>
+        <item quantity="few">%1$s آيات</item>
+        <item quantity="many">%1$s آية</item>
+        <item quantity="other">%1$s آية</item>
+    </plurals>
 </resources>
