@@ -129,6 +129,9 @@ CHECKS = [
     ("reader_ink_parity", "none",
      "every state ink clears AA on the day and night pages; the standing "
      "word is outlined, not filled"),
+    ("reader_chrome_parity", "none",
+     "the reader follows the picked theme, the system bars follow its paper, "
+     "and Find reads page, surah, ayah and word"),
     ("hide_mask_parity", "none",
      "hide mode prints only a word's own verdict: no position, outline or side "
      "row opens a mask"),

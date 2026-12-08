@@ -54,7 +54,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -961,6 +963,14 @@ fun BookmarkList(
     val c = LocalIqraColors.current
     val ctx = LocalContext.current
     var ayahTick by remember { mutableStateOf(0) }
+    // Deleting a saved place used to be final on the first tap - one stray
+    // touch and the ayah or page was gone. The delete now offers an undo for
+    // as long as the snackbar is up.
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val undoLabel = stringResource(R.string.action_undo)
+    val removedAyahMsg = stringResource(R.string.home_bookmark_removed_ayah)
+    val removedPageMsg = stringResource(R.string.home_bookmark_removed_page)
     val ayahKeys = remember(ayahTick) {
         AyahBookmarks.all(ctx)
             .mapNotNull { k ->
@@ -1002,6 +1012,7 @@ fun BookmarkList(
         return
     }
     val bothSections = sorted.isNotEmpty() && ayahKeys.isNotEmpty()
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 12.dp),
         contentPadding = PaddingValues(bottom = 24.dp, top = 8.dp),
@@ -1055,6 +1066,17 @@ fun BookmarkList(
                             onClick = {
                                 AyahBookmarks.toggle(ctx, s, a)
                                 ayahTick++
+                                scope.launch {
+                                    val r = snackbar.showSnackbar(
+                                        removedAyahMsg,
+                                        actionLabel = undoLabel,
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                    if (r == SnackbarResult.ActionPerformed) {
+                                        AyahBookmarks.toggle(ctx, s, a)
+                                        ayahTick++
+                                    }
+                                }
                             },
                             modifier = Modifier.size(40.dp),
                         ) {
@@ -1107,7 +1129,17 @@ fun BookmarkList(
                         )
                     }
                     IconButton(
-                        onClick = { vm.toggleBookmark(page) },
+                        onClick = {
+                            vm.toggleBookmark(page)
+                            scope.launch {
+                                val r = snackbar.showSnackbar(
+                                    removedPageMsg,
+                                    actionLabel = undoLabel,
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (r == SnackbarResult.ActionPerformed) vm.toggleBookmark(page)
+                            }
+                        },
                         modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
@@ -1121,6 +1153,8 @@ fun BookmarkList(
             }
         }
         }
+    }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
 

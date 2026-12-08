@@ -18,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -99,6 +100,14 @@ import kotlin.math.min
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -215,6 +224,16 @@ class MainActivity : ComponentActivity() {
             }
 
             val cols = remember(t) { IqraPalettes.of(t) }
+            // The reader can hold its own day/night paper, independent of the
+            // app theme. It reports that choice here so the system bars can
+            // follow the paper actually on screen; `null` means no reader.
+            var readerNight by remember { mutableStateOf<Boolean?>(null) }
+            val barNight = readerNight ?: !cols.isLight
+            val barSurface = when (readerNight) {
+                null -> cols.ground
+                true -> Color(0xFF1A1A1C)
+                false -> Color(0xFFEFE6CF)
+            }
             // Keep the system bars on the same paper as the page, and flip the
             // icon appearance when a light theme is selected. Without this the
             // window kept the cold-start background and light theme opened
@@ -223,10 +242,10 @@ class MainActivity : ComponentActivity() {
             SideEffect {
                 this@MainActivity.window.statusBarColor = Color.Transparent.toArgb()
                 this@MainActivity.window.navigationBarColor = Color.Transparent.toArgb()
-                this@MainActivity.window.setBackgroundDrawable(ColorDrawable(cols.ground.toArgb()))
+                this@MainActivity.window.setBackgroundDrawable(ColorDrawable(barSurface.toArgb()))
                 WindowCompat.getInsetsController(this@MainActivity.window, windowView).apply {
-                    isAppearanceLightStatusBars = cols.isLight
-                    isAppearanceLightNavigationBars = cols.isLight
+                    isAppearanceLightStatusBars = !barNight
+                    isAppearanceLightNavigationBars = !barNight
                 }
             }
             // The recitation screen may paint with a theme of its own. Derived
@@ -247,6 +266,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 App(
                     vm,
+                    onReaderBar = { readerNight = it },
                     onRequestMic = { block ->
                         if (ContextCompat.checkSelfPermission(
                                 this, Manifest.permission.RECORD_AUDIO
@@ -346,16 +366,50 @@ internal val goldColor = Color(0xFFD9B36B)
  * both themes.
  */
 internal fun onPaper(c: Color) = Color(c.red * 0.58f, c.green * 0.58f, c.blue * 0.58f, c.alpha)
+
+/**
+ * The picked theme's accent, moved far enough from the reader's page to read.
+ *
+ * The theme accent is chosen against the app's own ground, not against the
+ * reader's cream day page or its black night page. Measured on the day bar:
+ * InkAndSilver's blue is 2.2:1 and Parchment's gold 1.5:1; on black,
+ * FancyLight's teal is 3.8:1. Keeping one fixed reader accent is what made
+ * every theme look like NightGarden in the reader, so the hue now follows the
+ * theme and only moves toward the page's opposite until it clears AA.
+ */
+private fun readableInk(ink: Color, night: Boolean): Color {
+    val bg = if (night) Color.Black else Color(0xFFEFE6CF)
+    fun ratio(c: Color): Float {
+        val hi = maxOf(c.luminance(), bg.luminance())
+        val lo = minOf(c.luminance(), bg.luminance())
+        return (hi + 0.05f) / (lo + 0.05f)
+    }
+    var out = ink
+    var guard = 0
+    while (ratio(out) < 4.5f && guard < 32) {
+        out = lerp(out, if (night) Color.White else Color.Black, 0.08f)
+        guard++
+    }
+    return out
+}
+
 private val PAGE_MASK = Color(0xFFF3ECD9) // parchment, used to hide words on light page images
-private fun lightReaderScheme(night: Boolean, mat: Color, ink: Color, chrome: Color) = lightColorScheme(
-    primary = accentColor,
-    secondary = goldColor,
+private fun lightReaderScheme(
+    night: Boolean,
+    mat: Color,
+    ink: Color,
+    chrome: Color,
+    accent: Color,
+    gold: Color,
+) = lightColorScheme(
+    primary = accent,
+    secondary = gold,
     background = mat,
     surface = mat,
     surfaceVariant = if (night) Color(0xFF1A1A1C) else Color(0xFFEFE6CF),
     onBackground = chrome,
     onSurface = chrome,
-    onPrimary = if (night) Color(0xFF101012) else Color(0xFF06231F),
+    onPrimary = if (accent.luminance() > 0.5f) Color(0xFF101012) else Color.White,
     outline = if (night) Color(0x33FFFFFF) else Color(0x22000000),
     // keep the API-wide behaviour predictable when ink differs from onSurface
     onSurfaceVariant = if (night) Color(0xFF8A8D95) else Color(0xFF5A5A60),
@@ -422,101 +476,274 @@ private fun ScopeProgressStrip(
 }
 
 /**
- * In-reader search over the whole mushaf.
+ * Find anything in the mushaf from one field.
  *
- * The magnifier used to open a "go to page" box, which is a different job: a
- * reader looking for a word wants the word, not a number. This lists live
- * matches as they type and jumps to the ayah on tap.
+ * The old sheet had two jobs split badly: a word search, and a "Go to page…"
+ * dialog of three linked dropdowns. The picker was unusable for its own job -
+ * reaching page 564 meant scrolling a 604-row menu - and the word search could
+ * not answer "Al-Mulk" or "67:27" at all. This reads the query as whichever of
+ * the four things it can be:
  *
- * Three things it does that a bare list does not:
- *  - it only queries once the query is long enough to be selective (the engine
- *    needs two characters), so a single tap does not dump the mushaf;
- *  - a match shows the ayah text with the matched span marked, so the result is
- *    recognisable without opening it;
- *  - tapping jumps the reader to that ayah, which is the whole point of
- *    searching from inside the mushaf.
+ *  - a page: "564", "page 564", "ص 564";
+ *  - an ayah reference: "67:27", "67 27";
+ *  - a surah: its Arabic or English name, or its number;
+ *  - anything else of two letters or more: the ayat, through the engine.
+ *
+ * A bare number can be both a page and a surah ("67"), so both rows appear.
+ * The reader picks the one they meant; the app never guesses for them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchSheet(
-    query: (String) -> List<com.iqra.quran.data.AyahSearch.Hit>,
-    onGoToPage: () -> Unit,
+    surahs: List<com.iqra.quran.data.SurahInfo>,
+    pageCount: Int,
+    pageSurah: (Int) -> com.iqra.quran.data.SurahInfo?,
+    pageOfAyah: (Int, Int) -> Int?,
+    queryAyat: (String) -> List<com.iqra.quran.data.AyahSearch.Hit>,
+    onJumpPage: (Int) -> Unit,
+    onJumpAyah: (Int, Int) -> Unit,
     onDismiss: () -> Unit,
-    onPick: (Int, Int) -> Unit,
 ) {
-    var text by remember { mutableStateOf("") }
-    val results = remember(text) { if (text.trim().length >= 2) query(text.trim()) else emptyList() }
-    // The app theme, not the reader's light scheme: this sheet opens over the
-    // page but it is app chrome, and a cream panel over a dark theme read as
-    // a different app wearing the same name.
     val c = LocalIqraColors.current
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val q = text.trim()
+    val skeleton = remember(q) { com.iqra.quran.data.AyahSearch.normalize(q) }
+
+    val page = remember(q, pageCount) {
+        Regex("^(?:ص|صفحة|page)?\\s*(\\d{1,3})$", RegexOption.IGNORE_CASE)
+            .find(q)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..pageCount }
+    }
+    val ref = remember(q, surahs) {
+        Regex("^(\\d{1,3})\\s*[:.\\-]\\s*(\\d{1,3})$").find(q)?.let { m ->
+            val s = m.groupValues[1].toIntOrNull() ?: return@let null
+            val a = m.groupValues[2].toIntOrNull() ?: return@let null
+            val info = surahs.firstOrNull { it.number == s } ?: return@let null
+            if (a in 1..info.ayahCount) s to a else null
+        }
+    }
+    val surahHits = remember(q, surahs, skeleton) {
+        if (q.isEmpty()) emptyList() else surahs.filter { s ->
+            s.number.toString() == q ||
+                s.nameEn.contains(q, ignoreCase = true) ||
+                (skeleton.length >= 2 && com.iqra.quran.data.AyahSearch.normalize(s.name).contains(skeleton))
+        }.take(8)
+    }
+    val ayat = remember(q, page, ref) {
+        if (q.length < 2 || page != null || ref != null) emptyList() else queryAyat(q)
+    }
+
+    fun jumpAyah(s: Int, a: Int) {
+        keyboard?.hide()
+        onJumpAyah(s, a)
+    }
+    fun jumpPage(p: Int) {
+        keyboard?.hide()
+        onJumpPage(p)
+    }
+
+    // The app is Arabic and lays out right-to-left; this sheet is deliberately
+    // English chrome, so its own content reads left-to-right. Without this the
+    // English sentences were mirrored and a full stop landed at the start.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    MaterialTheme(colorScheme = iqraScheme(c)) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = c.surfaceHigh,
     ) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text("Find", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.ink)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "A page, a surah, an ayah, or a word.",
+                fontSize = 12.sp,
+                color = c.inkMuted,
+            )
+            Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                label = { Text("Search the mushaf") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(6.dp))
-            // Page jump lives here now: the magnifier searches for a WORD, and
-            // this keeps the other job one tap away instead of leaving a
-            // dialog nothing can open.
-            TextButton(onClick = onGoToPage, modifier = Modifier.align(Alignment.Start)) {
-                Text("Go to page…", fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(4.dp))
-            if (text.trim().length < 2) {
-                Text(
-                    "Type at least two letters.",
-                    fontSize = 13.sp,
-                    color = c.inkMuted,
-                )
-            } else if (results.isEmpty()) {
-                Text(
-                    "No ayah matches \u2018$text\u2019.",
-                    fontSize = 13.sp,
-                    color = c.inkMuted,
-                )
-            } else {
-                Text(
-                    "${results.size} ${if (results.size == 1) "ayah" else "ayat"}",
-                    fontSize = 12.sp,
-                    color = c.inkMuted,
-                )
-                Spacer(Modifier.height(6.dp))
-                LazyColumn(Modifier.height(320.dp)) {
-                    items(results.size) { i ->
-                        val hit = results[i]
-                        val body = ayahSnippet(hit)
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onPick(hit.surah, hit.ayah)
-                                }
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text(
-                                "${hit.surah}:${hit.ayah}",
-                                fontSize = 11.sp,
-                                color = c.accent,
-                            )
-                            Text(body, fontFamily = quranFont, fontSize = 17.sp, lineHeight = 24.sp, color = c.ink)
+                placeholder = { Text("Page, surah, ayah, or words") },
+                leadingIcon = { Icon(Icons.Filled.Search, null, tint = c.inkMuted) },
+                trailingIcon = {
+                    if (text.isNotEmpty()) {
+                        IconButton(onClick = { text = "" }) {
+                            Icon(Icons.Filled.Close, "Clear", tint = c.inkMuted)
                         }
-                        HorizontalDivider(
-                            color = c.hairline,
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    when {
+                        ref != null -> jumpAyah(ref.first, ref.second)
+                        page != null -> jumpPage(page)
+                        surahHits.isNotEmpty() -> jumpAyah(surahHits.first().number, 1)
+                        ayat.isNotEmpty() -> jumpAyah(ayat.first().surah, ayat.first().ayah)
+                    }
+                }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
+                if (q.isEmpty()) {
+                    item {
+                        Column(Modifier.padding(vertical = 6.dp)) {
+                            Text(
+                                "Try",
+                                fontSize = 11.sp,
+                                letterSpacing = 1.sp,
+                                color = c.inkFaint,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FindChip("564") { text = "564" }
+                                FindChip("67:27") { text = "67:27" }
+                                FindChip("Al-Mulk") { text = "Al-Mulk" }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "A page, a surah, an ayah reference, or any word in the mushaf.",
+                                fontSize = 12.sp,
+                                color = c.inkMuted,
+                            )
+                        }
+                    }
+                }
+                page?.let { p ->
+                    item { FindSection("Page") }
+                    item {
+                        val s = pageSurah(p)
+                        FindRow(
+                            title = "Page $p",
+                            subtitle = s?.let { "${it.nameEn} · Juz ${it.juz}" } ?: "The mushaf's page",
+                            accent = c.accent,
+                        ) { jumpPage(p) }
+                    }
+                }
+                if (surahHits.isNotEmpty()) {
+                    item { FindSection(if (surahHits.size == 1) "Surah" else "Surahs") }
+                    items(surahHits, key = { it.number }) { s ->
+                        FindRow(
+                            title = "${s.nameEn} · ${s.number}",
+                            subtitle = "Page ${s.startPage} · ${s.ayahCount} ayat · Juz ${s.juz}",
+                            accent = c.accent,
+                        ) { jumpAyah(s.number, 1) }
+                    }
+                }
+                ref?.let { r ->
+                    item { FindSection("Ayah") }
+                    item {
+                        val name = surahs.firstOrNull { it.number == r.first }?.nameEn ?: "Surah ${r.first}"
+                        val pg = pageOfAyah(r.first, r.second)
+                        FindRow(
+                            title = "${r.first}:${r.second}",
+                            subtitle = name + (pg?.let { " · page $it" } ?: ""),
+                            accent = c.accent,
+                        ) { jumpAyah(r.first, r.second) }
+                    }
+                }
+                if (ayat.isNotEmpty()) {
+                    item { FindSection("Ayat") }
+                    items(ayat.size) { i ->
+                        val hit = ayat[i]
+                        FindRow(
+                            title = "${hit.surah}:${hit.ayah}",
+                            subtitle = ayahSnippet(hit),
+                            accent = c.gold,
+                            quranSubtitle = true,
+                        ) { jumpAyah(hit.surah, hit.ayah) }
+                    }
+                }
+                if (q.isNotEmpty() && page == null && ref == null &&
+                    surahHits.isEmpty() && ayat.isEmpty()
+                ) {
+                    item {
+                        Text(
+                            if (q.length < 2) "Keep typing to search the ayat."
+                            else "No page, surah, ayah, or word matches \u2018$q\u2019.",
+                            fontSize = 13.sp,
+                            color = c.inkMuted,
+                            modifier = Modifier.padding(vertical = 8.dp),
                         )
                     }
                 }
             }
         }
     }
+    }
+    }
+    LaunchedEffect(Unit) {
+        focus.requestFocus()
+        kotlinx.coroutines.delay(120)
+        keyboard?.show()
+    }
+}
+
+@Composable
+private fun FindChip(label: String, onClick: () -> Unit) {
+    val c = LocalIqraColors.current
+    Surface(
+        shape = Pill,
+        color = c.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, c.hairline),
+        onClick = onClick,
+    ) {
+        Text(
+            label,
+            fontSize = 12.sp,
+            color = c.ink,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
+private fun FindSection(label: String) {
+    Text(
+        label,
+        fontSize = 11.sp,
+        letterSpacing = 1.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = LocalIqraColors.current.inkFaint,
+        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun FindRow(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    quranSubtitle: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val c = LocalIqraColors.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+    ) {
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = accent)
+        Spacer(Modifier.height(2.dp))
+        if (quranSubtitle) {
+            Text(
+                subtitle,
+                fontFamily = quranFont,
+                fontSize = 16.sp,
+                lineHeight = 23.sp,
+                color = c.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Text(subtitle, fontSize = 12.sp, color = c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    HorizontalDivider(color = c.hairline)
 }
 
 /**
@@ -566,6 +793,8 @@ private fun ExpectedWordsLine(
     advisories: Map<String, Advisory> = emptyMap(),
     hide: Boolean,
     night: Boolean,
+    accent: Color,
+    gold: Color,
 ) {
     // Hide mode: this bar printed the standing ayah's words in full, and it
     // is the one place in the reader where a hidden verse's text was drawn
@@ -590,16 +819,14 @@ private fun ExpectedWordsLine(
         val isHead = gi != null && gi == playHead
         val isCur = key == currentKey
         val hasNote = advisories[key] != null && showInFlowNotes
-        val accentInk = if (night) accentColor else onPaper(accentColor)
-        val goldInk = if (night) goldColor else onPaper(goldColor)
         val amberInk = if (night) amberColor else onPaper(amberColor)
         val wrongInk = if (night) wrongColor else onPaper(wrongColor)
         val fg = when {
             st == null && hasNote -> amberInk
             st == null -> MaterialTheme.colorScheme.onSurface
             st == WordStatus.WRONG -> wrongInk
-            isCur -> accentInk
-            isPlayed || isHead -> goldInk
+            isCur -> accent
+            isPlayed || isHead -> gold
             st == WordStatus.UNKNOWN && hasNote -> amberInk
             st == WordStatus.SKIPPED && hasNote -> amberInk
             st == WordStatus.SKIPPED -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
@@ -609,7 +836,7 @@ private fun ExpectedWordsLine(
             SpanStyle(
                 color = fg,
                 background = when {
-                    isCur -> accentColor.copy(alpha = 0.30f)
+                    isCur -> accent.copy(alpha = 0.30f)
                     st == WordStatus.WRONG -> wrongColor.copy(alpha = 0.25f)
                     hasNote -> amberColor.copy(alpha = 0.10f)
                     else -> Color.Transparent
@@ -659,6 +886,10 @@ fun SplashScreen() {
     // ready; heavy Mushaf/glyph/search work continues in background. No fake
     // percentage. One solid surface; `android:windowBackground` splash still
     // applies before Compose. `unslop`: no looping/glow, quiet chrome.
+    // The mark uses the picked theme: fixed NightGarden teal and gold were
+    // 2.2:1 and 1.75:1 on FancyLight's paper, so the first screen of the app
+    // was the least readable one on a light theme.
+    val c = LocalIqraColors.current
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
@@ -666,7 +897,7 @@ fun SplashScreen() {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 "Iqra",
-                color = goldColor,
+                color = c.gold,
                 fontFamily = quranFont,
                 fontSize = 40.sp,
                 fontWeight = FontWeight.Medium,
@@ -674,22 +905,26 @@ fun SplashScreen() {
             Spacer(Modifier.height(8.dp))
             Text(
                 "ٱقْرَأْ",
-                color = goldColor.copy(alpha = 0.72f),
+                color = c.gold.copy(alpha = 0.72f),
                 fontFamily = quranFont,
                 fontSize = 24.sp,
             )
             Spacer(Modifier.height(16.dp))
             LinearProgressIndicator(
                 modifier = Modifier.width(96.dp),
-                color = accentColor,
-                trackColor = accentColor.copy(alpha = 0.16f),
+                color = c.accent,
+                trackColor = c.accent.copy(alpha = 0.16f),
             )
         }
     }
 }
 
 @Composable
-fun App(vm: PracticeViewModel, onRequestMic: (() -> Unit) -> Unit) {
+fun App(
+    vm: PracticeViewModel,
+    onReaderBar: (Boolean?) -> Unit = {},
+    onRequestMic: (() -> Unit) -> Unit,
+) {
     val loading by vm.loading.collectAsStateWithLifecycle()
     val data by vm.data.collectAsStateWithLifecycle()
     val mushaf by vm.mushaf.collectAsStateWithLifecycle()
@@ -908,6 +1143,7 @@ fun App(vm: PracticeViewModel, onRequestMic: (() -> Unit) -> Unit) {
                         screenName = "picker"
                     },
                     onRequestMic = onRequestMic,
+                    onBarMode = onReaderBar,
                 )
             }
         }
@@ -1417,6 +1653,7 @@ fun ReaderScreen(
     initialAnchorAyah: Int? = null,
     onBack: () -> Unit,
     onRequestMic: (() -> Unit) -> Unit,
+    onBarMode: (Boolean?) -> Unit = {},
 ) {
     val mushaf = vm.mushaf.collectAsStateWithLifecycle().value ?: return
     val data = vm.data.collectAsStateWithLifecycle().value
@@ -1485,7 +1722,6 @@ fun ReaderScreen(
     // knows after a rotation that an ayah three ayat back was judged.
     val judgedByAyah = remember(scopeProgress) { scopeProgress.associateBy { it.ayah } }
     val bookmarkPages by vm.bookmarks.collectAsStateWithLifecycle()
-    var showGoto by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     // The ayah the play sheet opens at: 1 from the header's play affordance,
     // the selected ayah from the sheet's "Listen from this ayah". Every play
@@ -1755,6 +1991,21 @@ fun ReaderScreen(
     val mat = remember(night, prefTick) { pageMat(ctx, night) }
     val pageInk = remember(night, prefTick) { NightPalette.pageInk(ctx) }
     val chromeInk = remember(night, prefTick) { NightPalette.chrome(ctx) }
+    // The reader follows the picked theme, not NightGarden's fixed teal. The
+    // accent and gold are the theme's, moved only as far as the page demands.
+    val themeCols = LocalIqraColors.current
+    val readerAccent = remember(night, themeCols) { readableInk(themeCols.accent, night) }
+    val readerGold = remember(night, themeCols) { readableInk(themeCols.gold, night) }
+
+    // Report the reader's own paper up to the window. The system bars are
+    // transparent, so the colour behind them is the window background; leaving
+    // that on the app theme put white icons over a cream reader by day and a
+    // pale band above a black page by night. `null` on exit hands the bars back
+    // to the app's palette.
+    DisposableEffect(night) {
+        onBarMode(night)
+        onDispose { onBarMode(null) }
+    }
 
     fun showChrome() {
         chromeVisible = true
@@ -1768,8 +2019,8 @@ fun ReaderScreen(
     LaunchedEffect(Unit) { showChrome() }
 
     CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
-        MaterialTheme(colorScheme = remember(night, mat, chromeInk) {
-            lightReaderScheme(night, mat, pageInk, chromeInk)
+        MaterialTheme(colorScheme = remember(night, mat, chromeInk, readerAccent, readerGold) {
+            lightReaderScheme(night, mat, pageInk, chromeInk, readerAccent, readerGold)
         }) {
         val matBrush = remember(night) {
             if (night) null
@@ -1798,6 +2049,7 @@ fun ReaderScreen(
                     advisories = advisoryMap,
                     earned = earned.words, earnedVersion = earned.version, judgedAyahs = judgedByAyah,
                     night = night, pageInk = pageInk, mat = mat,
+                    accent = readerAccent, gold = readerGold,
                     chromeVisible = chromeVisible, onTapChrome = { chromeVisible = !chromeVisible },
                 )
             }
@@ -1817,6 +2069,8 @@ fun ReaderScreen(
                 onBack = onBack,
                 onToggleNight = { night = !night; ReaderPrefs.setNightMode(ctx, night) },
                 night = night,
+                accent = readerAccent,
+                gold = readerGold,
                 offset = chromeOffset,
             )
             if (showPlaySheet) {
@@ -1914,7 +2168,7 @@ fun ReaderScreen(
                         Icon(
                             if (hide) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                             "Hide verses",
-                            tint = if (hide) accentColor else MaterialTheme.colorScheme.onSurface,
+                            tint = if (hide) readerAccent else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Spacer(Modifier.width(4.dp))
@@ -1979,7 +2233,10 @@ fun ReaderScreen(
                             else onRequestMic { vm.startRecite(shownPage) }
                         },
                         shape = Pill,
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = readerAccent,
+                            contentColor = if (readerAccent.luminance() > 0.5f) Color(0xFF101012) else Color.White,
+                        ),
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                     ) {
                         if (preparing) {
@@ -2001,7 +2258,7 @@ fun ReaderScreen(
                     if (recording && standWords.isNotEmpty()) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            ExpectedWordsLine(standWords, statusMap, currentKey, playIndex, playHead, Modifier.fillMaxWidth(), advisories = advisoryMap, hide = hide, night = night)
+                            ExpectedWordsLine(standWords, statusMap, currentKey, playIndex, playHead, Modifier.fillMaxWidth(), advisories = advisoryMap, hide = hide, night = night, accent = readerAccent, gold = readerGold)
                             // How far through the surah the recitation has come.
                             // Was hide-only; a reciter with the words visible has
                             // the same question (where am I in this surah) and
@@ -2027,110 +2284,15 @@ fun ReaderScreen(
             }
             if (showSearch) {
                 SearchSheet(
-                    query = { qq -> vm.searchAyat(qq) },
-                    onGoToPage = { showSearch = false; showGoto = true },
+                    surahs = data?.surahList().orEmpty(),
+                    pageCount = mushaf.size,
+                    pageSurah = { p -> data?.surahAtPage(p) },
+                    pageOfAyah = { s2, a2 -> vm.pageOfVerse(s2, a2) },
+                    queryAyat = { qq -> vm.searchAyat(qq) },
+                    onJumpPage = { p -> showSearch = false; vm.jumpToPage(p) },
+                    onJumpAyah = { s2, a2 -> showSearch = false; vm.anchorToVerse(s2, a2) },
                     onDismiss = { showSearch = false },
-                    onPick = { s2, a2 ->
-                        showSearch = false
-                        vm.anchorToVerse(s2, a2)
-                    },
                 )
-            }
-            if (showGoto) {
-                // Move to, in the reference app's shape: three linked pickers,
-                // whichever you touch becomes the driver and the other two
-                // follow. A page names the surah that lives on it; a surah
-                // names its first page; an ayah names the page that carries
-                // it. Plain on purpose - this is a navigation instrument, and
-                // the value is the reach, not the decoration.
-                val c = LocalIqraColors.current
-                val surahs = remember { data?.surahList().orEmpty() }
-                var jSurah by remember { mutableIntStateOf(headerSurah.coerceIn(1, 114)) }
-                var jAyah by remember { mutableIntStateOf(1) }
-                var jPage by remember { mutableIntStateOf(shownPage.coerceIn(1, mushaf.size)) }
-
-                fun ayahCount(s: Int) = surahs.firstOrNull { it.number == s }?.ayahCount ?: 3
-                fun firstAyahOnPage(surah: Int, page: Int): Int =
-                    mushaf.getOrNull(page - 1)?.lines
-                        ?.flatMap { it.words.orEmpty() }
-                        ?.firstOrNull { it.surah == surah }?.verse ?: 1
-
-                fun pickSurah(n: Int) {
-                    jSurah = n
-                    jAyah = 1
-                    surahs.firstOrNull { it.number == n }?.let { jPage = it.startPage }
-                }
-                fun pickAyah(a: Int) {
-                    jAyah = a.coerceIn(1, ayahCount(jSurah))
-                    vm.pageOfVerse(jSurah, jAyah)?.let { jPage = it }
-                }
-                fun pickPage(p: Int) {
-                    jPage = p
-                    data?.surahAtPage(p)?.number?.let { s2 ->
-                        jSurah = s2
-                        jAyah = firstAyahOnPage(s2, p)
-                    }
-                }
-                val go = {
-                    if (jPage in 1..mushaf.size) {
-                        vm.jumpToPage(jPage)
-                        showGoto = false
-                    }
-                }
-                // App chrome, not the reader's light scheme.
-                MaterialTheme(colorScheme = iqraScheme(c)) {
-                AlertDialog(
-                    onDismissRequest = { showGoto = false },
-                    confirmButton = { TextButton(onClick = go) { Text("Go") } },
-                    dismissButton = { TextButton(onClick = { showGoto = false }) { Text("Cancel") } },
-                    title = { Text("Move to") },
-                    text = {
-                        Column {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                JumpPicker(
-                                    modifier = Modifier.weight(1.5f),
-                                    label = "Surah",
-                                    value = "$jSurah · " + (surahs.firstOrNull { it.number == jSurah }?.nameEn ?: ""),
-                                    count = surahs.size,
-                                    selected = jSurah - 1,
-                                    onPick = { i -> pickSurah(i + 1) },
-                                    labeler = { i -> "${i + 1} · ${surahs[i].nameEn}" },
-                                )
-                                JumpPicker(
-                                    modifier = Modifier.weight(0.9f),
-                                    label = "Ayah",
-                                    value = "$jAyah",
-                                    count = ayahCount(jSurah),
-                                    selected = jAyah - 1,
-                                    onPick = { i -> pickAyah(i + 1) },
-                                    labeler = { i -> "${i + 1}" },
-                                )
-                                JumpPicker(
-                                    modifier = Modifier.weight(0.9f),
-                                    label = "Page",
-                                    value = "$jPage",
-                                    count = mushaf.size,
-                                    selected = jPage - 1,
-                                    onPick = { i -> pickPage(i + 1) },
-                                    labeler = { i -> "${i + 1}" },
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            val info = surahs.firstOrNull { it.number == jSurah }
-                            Text(
-                                buildString {
-                                    append(info?.nameEn ?: "Surah $jSurah")
-                                    append("  $jSurah:$jAyah")
-                                    append("  ·  page $jPage")
-                                    if (info != null) append("  ·  Juz ${info.juz}")
-                                },
-                                fontSize = 12.sp,
-                                color = c.inkMuted,
-                            )
-                        }
-                    },
-                )
-                }
             }
             if (repeatKey != null) {
                 Surface(
@@ -2237,7 +2399,7 @@ fun ReaderScreen(
                                     vm.startRepeat(selSurah, selAyah, repeatCount)
                                 },
                                 shape = Pill,
-                                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                                colors = ButtonDefaults.buttonColors(containerColor = c.accent),
                             ) {
                                 Text("Start")
                             }
@@ -2297,7 +2459,7 @@ private fun SheetAction(icon: ImageVector, label: String, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = accentColor)
+        Icon(icon, null, tint = LocalIqraColors.current.accent)
         Spacer(Modifier.width(14.dp))
         Text(label, fontSize = 15.sp, color = LocalIqraColors.current.ink)
     }
@@ -2343,7 +2505,7 @@ private fun BookmarkRow(
         Icon(
             if (filled) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
             null,
-            tint = if (filled) goldColor else c.inkFaint,
+            tint = if (filled) c.gold else c.inkFaint,
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -2353,81 +2515,8 @@ private fun BookmarkRow(
         Text(
             if (filled) "Saved" else "Save",
             fontSize = 12.sp,
-            color = if (filled) accentColor else c.inkMuted,
+            color = if (filled) c.accent else c.inkMuted,
         )
-    }
-}
-
-/**
- * One linked picker of the Move-to dialog: a label, the current choice as a
- * tappable value, and a scrollable menu. Plain by intent - the convenience is
- * that 604 pages and 114 surahs are two taps away with the destination
- * previewed before the jump commits.
- */
-@Composable
-private fun JumpPicker(
-    modifier: Modifier = Modifier,
-    label: String,
-    value: String,
-    count: Int,
-    selected: Int,
-    onPick: (Int) -> Unit,
-    labeler: (Int) -> String,
-) {
-    val c = LocalIqraColors.current
-    var open by remember { mutableStateOf(false) }
-    Column(modifier) {
-        Text(label, fontSize = 10.sp, letterSpacing = 1.sp, color = c.inkFaint)
-        Spacer(Modifier.height(3.dp))
-        Box {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = c.surface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, c.hairline),
-                onClick = { open = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    value,
-                    fontSize = 13.sp,
-                    color = c.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                )
-            }
-            // A scrollable Column, not a lazy list: the menu sizes itself from
-            // its content's intrinsic measurement, which a SubcomposeLayout
-            // (LazyColumn) cannot answer - the dialog crashed the app on the
-            // picker's first open.
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                containerColor = c.surfaceHigh,
-            ) {
-                Column(
-                    Modifier
-                        .heightIn(max = 340.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    repeat(count) { i ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    labeler(i),
-                                    fontSize = 13.sp,
-                                    color = if (i == selected) c.accent else c.ink,
-                                )
-                            },
-                            onClick = {
-                                onPick(i)
-                                open = false
-                            },
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -2617,6 +2706,8 @@ fun ReaderHeader(
     onBack: () -> Unit,
     onToggleNight: () -> Unit = {},
     night: Boolean = false,
+    accent: Color = accentColor,
+    gold: Color = goldColor,
     offset: Float = 0f,
 ) {
     // quran_android slides the whole bar off the top over 250ms; offset 1 = hidden.
@@ -2665,7 +2756,7 @@ fun ReaderHeader(
                 Icon(
                     if (bookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                     "Bookmark page",
-                    tint = if (bookmarked) goldColor else MaterialTheme.colorScheme.onSurface,
+                    tint = if (bookmarked) gold else MaterialTheme.colorScheme.onSurface,
                 )
             }
             IconButton(onClick = onPlayToggle) {
@@ -2681,7 +2772,7 @@ fun ReaderHeader(
                     Icon(
                         if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         "Play recitation",
-                        tint = if (playing) accentColor else MaterialTheme.colorScheme.onSurface,
+                        tint = if (playing) accent else MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
@@ -2716,7 +2807,7 @@ fun ReaderHeader(
                 fontFamily = quranFont,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = goldColor,
+                color = gold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -3301,6 +3392,8 @@ private fun resolveWordStyle(
     // counts verdicts per ayah, so it can say the ayah was judged and not that
     // THIS word was, and the reader has no proof for anything stronger.
     judgedAyah: Boolean = false,
+    accent: Color = accentColor,
+    gold: Color = goldColor,
 ): WordStyle {
     val wrongInk = if (night) wrongColor else onPaper(wrongColor)
     if (hide) {
@@ -3367,11 +3460,11 @@ private fun resolveWordStyle(
         // a fill is drawn over the bitmap glyphs, so raising its alpha to make
         // it noticeable also dims the word; a 2dp accent box is unmistakable
         // and leaves the letters untouched in both themes.
-        HighlightLayer.AUDIO_WORD -> WordStyle(onSurface, goldColor.copy(alpha = 0.22f), goldColor, 0.55f, true, false, outline = true)
-        HighlightLayer.AUDIO -> WordStyle(onSurface, goldColor.copy(alpha = 0.14f), goldColor, 0.16f, false, false)
+        HighlightLayer.AUDIO_WORD -> WordStyle(onSurface, gold.copy(alpha = 0.22f), gold, 0.55f, true, false, outline = true)
+        HighlightLayer.AUDIO -> WordStyle(onSurface, gold.copy(alpha = 0.14f), gold, 0.16f, false, false)
         HighlightLayer.WRONG -> WordStyle(wrongInk, wrongColor.copy(alpha = 0.25f), wrongColor, 0.45f, true, false)
-        HighlightLayer.RECITATION_WORD -> WordStyle(onSurface, accentColor.copy(alpha = 0.22f), accentColor, 0.92f, true, false, outline = true)
-        HighlightLayer.SELECTION -> WordStyle(onSurface, accentColor.copy(alpha = 0.22f), accentColor, 0.45f, true, false)
+        HighlightLayer.RECITATION_WORD -> WordStyle(onSurface, accent.copy(alpha = 0.22f), accent, 0.92f, true, false, outline = true)
+        HighlightLayer.SELECTION -> WordStyle(onSurface, accent.copy(alpha = 0.22f), accent, 0.45f, true, false)
         // SKIPPED means "no evidence for this word" - the reciter has not got
         // to it, or the audio window has moved past it. It is the ABSENCE of a
         // judgement, and it used to paint wrongColor with a strikethrough: a
@@ -3386,7 +3479,7 @@ private fun resolveWordStyle(
                 // is the advisory mark, and there is no note here) and no red -
                 // an accusation needs this word's own verdict, which is exactly
                 // what is missing.
-                onSurface, accentColor.copy(alpha = 0.10f), accentColor, 0.10f, false, false,
+                onSurface, accent.copy(alpha = 0.10f), accent, 0.10f, false, false,
             )
             else if (st == WordStatus.SKIPPED || st == WordStatus.UNKNOWN) WordStyle(
                 onSurface.copy(alpha = 0.45f),
@@ -3400,7 +3493,7 @@ private fun resolveWordStyle(
                 false,
                 false,
             )
-            else WordStyle(onSurface, accentColor.copy(alpha = 0.10f), accentColor, 0.10f, false, false)
+            else WordStyle(onSurface, accent.copy(alpha = 0.10f), accent, 0.10f, false, false)
         HighlightLayer.NONE,
         HighlightLayer.UNSTARTED,
         -> WordStyle(onSurface, Color.Transparent, Color.Transparent, 0f, false, false)
@@ -3556,6 +3649,8 @@ fun MushafPageView(
     night: Boolean = false,
     pageInk: Color = Color(0xFF505050),
     mat: Color = Color(0xFFF4EAD3),
+    accent: Color = accentColor,
+    gold: Color = goldColor,
     chromeVisible: Boolean = true,
     onTapChrome: () -> Unit = {},
     playActive: Boolean = false,
@@ -3594,9 +3689,9 @@ fun MushafPageView(
         ) {
             for (line in page.lines) {
                 when (line.type) {
-                    "surah-header" -> SurahHeader(line.text ?: "")
-                    "basmala" -> Basmala()
-                    "text" -> LineText(line.words ?: emptyList(), statusMap, hide, currentKey, active, activeVerse, playOrder, playHead, selectedAyah, activeWindow, scopeSurah, advisories, earned, judgedAyahs, night = night)
+                    "surah-header" -> SurahHeader(line.text ?: "", gold = gold)
+                    "basmala" -> Basmala(gold = gold)
+                    "text" -> LineText(line.words ?: emptyList(), statusMap, hide, currentKey, active, activeVerse, playOrder, playHead, selectedAyah, activeWindow, scopeSurah, advisories, earned, judgedAyahs, night = night, accent = accent, gold = gold)
                 }
             }
         }
@@ -3605,7 +3700,7 @@ fun MushafPageView(
                 Modifier.fillMaxSize().background(PAGE_MASK),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = goldColor)
+                CircularProgressIndicator(color = gold)
             }
         }
         return
@@ -3735,6 +3830,8 @@ fun MushafPageView(
                         advisory = advisories[key],
                         advisoryCue = !hide && ReaderPrefs.advisoryDisplay(ctx) == ReaderPrefs.AdvisoryDisplay.IN_FLOW,
                         judgedAyah = st == null && !hide && inScope && judgedAyahs[w.verse].judged(),
+                        accent = accent,
+                        gold = gold,
                     )
                     items.add(key to MaskedWord(rect, style, wm.marks))
                 }
@@ -3749,65 +3846,91 @@ fun MushafPageView(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // The page is a sheet on a desk, not ink floating on more paper: the desk
+    // sits a shade under the sheet, which is what makes the edge visible at
+    // all. Before this the whole reader was one flat warm field - the page's
+    // margins and the space around it were the same colour, so there was no
+    // page boundary to see, only the side lines.
+    val desk = remember(mat, night) {
+        if (night) lerp(mat, Color.Black, 0.45f)
+        else lerp(mat, Color(0xFFB9A98A), 0.45f)
+    }
+    val edgeInk = if (night) Color.White else Color.Black
+    val sheetShape = RoundedCornerShape(2.dp)
+    Box(Modifier.fillMaxSize().background(desk)) {
         BoxWithConstraints(
-            Modifier.align(Alignment.Center).fillMaxSize().padding(horizontal = 4.dp),
+            Modifier.align(Alignment.Center).fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             val pageW = minOf(maxWidth, maxHeight * 1024f / 1656f)
             val imgH = pageW * 1656f / 1024f
-                // Reference page chrome: one side border, on the half of the
-                // spread this page occupies, and a 1px fold on the gutter edge
-                // (QuranPageLayout.updateView). The fold marks which half of a
-                // two-page spread this is.
+                // The sheet's edge. The two sides mean two different things:
+                //  - the OUTER edge is the cut edge of the paper stack: a lit
+                //    sliver and its hairline;
+                //  - the GUTTER edge is where the page rolls into the binding:
+                //    a soft shadow fading in, plus the 1px fold that marks the
+                //    half of the spread (QuranPageLayout.updateView).
+                // A rectangle around the page would close the gutter, which is
+                // why the reference draws one side only; drawing both sides
+                // with the right treatment keeps the book read while giving
+                // the page a real edge at the head and foot too.
                 val isLeftHalf = page.page % 2 == 0
-                // The border belongs to the OUTER edge, so the two halves of a
-                // spread read as a book rather than two loose sheets.
                 val fold = NightPalette.foldColor(night)
                 Box(
                     Modifier.width(pageW).height(imgH)
+                        .shadow(elevation = 8.dp, shape = sheetShape, clip = false)
+                        .clip(sheetShape)
                         .drawBehind {
-                            val band = 11.dp.toPx()
+                            val w = size.width
+                            val h = size.height
                             val line = 1.dp.toPx()
-                            val inset = fold.copy(alpha = 0.18f)
-                            // One border, on the half of the spread this page
-                            // occupies: an even page is the left half and
-                            // carries the left border; an odd page is the right
-                            // half, carries the right border, and keeps a 1px
-                            // fold on its gutter edge. This is the reference's
-                            // rule (QuranPageLayout.updateView). A rectangle
-                            // around the page is not: it closes the gutter and
-                            // makes every page look like a loose sheet.
-                            if (isLeftHalf) {
-                                drawRect(
-                                    color = fold,
-                                    topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
-                                    size = androidx.compose.ui.geometry.Size(line, size.height),
-                                )
-                                drawRect(
-                                    color = inset,
-                                    topLeft = androidx.compose.ui.geometry.Offset(line, 0f),
-                                    size = androidx.compose.ui.geometry.Size(band - line, size.height),
-                                )
-                            } else {
-                                drawRect(
-                                    color = fold,
-                                    topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
-                                    size = androidx.compose.ui.geometry.Size(line, size.height),
-                                )
-                                drawRect(
-                                    color = fold,
-                                    topLeft = androidx.compose.ui.geometry.Offset(size.width - line, 0f),
-                                    size = androidx.compose.ui.geometry.Size(line, size.height),
-                                )
-                                drawRect(
-                                    color = inset,
-                                    topLeft = androidx.compose.ui.geometry.Offset(size.width - band, 0f),
-                                    size = androidx.compose.ui.geometry.Size(band - line, size.height),
-                                )
-                            }
+                            val band = 14.dp.toPx()
+                            val stack = 2.5.dp.toPx()
+                            // The sheet itself: the reader's own paper.
+                            drawRect(mat)
+                            // Gutter: shadow fading away from the binding.
+                            val gutterLeft = !isLeftHalf
+                            val gx = if (gutterLeft) 0f else w - band
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0f to edgeInk.copy(alpha = if (night) 0.34f else 0.12f),
+                                    0.5f to edgeInk.copy(alpha = if (night) 0.10f else 0.035f),
+                                    1f to Color.Transparent,
+                                    startX = gx,
+                                    endX = gx + band,
+                                ),
+                                topLeft = androidx.compose.ui.geometry.Offset(gx, 0f),
+                                size = androidx.compose.ui.geometry.Size(band, h),
+                            )
+                            drawRect(
+                                color = fold,
+                                topLeft = androidx.compose.ui.geometry.Offset(if (gutterLeft) 0f else w - line, 0f),
+                                size = androidx.compose.ui.geometry.Size(line, h),
+                            )
+                            // Outer: the cut edge of the stack.
+                            drawRect(
+                                color = Color.White.copy(alpha = if (night) 0.06f else 0.65f),
+                                topLeft = androidx.compose.ui.geometry.Offset(if (isLeftHalf) 0f else w - stack, 0f),
+                                size = androidx.compose.ui.geometry.Size(stack, h),
+                            )
+                            drawRect(
+                                color = edgeInk.copy(alpha = if (night) 0.22f else 0.20f),
+                                topLeft = androidx.compose.ui.geometry.Offset(if (isLeftHalf) 0f else w - line, 0f),
+                                size = androidx.compose.ui.geometry.Size(line, h),
+                            )
+                            // Head and foot: the sheet ends instead of fading
+                            // into the desk.
+                            drawRect(
+                                color = edgeInk.copy(alpha = if (night) 0.16f else 0.10f),
+                                topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
+                                size = androidx.compose.ui.geometry.Size(w, line),
+                            )
+                            drawRect(
+                                color = edgeInk.copy(alpha = if (night) 0.16f else 0.10f),
+                                topLeft = androidx.compose.ui.geometry.Offset(0f, h - line),
+                                size = androidx.compose.ui.geometry.Size(w, line),
+                            )
                         }
-                        .shadow(elevation = 6.dp, shape = RoundedCornerShape(6.dp), clip = false)
                         .pointerInput(page.page, lineGroups) {
                             fun hit(px: Float, py: Float): Pair<Int, Int>? {
                                 val w = size.width.toFloat()
@@ -4023,6 +4146,8 @@ fun LineText(
     earned: Map<String, WordStatus> = emptyMap(),
     judgedAyahs: Map<Int, ScopeAyah> = emptyMap(),
     night: Boolean = false,
+    accent: Color = accentColor,
+    gold: Color = goldColor,
 ) {
     if (words.isEmpty()) return
     // This is the only renderer where the app draws the mushaf text itself, so
@@ -4035,7 +4160,7 @@ fun LineText(
     val inlineContent = roundelVerses.associate { v ->
         "rdl_$v" to InlineTextContent(
             Placeholder((20 * scale).sp, (20 * scale).sp, PlaceholderVerticalAlign.Center),
-        ) { VerseRoundel(v) }
+        ) { VerseRoundel(v, gold) }
     }
     val builder = AnnotatedString.Builder()
     words.forEachIndexed { i, w ->
@@ -4057,6 +4182,8 @@ fun LineText(
             advisory = advisories[key],
             advisoryCue = !hide && ReaderPrefs.advisoryDisplay(LocalContext.current) == ReaderPrefs.AdvisoryDisplay.IN_FLOW,
             judgedAyah = st == null && !hide && inScope && judgedAyahs[w.verse].judged(),
+            accent = accent,
+            gold = gold,
         )
         builder.pushStyle(
             SpanStyle(
@@ -4093,44 +4220,44 @@ fun LineText(
 }
 
 @Composable
-fun VerseRoundel(number: Int) {
+fun VerseRoundel(number: Int, gold: Color = goldColor) {
     Box(
         Modifier.padding(horizontal = 4.dp).size(26.dp)
-            .border(1.5.dp, goldColor, CircleShape),
+            .border(1.5.dp, gold, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text("$number", fontSize = 12.sp, color = goldColor, fontWeight = FontWeight.Bold)
+        Text("$number", fontSize = 12.sp, color = gold, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-fun SurahHeader(text: String) {
+fun SurahHeader(text: String, gold: Color = goldColor) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("﷽", fontSize = 26.sp, color = goldColor)
+        Text("﷽", fontSize = 26.sp, color = gold)
         Spacer(Modifier.height(4.dp))
         Text(
             text,
             fontSize = 22.sp,
             fontFamily = quranFont,
             fontWeight = FontWeight.Bold,
-            color = goldColor,
+            color = gold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(3.dp))
-        Box(Modifier.fillMaxWidth(0.6f).height(1.5.dp).background(goldColor))
+        Box(Modifier.fillMaxWidth(0.6f).height(1.5.dp).background(gold))
     }
 }
 
 @Composable
-fun Basmala() {
+fun Basmala(gold: Color = goldColor) {
     Text(
         "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
         fontSize = 22.sp,
         fontFamily = quranFont,
-        color = goldColor,
+        color = gold,
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     )

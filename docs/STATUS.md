@@ -2196,9 +2196,30 @@ audio library at the moment of choosing).
 (سُورَةُ ٱلْفَاتِحَةِ), so a bare query never matched; both sides now fold
 marks and alef variants (`arabicFold` in `TextDir.kt`). Home and Choose.
 
-**Move to.** The reader's page dialog is the reference app's triple picker —
-surah / ayah / page, linked, whichever you touch drives the other two, with
-the destination previewed before Go.
+**Find.** The reader's magnifier opens one field that reads whichever of four
+things the query is: a page (`564`), an ayah reference (`67:27`), a surah (its
+Arabic or English name, or its number), or a word through the engine. A bare
+number can be both a page and a surah, so both rows appear and the reader picks.
+It replaces the "Move to" dialog, whose three linked dropdowns had no search -
+reaching page 564 meant scrolling a 604-row menu - and could not answer a surah
+name at all. The sheet is English chrome in an Arabic app, so it lays out
+left-to-right and takes its field, cursor, ripple and drag handle from the
+picked theme rather than Material's default blue.
+
+**Reader chrome follows the picked theme.** The accent and gold used by the
+header, the Recite control and the standing word are the theme's own, moved
+only as far toward black or white as the page requires to clear 4.5:1
+(`readableInk`). The reader had kept NightGarden's fixed teal and gold, so on
+FancyLight its controls were a different app's colours, and on Ink and Silver
+the gold was 1.5:1 against the cream page.
+
+**System bars follow the screen.** The status and navigation bars are
+transparent over the window background, so they now name the paper actually on
+screen: the app's ground on app screens, the reader's cream by day and its
+`#1A1A1C` by night. Bar icons flip with it. Before this the reader could be
+black with a pale status band and dark nav bar, or cream by day on a dark app
+theme with white icons; the bars followed only the app theme. The reader
+reports its day/night choice up (`onBarMode`) and clears it on exit.
 
 **Sheets follow the app.** The reader's three sheets and its dialog read the
 app palette (`LocalIqraColors`) instead of the reader's light scheme — on a

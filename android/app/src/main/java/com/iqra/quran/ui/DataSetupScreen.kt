@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,8 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,9 +35,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -85,7 +92,43 @@ fun DataSetupScreen(onDone: () -> Unit) {
         )
         Spacer(Modifier.height(18.dp))
 
-        statuses.forEach { st ->
+        // The file list is a diagnostic, not the task. What the reader needs is
+        // whether anything is missing and the button that fixes it; the rows
+        // (and their long paths) are one tap away, closed by default so the
+        // screen is not a wall of monospace paths.
+        var showFiles by rememberSaveable { mutableStateOf(false) }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { showFiles = !showFiles }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.setup_files_title),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                stringResource(
+                    R.string.setup_files_summary,
+                    statuses.count { it.present }, statuses.size,
+                ),
+                fontSize = 12.sp,
+                color = cs.onSurface.copy(alpha = 0.6f),
+            )
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                if (showFiles) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = cs.onSurface.copy(alpha = 0.6f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (showFiles) statuses.forEach { st ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically

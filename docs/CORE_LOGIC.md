@@ -389,6 +389,18 @@ touching the letters. Day ink is the night hue darkened by one factor (0.58)
 to clear 4.5:1 on the cream mat; `reader_ink_parity.py` measures all four
 state inks on both pages and pins the outline.
 
+The reader's chrome is the picked theme's, not a fixed palette. Its accent and
+gold are `readableInk(themeCols.accent/gold)`, moved toward black or white only
+as far as the page needs to clear 4.5:1: the Recite control, the header mark
+and the standing word all follow the theme, so Ink and Silver's blue and
+Parchment's gold do not arrive as NightGarden teal. The system bars are
+transparent over the window background, so the reader reports its own day or
+night paper up and the window paints that behind the bars, flipping the icons
+with it; on exit it hands them back to the app theme. `reader_chrome_parity.py`
+pins that wiring and the Find sheet - a page, a surah, an ayah reference, or a
+word in one field - which replaced the unsearchable three-dropdown "Move to"
+dialog.
+
 ### A verdict is final for the session
 
 CORRECT is final: once a word is heard with every unit matched, nothing in the
@@ -668,7 +680,7 @@ Run the gate:
 python3 engine/replay/run_checks.py
 ```
 
-It runs 47 checks. Every check must be shown able to fail. Break the thing that
+It runs 48 checks. Every check must be shown able to fail. Break the thing that
 a check measures, and see the check go red. A check that cannot fail measures
 nothing.
 
@@ -703,6 +715,8 @@ nothing.
 | `selection_parity` | A long-press range that cannot open, or a reversed one |
 | `paint_scope_parity` | A verdict that dies when the lock moves on, or hide revealing on the layer |
 | `hide_mask_parity` | Hide mode printing a hidden word: the standing word, the play-head, the selection, the recite bar's expected-words line, or the live screen |
+| `reader_ink_parity` | A state ink that fails AA on the cream or night page, or a standing word filled instead of outlined |
+| `reader_chrome_parity` | The reader using a fixed palette instead of the picked theme, system bars ignoring the reader's paper, or the unsearchable Move-to picker returning |
 | `session_epoch_parity` | The reader dropping verdicts at teardown, or keeping them across a session change |
 | `live_scope_inherit_parity` | A LiveTest that ends before it began, by inheriting the previous session's scope |
 | `mistake_kind_parity` | A wrong verdict that cannot say what kind of mistake it charged: a kind split that is not a partition, not gated on WRONG, or not carried from alignment to record to report |
