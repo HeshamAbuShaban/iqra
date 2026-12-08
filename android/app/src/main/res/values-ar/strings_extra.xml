@@ -2,6 +2,8 @@
 <!-- Arabic for values/strings_extra.xml. -->
 <resources>
     <string name="action_undo">تراجع</string>
+    <string name="action_expand">توسيع</string>
+    <string name="action_collapse">طي</string>
     <string name="home_bookmark_removed_ayah">أُزيلت علامة الآية</string>
     <string name="home_bookmark_removed_page">أُزيلت علامة الصفحة</string>
     <string name="setup_files_title">الملفات</string>

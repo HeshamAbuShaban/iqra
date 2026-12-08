@@ -3,6 +3,8 @@
      the big per-screen string files. Arabic lives in values-ar/strings_extra.xml. -->
 <resources>
     <string name="action_undo">Undo</string>
+    <string name="action_expand">Expand</string>
+    <string name="action_collapse">Collapse</string>
     <string name="home_bookmark_removed_ayah">Ayah bookmark removed</string>
     <string name="home_bookmark_removed_page">Page bookmark removed</string>
     <string name="setup_files_title">Files</string>

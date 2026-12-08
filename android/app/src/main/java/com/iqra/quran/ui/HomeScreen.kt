@@ -32,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import com.iqra.quran.data.AudioPrefs
 import com.iqra.quran.data.PracticeLog
@@ -961,44 +963,40 @@ fun JuzList(
         itemsIndexed(juz, key = { _, j -> j.number }) { idx, j ->
             val surah = surahs.firstOrNull { j.startPage in it.startPage..it.endPage }
             val endPage = juz.getOrNull(idx + 1)?.startPage?.minus(1) ?: 604
-            Card(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    .clip(IqraShape.row)
-                    .clickable { onOpen(surah?.number ?: 1, j.startPage) }
-                    .border(1.dp, c.hairline, IqraShape.row),
-                shape = IqraShape.row,
-                colors = CardDefaults.cardColors(containerColor = c.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            // The same index line as the surah list: a roundel, the name, the
+            // meta - not a third kind of bordered card on the same screen.
+            Column(
+                Modifier.fillMaxWidth().clickable { onOpen(surah?.number ?: 1, j.startPage) },
             ) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        n(j.number),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        color = c.inkMuted,
-                        modifier = Modifier.width(32.dp),
-                    )
+                    AyahRoundel(j.number, c)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.home_juz_title, n(j.number)),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontFamily = quranFont,
+                            fontSize = 19.sp,
                             color = c.ink,
                         )
                         Text(
                             stringResource(R.string.home_juz_pages, n(j.startPage), n(endPage)) +
-                                if (j.surahNameEn.isNotEmpty()) " · ${j.surahNameEn}" else "",
-                            fontSize = 12.sp,
+                                surah?.let {
+                                    " · " + it.displayName(LocalConfiguration.current)
+                                }.orEmpty(),
+                            fontSize = 11.sp,
                             color = c.inkMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+                HorizontalDivider(
+                    color = c.hairline.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
             }
         }
     }
@@ -1014,6 +1012,9 @@ fun BookmarkList(
     val pages by vm.bookmarks.collectAsStateWithLifecycle()
     val sorted = pages.sorted()
     val surahs = remember { data.surahList() }
+    val juzList = remember { data.juzList() }
+    val byNumber = remember(surahs) { surahs.associateBy { it.number } }
+    val cfg = LocalConfiguration.current
     val c = LocalIqraColors.current
     val ctx = LocalContext.current
     var ayahTick by remember { mutableStateOf(0) }
@@ -1044,7 +1045,7 @@ fun BookmarkList(
             Icon(
                 Icons.Filled.BookmarkBorder,
                 null,
-                tint = LocalIqraColors.current.inkFaint,
+                tint = c.inkFaint,
                 modifier = Modifier.size(32.dp),
             )
             Spacer(Modifier.height(12.dp))
@@ -1052,72 +1053,58 @@ fun BookmarkList(
                 stringResource(R.string.home_bookmarks_empty_title),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Medium,
-                color = LocalIqraColors.current.ink,
+                color = c.ink,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 stringResource(R.string.home_bookmarks_empty_hint),
                 fontSize = 13.sp,
-                color = LocalIqraColors.current.inkMuted,
+                color = c.inkMuted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 32.dp).widthIn(max = 280.dp),
             )
         }
         return
     }
-    val bothSections = sorted.isNotEmpty() && ayahKeys.isNotEmpty()
+    // A saved-place list is a data screen, and those open folded once they get
+    // long: with more than a handful of rows a section starts collapsed, so
+    // the tab is two counted headings instead of a scroll of everything ever
+    // saved. The choice sticks per section while the tab lives.
+    var ayahOpen by rememberSaveable { mutableStateOf(ayahKeys.size <= 4) }
+    var pageOpen by rememberSaveable { mutableStateOf(sorted.size <= 4) }
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 12.dp),
-        contentPadding = PaddingValues(bottom = 24.dp, top = 8.dp),
-    ) {
-        if (ayahKeys.isNotEmpty()) {
-            if (bothSections) {
-                item(key = "hdr-ayah") { BookmarkSectionHeader(stringResource(R.string.home_bookmark_section_ayahs)) }
-            }
-            items(ayahKeys, key = { "a:${it.first}:${it.second}" }) { (s, a) ->
-                val info = surahs.firstOrNull { it.number == s }
-                val text = remember(s, a) { vm.ayahText(s, a) }
-                Card(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        .clip(IqraShape.row)
-                        .clickable {
-                            onOpenAyah(s, vm.pageOfVerse(s, a) ?: info?.startPage ?: 1, a)
-                        }
-                        .border(1.dp, c.hairline, IqraShape.row),
-                    shape = IqraShape.row,
-                    colors = CardDefaults.cardColors(containerColor = c.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 72.dp)
-                            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                stringResource(
-                                    R.string.home_surah_ayah,
-                                    info?.nameEn ?: stringResource(R.string.home_surah_n, n(s)),
-                                    n(a),
-                                ),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = c.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text,
-                                fontSize = 14.sp,
-                                fontFamily = quranFont,
-                                color = c.inkMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(
-                            onClick = {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(bottom = 24.dp, top = 8.dp),
+        ) {
+            if (ayahKeys.isNotEmpty()) {
+                item(key = "hdr-ayah") {
+                    BookmarkSectionHeader(
+                        title = stringResource(R.string.home_bookmark_section_ayahs),
+                        count = ayahKeys.size,
+                        expanded = ayahOpen,
+                    ) { ayahOpen = !ayahOpen }
+                }
+                if (ayahOpen) {
+                    itemsIndexed(ayahKeys, key = { _, k -> "a:${k.first}:${k.second}" }) { i, key ->
+                        val s = key.first
+                        val a = key.second
+                        val info = byNumber[s]
+                        val raw = remember(s, a) { vm.ayahText(s, a) }
+                        AyahBookmarkRow(
+                            ayah = a,
+                            surahName = info?.displayName(cfg)
+                                ?: stringResource(R.string.home_surah_n, n(s)),
+                            // ayahText closes with a " (s:a)" reference for the
+                            // debug sheets; a bookmark row should read as the
+                            // verse, not as a log line.
+                            text = raw.removeSuffix(" ($s:$a)"),
+                            c = c,
+                            showDivider = i != ayahKeys.lastIndex,
+                            onOpen = {
+                                onOpenAyah(s, vm.pageOfVerse(s, a) ?: info?.startPage ?: 1, a)
+                            },
+                            onDelete = {
                                 AyahBookmarks.toggle(ctx, s, a)
                                 ayahTick++
                                 scope.launch {
@@ -1132,95 +1119,210 @@ fun BookmarkList(
                                     }
                                 }
                             },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                stringResource(R.string.home_cd_remove_ayah_bookmark),
-                                tint = c.inkFaint,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        )
                     }
                 }
             }
-        }
-        if (sorted.isNotEmpty()) {
-            if (bothSections) {
-                item(key = "hdr-page") { BookmarkSectionHeader(stringResource(R.string.home_bookmark_section_pages)) }
-            }
-        items(sorted, key = { it }) { page ->
-            val info = surahs.firstOrNull { page in it.startPage..it.endPage }
-            Card(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    .clip(IqraShape.row)
-                    .clickable { onOpen(info?.number ?: 1, page) }
-                    .border(1.dp, c.hairline, IqraShape.row),
-                shape = IqraShape.row,
-                colors = CardDefaults.cardColors(containerColor = c.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.home_page_n, n(page)),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = c.ink,
-                        )
-                        Text(
-                            info?.let {
-                                stringResource(R.string.home_surah_juz, it.nameEn, n(it.juz))
-                            } ?: "",
-                            fontSize = 12.sp,
-                            color = c.inkMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            vm.toggleBookmark(page)
-                            scope.launch {
-                                val r = snackbar.showSnackbar(
-                                    removedPageMsg,
-                                    actionLabel = undoLabel,
-                                    duration = SnackbarDuration.Short,
-                                )
-                                if (r == SnackbarResult.ActionPerformed) vm.toggleBookmark(page)
-                            }
-                        },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            stringResource(R.string.home_cd_remove_bookmark),
-                            tint = c.inkFaint,
-                            modifier = Modifier.size(20.dp),
+            if (sorted.isNotEmpty()) {
+                item(key = "hdr-page") {
+                    BookmarkSectionHeader(
+                        title = stringResource(R.string.home_bookmark_section_pages),
+                        count = sorted.size,
+                        expanded = pageOpen,
+                    ) { pageOpen = !pageOpen }
+                }
+                if (pageOpen) {
+                    itemsIndexed(sorted, key = { _, p -> p }) { i, page ->
+                        val info = surahs.firstOrNull { page in it.startPage..it.endPage }
+                        PageBookmarkRow(
+                            page = page,
+                            surahName = info?.displayName(cfg) ?: "",
+                            // The juz of the PAGE, not of the surah's first page:
+                            // a surah can start in one juz and the saved page be
+                            // three juz later (النساء starts in 4, page 98 is 5).
+                            juz = juzList.lastOrNull { it.startPage <= page }?.number,
+                            c = c,
+                            showDivider = i != sorted.lastIndex,
+                            onOpen = { onOpen(info?.number ?: 1, page) },
+                            onDelete = {
+                                vm.toggleBookmark(page)
+                                scope.launch {
+                                    val r = snackbar.showSnackbar(
+                                        removedPageMsg,
+                                        actionLabel = undoLabel,
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                    if (r == SnackbarResult.ActionPerformed) vm.toggleBookmark(page)
+                                }
+                            },
                         )
                     }
                 }
             }
         }
-        }
-    }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
 
+/**
+ * A section heading that is also the fold control: title, a rule, the count,
+ * and a chevron. The bookmarks screen is a data screen, so its sections can be
+ * folded away instead of only scrolled past.
+ */
 @Composable
-private fun BookmarkSectionHeader(text: String) {
-    Text(
-        text,
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Medium,
-        color = LocalIqraColors.current.ink,
-        modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp),
-    )
+private fun BookmarkSectionHeader(
+    title: String,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val c = LocalIqraColors.current
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(IqraShape.row)
+            .clickable(
+                onClickLabel = stringResource(
+                    if (expanded) R.string.action_collapse else R.string.action_expand,
+                ),
+                onClick = onToggle,
+            )
+            .padding(start = 6.dp, end = 6.dp, top = 20.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.ink)
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(c.hairline))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            n(count),
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            color = c.inkMuted,
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            null,
+            tint = c.inkFaint,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/**
+ * One saved ayah as an index line - the ayah number in its roundel, the surah
+ * above the verse in the Quran face - not a bordered card per bookmark. The
+ * delete control is the only thing on the trailing edge.
+ */
+@Composable
+private fun AyahBookmarkRow(
+    ayah: Int,
+    surahName: String,
+    text: String,
+    c: IqraColors,
+    showDivider: Boolean,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onOpen)
+                .padding(start = 6.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AyahRoundel(ayah, c)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    surahName,
+                    fontSize = 12.sp,
+                    color = c.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text,
+                    fontFamily = quranFont,
+                    fontSize = 17.sp,
+                    lineHeight = 26.sp,
+                    color = c.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Filled.Delete,
+                    stringResource(R.string.home_cd_remove_ayah_bookmark),
+                    tint = c.inkFaint,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                color = c.hairline.copy(alpha = 0.55f),
+                modifier = Modifier.padding(start = 50.dp),
+            )
+        }
+    }
+}
+
+/** One saved page as the same index line: the page in the roundel, its surah, its juz. */
+@Composable
+private fun PageBookmarkRow(
+    page: Int,
+    surahName: String,
+    juz: Int?,
+    c: IqraColors,
+    showDivider: Boolean,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onOpen)
+                .padding(start = 6.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AyahRoundel(page, c)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    surahName,
+                    fontFamily = quranFont,
+                    fontSize = 18.sp,
+                    color = c.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (juz != null) {
+                    Text(
+                        stringResource(R.string.home_juz_title, n(juz)),
+                        fontSize = 11.sp,
+                        color = c.inkMuted,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Filled.Delete,
+                    stringResource(R.string.home_cd_remove_bookmark),
+                    tint = c.inkFaint,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                color = c.hairline.copy(alpha = 0.55f),
+                modifier = Modifier.padding(start = 50.dp),
+            )
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

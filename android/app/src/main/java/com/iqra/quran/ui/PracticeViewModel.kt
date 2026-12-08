@@ -2830,21 +2830,39 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         _selectedRange.value = null
     }
 
-    fun pageOfVerse(surah: Int, ayah: Int): Int? {
-        val pages = _mushaf.value ?: return null
-        return pages.firstOrNull { pg ->
-            pg.lines.any { ln ->
-                ln.type == "text" && (ln.words ?: emptyList()).any { it.surah == surah && it.verse == ayah }
+    // Every ayah lookup used to walk the whole mushaf: ayahText flattened all
+    // 604 pages and pageOfVerse scanned them, so one bookmark row cost a full
+    // pass and a screen of rows cost one pass each. The index is built once per
+    // loaded mushaf (the loader is a singleton, so identity is a safe key) and
+    // both functions read it.
+    private var verseIndexSource: List<MushafPage>? = null
+    private var verseIndex: Map<Long, List<MushafWord>> = emptyMap()
+
+    private fun verseKey(surah: Int, ayah: Int): Long =
+        (surah.toLong() shl 32) or (ayah.toLong() and 0xffffffffL)
+
+    private fun verseWords(): Map<Long, List<MushafWord>> {
+        val pages = _mushaf.value ?: return emptyMap()
+        if (verseIndexSource === pages) return verseIndex
+        val index = HashMap<Long, MutableList<MushafWord>>()
+        for (pg in pages) {
+            for (ln in pg.lines) {
+                for (w in ln.words ?: emptyList()) {
+                    index.getOrPut(verseKey(w.surah, w.verse)) { ArrayList() }.add(w)
+                }
             }
-        }?.page
+        }
+        val out = index.mapValues { (_, ws) -> ws.sortedBy { it.wordInVerse } }
+        verseIndex = out
+        verseIndexSource = pages
+        return out
     }
 
+    fun pageOfVerse(surah: Int, ayah: Int): Int? =
+        verseWords()[verseKey(surah, ayah)]?.minOfOrNull { it.page }
+
     fun ayahText(surah: Int, ayah: Int): String {
-        val pages = _mushaf.value ?: return ""
-        val ws = pages.flatMap { pg -> pg.lines.flatMap { it.words ?: emptyList() } }
-            .filter { it.surah == surah && it.verse == ayah }
-            .sortedBy { it.wordInVerse }
-        if (ws.isEmpty()) return ""
+        val ws = verseWords()[verseKey(surah, ayah)] ?: return ""
         return ws.joinToString(" ") { it.text } + " ($surah:$ayah)"
     }
 
