@@ -110,7 +110,8 @@ CHECKS = [
      "the ahead ayah is judged against its own audio only, and a dead poll cannot "
      "erase a retained verdict"),
     ("standing_word", "none",
-     "the standing word is never null, and the verdict walk still leads"),
+     "the standing word follows the voice, a repeat pass is credited once, and "
+     "the session clock does not gain the replayed tail"),
     ("page_turn_boundary", "none",
      "a page opens a new surah only when it starts one, not when it holds one"),
     ("doc_check_count", "none",

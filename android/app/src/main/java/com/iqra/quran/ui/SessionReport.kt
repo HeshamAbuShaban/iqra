@@ -669,53 +669,77 @@ private fun VerdictCard(r: PracticeLog.Record, c: IqraColors) {
 
 /**
  * The consolidation read: per "surah:ayah", how many times the lock VISITED
- * (a maximal run of frames on the same lock = one pass) and whether the LAST
- * pass was clean (every word judged inside that pass's window was CORRECT).
- * Computed at read time from the record's own frame ring and word rows -
- * the record has carried both since build 300; older records simply have no
- * pass data and the card keeps its counts alone. Nothing here accuses.
+ * (a maximal run of frames on the same surah and ayah = one pass) and whether
+ * the LAST pass was clean (every word judged inside that pass's window was
+ * CORRECT). Computed at read time from the record's own frame ring and word
+ * rows - the record has carried both since build 300; older records simply have
+ * no pass data and the card keeps its counts alone. Nothing here accuses.
+ *
+ * Two fields the first version dropped matter:
+ *
+ *  * the frame row carries `s` because ayah numbers repeat across a handoff.
+ *    Splitting on `lock` alone joined 2:1 and 3:1 into one "visit" when the
+ *    surah changed but the ayah number did not.
+ *  * a word row's `wa` is when an acquittal turned it green; `wt` is when it
+ *    was first accused. Dating the row by `wt` put the green word in the pass
+ *    that charged it, so the pass that actually fixed it read as the dirty one.
+ *
+ * A repeat of the same ayah without a lock move is still one span: the frame
+ * ring has no pass event. The counts stay honest about what the record knows.
  */
 private data class AyahPasses(val visits: Int, val lastClean: Boolean)
 
 private fun ayahPasses(r: PracticeLog.Record): Map<String, AyahPasses> {
     if (r.frameRows.isEmpty()) return emptyMap()
-    // walk the ring into spans of a constant lock
-    val spans = ArrayList<Pair<Long, Long>>() // tStart..tEnd per span
+    // A span is a maximal run of frames on the same position. Old records have
+    // no `s`, so the key is empty and the split stays lock-only.
+    val spans = ArrayList<Triple<Long, Long, String>>() // tStart, tEnd, key
     var curStart = -1L
+    var curSurah = -1
     var curLock = -1
     r.frameRows.forEach { f ->
-        if (f.lock != curLock) {
-            if (curLock > 0 && curStart >= 0) spans.add(curStart to f.tMs)
+        val surahChanged = f.surah > 0 && f.surah != curSurah
+        if (f.lock != curLock || surahChanged) {
+            if (curLock > 0 && curStart >= 0) {
+                spans.add(Triple(curStart, f.tMs,
+                    if (curSurah > 0) "$curSurah:$curLock" else ""))
+            }
+            curSurah = f.surah
             curLock = f.lock
             curStart = f.tMs
         }
     }
-    if (curLock > 0 && curStart >= 0) spans.add(curStart to (r.frameRows.last().tMs))
-    // attribute each span to the ayah whose words were judged inside it
-    val out = HashMap<String, AyahPasses>()
-    val perAyah = HashMap<String, MutableList<Pair<Int, Boolean>>>() // key -> (wt, cleanWord)
-    r.wordRows.forEach { w ->
-        val wt = w.wt ?: return@forEach
-        val key = w.key.substringBefore(':') + ":" + w.key.substringAfter(':').substringBefore(':')
-        perAyah.getOrPut(key) { ArrayList() }.add(wt to (w.st == "CORRECT"))
+    if (curLock > 0 && curStart >= 0) {
+        spans.add(Triple(curStart, r.frameRows.last().tMs,
+            if (curSurah > 0) "$curSurah:$curLock" else ""))
     }
-    spans.forEach { (t0, t1) ->
-        // the span's ayah: the most common key among words decided inside it
+    val out = HashMap<String, AyahPasses>()
+    spans.forEach { (t0, t1, knownKey) ->
+        // the span's ayah: known from the frame's own surah, else the most
+        // common key among words decided inside it (old records)
         val inside = HashMap<String, Int>()
-        var insideClean = true
+        var allCorrect = true
         var insideAny = false
         r.wordRows.forEach { w ->
-            val wt = w.wt ?: return@forEach
-            if (wt >= t0 - 500 && wt <= t1 + 500) {
-                val key = w.key.substringBefore(':') + ":" + w.key.substringAfter(':').substringBefore(':')
+            val key = w.key.substringBefore(':') + ":" + w.key.substringAfter(':').substringBefore(':')
+            // A known span speaks only for its own ayah. An ahead-word judged
+            // while the lock stood here belongs to the NEXT ayah's pass; letting
+            // it through dirty the wrong one.
+            if (knownKey.isNotEmpty() && key != knownKey) return@forEach
+            val t = w.wa ?: w.wt ?: return@forEach
+            if (t >= t0 - 500 && t <= t1 + 500) {
                 inside[key] = (inside[key] ?: 0) + 1
                 insideAny = true
-                if (w.st != "CORRECT") insideClean = false
+                if (w.st != "CORRECT") allCorrect = false
             }
         }
-        val ayahKey = inside.maxByOrNull { it.value }?.key ?: return@forEach
+        val ayahKey = knownKey.ifEmpty {
+            inside.maxByOrNull { it.value }?.key ?: return@forEach
+        }
         val prev = out[ayahKey]
-        out[ayahKey] = AyahPasses((prev?.visits ?: 0) + 1, insideClean)
+        // A visit with no word judged inside it is not clean evidence; it is
+        // no evidence. Calling it clean prints a datum the record does not hold.
+        out[ayahKey] = AyahPasses((prev?.visits ?: 0) + 1, insideAny && allCorrect)
     }
     // visits recorded; the caller reads lastClean from the LAST span attributed
     return out

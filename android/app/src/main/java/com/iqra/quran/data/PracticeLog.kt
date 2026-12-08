@@ -259,7 +259,11 @@ object PracticeLog {
      * stretches where nothing was decided (tag != DECIDED) or no frame exists
      * at all. tag: 0 decided, 1 empty window, 2 handoff, 3 sibling escape.
      */
-    data class FramePoint(val tMs: Long, val lock: Int, val tag: Int)
+    data class FramePoint(
+        val tMs: Long, val lock: Int, val tag: Int,
+        /** "s" on the record's frame row; 0 on records written before it. */
+        val surah: Int = 0,
+    )
         /**
          * Every word the engine recorded a status for, including SKIPPED and
          * UNKNOWN - which are the ABSENCE of a verdict, not one. This is the
@@ -854,7 +858,8 @@ object PracticeLog {
                 val arr = o.optJSONArray("frames") ?: org.json.JSONArray()
                 List(arr.length()) { i ->
                     val fr = arr.optJSONObject(i) ?: return@List Record.FramePoint(0L, 0, 0)
-                    Record.FramePoint(fr.optLong("t"), fr.optInt("lock"), fr.optInt("tag"))
+                    Record.FramePoint(fr.optLong("t"), fr.optInt("lock"),
+                        fr.optInt("tag"), fr.optInt("s"))
                 }
             },
             advisories = run {

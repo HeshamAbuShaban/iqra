@@ -31,6 +31,11 @@ What must hold:
   6. the verdict walk and the last-word rest remain behind the tracker;
   7. tracker state is dropped with the anchors it indexes: session clear,
      surah change, retention prune and backward move.
+  8. the repeat counter is credited per PASS - a lock move past the target, or
+     the target's CURRENT slice reaching the lock's own coverage bar - never
+     lock attendance, which is already true the moment the counter is armed.
+     The session clock advances only over audio the old stream consumed, not
+     over the tail it replays.
 
 Run: python3 engine/replay/standing_word.py
 """
@@ -76,6 +81,30 @@ def choose(locked_at, ahead_at, ahead_verdict, last_move):
     ahead_verdict = ahead_verdict and last_move >= 0
     ahead_evidence = (ahead_verdict or ahead_tracker) and not locked_now
     return "ahead" if ahead_evidence else "locked"
+
+
+# The repeat counter is credited per PASS, not per poll. `startRepeat` anchors
+# the lock to the target, so `locked >= target` was already true when the
+# counter was armed and drained a repetition every poll. The other reading,
+# `locked > target`, never fires for the reciter this feature exists for: they
+# repeat the same ayah, so the lock never leaves it.
+REPEAT_START_COVERAGE = 0.25
+ADVANCE_COVERAGE = 0.60
+
+
+def repeat_pass(lock, target, awaiting, coverage, obs_empty):
+    """-> (pass_complete, awaiting_after). Mirrors the Kotlin repeat hook."""
+    if lock < target:
+        return False, awaiting
+    if lock > target:
+        return True, awaiting
+    # On the target: the first slice after arming must fall back to near
+    # silence before coverage can count, or the finished pass counts twice.
+    if awaiting and (obs_empty or coverage <= REPEAT_START_COVERAGE):
+        awaiting = False
+    if not awaiting and coverage >= ADVANCE_COVERAGE:
+        return True, awaiting
+    return False, awaiting
 
 
 def main() -> int:
@@ -148,6 +177,47 @@ def main() -> int:
         r"!lockedHeardNow", src):
         bad.append("the pointer-ayah gate is not the measured combination of "
                    "verdict evidence, tracker evidence and locked freshness")
+
+    # 4b. the repeat counter is credited per pass.
+    start = re.search(r"fun startRepeat\(.*?\n    \}", src, re.S)
+    if not start or "repeatAwaitingPass = true" not in start.group(0):
+        bad.append("startRepeat does not arm a new pass; coverage left over "
+                   "from the pass before the anchor could complete it")
+    if re.search(r"lockedAyah >= rep\.second && repeatLeftCount > 0", src):
+        bad.append("the repeat counter still fires on lock ATTENDANCE "
+                   "(`lockedAyah >= target`); startRepeat anchors the lock to "
+                   "the target, so it drains without a recitation")
+    if not re.search(
+        r"val passedTarget = activeSurah == rep\.first && "
+        r"lockedAyah > rep\.second", src):
+        bad.append("a lock move past the target is not credited as a "
+                   "completed repeat pass")
+    if not re.search(
+        r"val coveredTarget = onTarget && !repeatAwaitingPass &&\s*"
+        r"hereCov >= ADVANCE_COVERAGE", src):
+        bad.append("a repeat pass is not measured on the target's CURRENT "
+                   "slice at the lock's own coverage bar")
+    if not re.search(
+        r"resetAudioPipeline\(\)\s*\n\s*repeatAwaitingPass = true", src):
+        bad.append("the next repeat pass is not re-armed after the reset, so "
+                   "one pass can count several times")
+    cases = [
+        ((1, 3, False, 0.90, False), (False, False), "lock is still behind"),
+        ((3, 3, True, 0.90, False), (False, True),
+         "stale coverage cannot complete the pass before the slice is quiet"),
+        ((3, 3, True, 0.10, False), (False, False), "a quiet slice arms it"),
+        ((3, 3, False, 0.59, False), (False, False), "below the lock's bar"),
+        ((3, 3, False, 0.60, False), (True, False), "the target was recited"),
+        ((4, 3, True, 0.0, True), (True, True),
+         "the lock moved past the target, which it only does on evidence"),
+        ((3, 3, False, 0.30, True), (False, False),
+         "an empty slice is not a completed pass"),
+    ]
+    for args, want, why in cases:
+        got = repeat_pass(*args)
+        if got != want:
+            bad.append("repeat pass wrong (%s): got %s, want %s"
+                       % (why, got, want))
 
     # 5. the tracker is preferred, and timedKey may only speak for the lock.
     if not re.search(
@@ -243,6 +313,20 @@ def main() -> int:
         r"val sliceBase = sliceStart\.coerceAtMost\(res\.symbols\.size\)", src):
         bad.append("the timed-word conversion uses the raw per-stream slice; "
                    "a reset can leave it past the stream and drop the pointer")
+    # The session clock must advance over the audio the OLD stream consumed.
+    # The tail is replayed into the new stream and counted in `fedTotal`
+    # again, so adding the whole `fedTotal` to the base counted it twice per
+    # lock move and every stored position inherited the skew.
+    if not re.search(r"val fedBeforeMove = fedTotal", src):
+        bad.append("the move does not keep the pre-move sample count; the "
+                   "session clock cannot subtract the tail it replays")
+    if not re.search(
+        r"streamBaseSec \+= \(fedBeforeMove - refed\) / 16000f", src):
+        bad.append("the stream base advances over the REPLAYED tail; the "
+                   "session clock gains a tail of time on every lock move")
+    if not re.search(r"fedTotal = refed", src):
+        bad.append("the replayed tail is not placed back on the new stream's "
+                   "clock, so the next move cannot tell what it consumed")
 
     if bad:
         for b in bad:

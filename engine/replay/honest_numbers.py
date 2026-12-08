@@ -13,6 +13,8 @@ distinction, and the code keeps none of them.
 4. UNKNOWN/SKIPPED are never reported as "heard".
 5. Every value of an enum is distinguished by the code that reads it.
 6. A conditional whose arms produce identical output is deleted, not kept.
+7. A pass is dated by the state the report shows, split by surah AND ayah,
+   and a visit with no judged word is not called clean.
 
 Run: python3 engine/replay/honest_numbers.py
 """
@@ -39,6 +41,52 @@ def stripped(text):
             continue
         out.append(s.split("//")[0])
     return "\n".join(out)
+
+
+def pass_read(frames, words):
+    """The ayahPasses span read, in the same shape as the Kotlin.
+
+    frames: (tMs, surah, lock); words: (key, status, wt, wa). Returns
+    {ayah key: (visits, lastClean)}.
+    """
+    spans = []
+    cur_start, cur_surah, cur_lock = -1, -1, -1
+    for (t, surah, lock) in frames:
+        surah_changed = surah > 0 and surah != cur_surah
+        if lock != cur_lock or surah_changed:
+            if cur_lock > 0 and cur_start >= 0:
+                spans.append((cur_start, t,
+                              "%d:%d" % (cur_surah, cur_lock) if cur_surah > 0 else ""))
+            cur_surah, cur_lock, cur_start = surah, lock, t
+    if cur_lock > 0 and cur_start >= 0:
+        spans.append((cur_start, frames[-1][0],
+                      "%d:%d" % (cur_surah, cur_lock) if cur_surah > 0 else ""))
+    out = {}
+    for (t0, t1, known) in spans:
+        inside = {}
+        all_correct = True
+        inside_any = False
+        for (key, st, wt, wa) in words:
+            short = key.rsplit(":", 1)[0]
+            if known and short != known:
+                continue
+            t = wa if wa is not None else wt
+            if t is None:
+                continue
+            if t0 - 500 <= t <= t1 + 500:
+                inside[short] = inside.get(short, 0) + 1
+                inside_any = True
+                if st != "CORRECT":
+                    all_correct = False
+        if known:
+            ayah_key = known
+        elif inside:
+            ayah_key = max(inside, key=inside.get)
+        else:
+            continue
+        visits = out.get(ayah_key, (0, None))[0]
+        out[ayah_key] = (visits + 1, inside_any and all_correct)
+    return out
 
 
 def main() -> int:
@@ -122,6 +170,54 @@ def main() -> int:
         b = stripped(text)
         if re.search(r"best \$\{s\.longestStreak\}\" else \"best \$\{s\.longestStreak\}\"", b):
             bad.append("%s still has a conditional whose arms render the same text" % name)
+
+    # 7. A pass read is dated by the state the report shows, split by the
+    #    record's own surah, and a silent visit is not evidence of a clean one.
+    body = stripped(REPORT)
+    start = body.find("private fun ayahPasses")
+    passes_body = body[start:body.find("private fun AyahCard", start)] if start >= 0 else ""
+    if not passes_body:
+        bad.append("the pass read is gone; the consolidation line has no source")
+    else:
+        if "f.surah > 0 && f.surah != curSurah" not in passes_body:
+            bad.append("pass spans still split on the ayah alone; a handoff "
+                       "that reuses an ayah number joins two surahs into one visit")
+        if "val t = w.wa ?: w.wt" not in passes_body:
+            bad.append("a pass is dated by the accusation time; an acquittal "
+                       "then lands in the pass that charged it, not the one that fixed it")
+        if "knownKey.isNotEmpty() && key != knownKey" not in passes_body:
+            bad.append("a span counts another ayah's word; an ahead-word can "
+                       "dirty the pass before it")
+        if "insideAny && allCorrect" not in passes_body:
+            bad.append("a visit with no judged word is still called clean; "
+                       "that is a datum the record does not hold")
+    if 'FramePoint(fr.optLong("t"), fr.optInt("lock"),\n' not in PLOG or \
+            'fr.optInt("s"))' not in PLOG:
+        bad.append("the record's frame surah is not parsed, so the report "
+                   "cannot tell 2:1 from 3:1")
+    if "val surah: Int = 0" not in PLOG:
+        bad.append("FramePoint has no surah; old records cannot fall back to "
+                   "the lock-only split")
+    cases = [
+        (([(0, 2, 1), (1000, 2, 1), (1500, 3, 1), (2500, 3, 1)],
+          [("2:1:1", "CORRECT", 500, None), ("3:1:1", "CORRECT", 2000, None)]),
+         {"2:1": (1, True), "3:1": (1, True)},
+         "a handoff with the same ayah number is two visits, not one"),
+        (([(0, 2, 1), (1000, 2, 1), (1500, 2, 2), (2000, 2, 2),
+           (3000, 2, 1), (4000, 2, 1)],
+          [("2:1:1", "CORRECT", 500, None)]),
+         {"2:1": (2, False), "2:2": (1, False)},
+         "a silent visit and a return with no fresh word are not clean"),
+        (([(0, 2, 1), (1000, 2, 1), (1500, 2, 2), (2000, 2, 2),
+           (3000, 2, 1), (4000, 2, 1)],
+          [("2:1:1", "CORRECT", 500, 3500)]),
+         {"2:1": (2, True), "2:2": (1, False)},
+         "the acquittal dates its green to the pass that fixed the word"),
+    ]
+    for (frames, words), want, why in cases:
+        got = pass_read(frames, words)
+        if got != want:
+            bad.append("pass read wrong (%s): got %s, want %s" % (why, got, want))
 
     if bad:
         for x in bad:

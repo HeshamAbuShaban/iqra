@@ -2649,3 +2649,34 @@ is too permissive to ship without a same-build shadow. Coverage and
 `twin.py --policy idgham_final` now changes 8 words, all `UNKNOWN -> CORRECT`,
 with 0 new WRONG and 0 WRONG removed: the 7 idgham WRONG removals it used to
 measure are subsumed by the scored rule. It remains a candidate, not shipped.
+
+## The repeat counter, the report's pass read, and the clock (8 December)
+
+**Repeat practice credited the wrong event.** `startRepeat` anchors the lock to
+the ayah being repeated, and the counter decremented when
+`lockedAyah >= target`. That was true on the first poll after arming, so the
+count drained one repetition per poll with nothing recited, and the reciter saw
+"3 left" reach 0 before speaking. It now credits a pass when the lock has
+actually moved past the target, or when the target's **current slice** (audio
+since the last rebase, not the wide ayah window that still holds the previous
+pass) reaches the same 0.60 the lock uses, under a latch that requires the
+slice to fall back before the next pass can count. Not measured on a phone yet:
+the gate checks the decision table and the source, and only a same-build
+session can say how it feels.
+
+**The report's pass line dropped the surah and the acquittal.** Each frame row
+has carried `s` since build 300, but `FramePoint` did not parse it, so the pass
+read split on the ayah alone and joined 2:1 with 3:1 across a handoff. A word
+was dated by `wt` (the accusation) rather than `wa` (the acquittal), so a green
+word landed in the pass that charged it. A visit with no judged word was called
+clean, which is a datum the record does not hold. It now splits on surah and
+ayah, dates `wa ?: wt`, counts only the span's own ayah, and requires a judged
+word for `clean`. A same-lock repeat is still one span; the frame ring has no
+pass event, and the counts do not claim more than that.
+
+**The session clock gained the replayed tail on every move.** `advanceLockTo`
+advanced `streamBaseSec` by the whole `fedTotal`, then replayed `tailBuf` into
+the new stream and counted it in `fedTotal` again. The base now advances by
+`fedTotal - refed`, so `heardAtOf` no longer drifts forward by a tail per lock
+move. The unreachable `al == null -> "no-align"` diagnostic branch is gone:
+`align` is non-null, and a null `al` already means the window is null or empty.

@@ -262,6 +262,24 @@ There are two escapes, for states the gates above cannot leave:
 Both escapes are measured states, not guesses. Before the pinned-lock escape
 existed, surah 55 could not pass ayah 63.
 
+### Repeat practice
+
+The long-press sheet can pin one ayah and repeat it a set number of times. The
+counter is credited per **pass**, not per poll. The old rule decremented when
+`lockedAyah >= target`; `startRepeat` anchors the lock TO the target, so that
+was already true on the first poll and the count drained without a recitation.
+The opposite rule (`>` only) never fires for the reciter the feature exists
+for: they repeat the same ayah, so the lock never leaves it.
+
+A pass is complete when the lock has actually moved past the target (the lock
+only advances on heard coverage), or when the target's **current slice** -
+audio since the last rebase, not the ayah's wide window - reaches the same
+0.60 the lock uses to say an ayah is under way. After each count the slice and
+the recogniser stream are reset, and a `repeatAwaitingPass` latch keeps the
+coverage that finished the previous pass from counting again. A repeat does
+not re-judge: verdicts stay final for the session, and the pass only moves the
+lock back so the reciter can say it again.
+
 ### The boundaries
 
 A session can cover one surah or two. When you finish a surah, the app hands
@@ -457,13 +475,23 @@ The record holds:
 | `words` | Every word the archive holds, with its verdict. A WRONG word also carries `wu`: the fraction of its own units at which the contradiction began, 0..1000 — first unit 0, last unit 1000 on `"v":2` records; v1 records carry only the binary 0/1000, where 1000 means "past the first unit". Without that field the app cannot say WHY a word was accused, and it cannot be argued with. Newer builds also carry the kind split on a WRONG row: `wsub` units answered with a different sound, `wmiss` answered with nothing, of `wunits` own units — derived from the same traceback as the verdict, so the two cannot disagree (`mistake_kind_parity`). A CORRECT row that was earlier WRONG also carries `wa`, the acquittal's clock; `wt` stays the time of the accusation it withdrew. |
 | `ayahStatus` | Per-ayah counts, including `SKIPPED` and `CORRECT`, and `words`: how many words that ayah was expected to have. Without the denominator the report can only print a bare judged count, and "did I finish the scope" is a question only a denominator can answer. It excludes the verse-end marker, because the mushaf appends the ayah number to the last word and that is not a word anyone said — the live counter excludes it too, so the two can never disagree by one per ayah. |
 | `advisories` | The engine's notes, by kind and count |
-| `frames` | The policy state at each poll |
+| `frames` | The policy state at each poll. Each row carries the surah (`s`) as well as the ayah, because ayah numbers repeat across a handoff; the report's pass read splits on both. |
 | `emissions`, `arrivals`, `spans` | The retained phoneme stream, each ayah's absolute arrival index, and the span end each ayah's own alignment placed. Arrivals rebuild the raw window; spans rebuild the trimmed one — the two together let a replay reproduce the exact window every verdict was judged against, the evidence the read-back needs to name a charge. |
 | `emMs` | When each retained emission arrived, poll-granular, on `wt`'s clock. With `wt` it splits a late colour into engine time (symbols arriving late) and paint time (decided in time, drawn late) — the ambiguity behind the 2.65s floor. One entry per retained emission, trimmed and cleared in lockstep with the stream. |
 | `audioFile`, `audioStartMs`, `audioSamples` | The session's own audio (build 260 on): a WAV beside the record, mono 16 kHz 16-bit, continuous where the recogniser's ring keeps only 30 s. `audioStartMs` is the wall time of the WAV's FIRST sample on the record's clock, so sample n sits at `audioStartMs - startedAt + n/rate` and any verdict can be heard. Local only, never uploaded; deleted with its record. Absent on older records — no audio was kept. |
 | `diagTail` | Lock moves, handoffs, and engine notes |
 | `thresholds` | The thresholds that were in force |
 | `pollSec`, `declaredPollSec` | The rate the loop delivered, and the rate it asked for |
+
+The report's consolidation line ("N passes · the last was clean") is read from
+the record at display time, not stored. A pass is a maximal run of frames on
+the same surah and ayah, so a handoff that reuses ayah 1 does not join 2:1 and
+3:1 into one visit. A word is dated by `wa` when it was acquitted and by `wt`
+otherwise, so a green word lands in the pass that fixed it. A visit with no
+judged word inside it is **not** called clean: that is absence of evidence, not
+a clean pass. A repeat of one ayah without a lock move is still one span,
+because the frame ring has no per-pass event; the counts do not claim more
+than the record knows.
 
 The engine writes the record every 25 polls and once at the end. A record that
 is written after teardown would rewrite a good record with reset counters. The

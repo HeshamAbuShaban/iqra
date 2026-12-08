@@ -2385,12 +2385,21 @@ private fun computeWindow(): List<Int> {
         // Recycle the stream with tail replay: bounds emission history
         // (flat per-frame cost forever) while keeping rolling context, so
         // there is no dead zone after an advance.
-        streamBaseSec += fedTotal / 16000f
-        fedTotal = 0
+        //
+        // The base must advance over the audio the OLD stream consumed, and
+        // only that: the tail is fed to the new stream and counted in
+        // `fedTotal` again. Advancing by the whole `fedTotal` counted the tail
+        // twice every move, so the session clock ran ahead of the audio by a
+        // tail per lock move. `heardAtOf` is stored on this clock, and every
+        // comparison against it inherited the skew.
+        val fedBeforeMove = fedTotal
         SherpaZipformer.resetStream()
+        var refed = 0L
         if (tailBuf.isNotEmpty() && SherpaZipformer.accept(tailBuf)) {
-            fedTotal = tailBuf.size.toLong()
+            refed = tailBuf.size.toLong()
         }
+        streamBaseSec += (fedBeforeMove - refed) / 16000f
+        fedTotal = refed
     }
 
     /** Frames a WRONG flag must persist before it latches, scaled by measured
@@ -2765,6 +2774,12 @@ private fun computeWindow(): List<Int> {
     val repeatLeft: StateFlow<Int> = _repeatLeft
     private var repeatAyah: Pair<Int, Int>? = null
     private var repeatLeftCount = 0
+    // A repeat pass is measured on the CURRENT slice, not on the ayah's own
+    // window: that window deliberately spans from the previous arrival and
+    // still holds the pass just finished. This flag says the new pass has
+    // begun, so coverage left over from the pass just counted cannot count a
+    // second time before the reciter has said anything.
+    private var repeatAwaitingPass = false
     private var pendingAnchor: Int? = null
 
 
@@ -2838,6 +2853,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         if (verseWords[ayah].isNullOrEmpty() || activeSurah != surah) return
         repeatAyah = surah to ayah
         repeatLeftCount = count.coerceIn(1, 50)
+        repeatAwaitingPass = true
         _repeatAyahKey.value = "$surah:$ayah"
         _repeatLeft.value = repeatLeftCount
     }
@@ -2845,6 +2861,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
     fun cancelRepeat() {
         repeatAyah = null
         repeatLeftCount = 0
+        repeatAwaitingPass = false
         _repeatAyahKey.value = null
         _repeatLeft.value = 0
     }
@@ -3892,13 +3909,36 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             )
 
             // Repeat practice hook.
+            //
+            // The counter used to decrement as soon as `lockedAyah >=
+            // rep.second`. `startRepeat` anchors the lock TO that ayah, so the
+            // first poll after arming already satisfied `>=` and the count
+            // drained a repetition per poll with nothing recited - the
+            // reciter saw "3 left" become 0 before speaking. `>` alone would
+            // be equally wrong in the other direction: a repeat reciter stays
+            // on the ayah, never advancing the lock, so the count would never
+            // fall at all.
+            //
+            // A pass is complete when the lock has actually moved past the
+            // target (the lock only advances on heard coverage), or when the
+            // target's own slice has been recited to the same 0.60 the lock
+            // uses to say an ayah is under way. `hereCov` is measured against
+            // `obs`, the slice since the last rebase, so it is the CURRENT
+            // pass, not the ayah's window (which keeps the previous pass).
+            // After every count the slice and stream are reset, so the next
+            // pass must earn its coverage again.
             val rep = repeatAyah
             if (rep != null) {
-                // `>=` not `>`: the counter used to decrement only once the lock
-                // had already moved PAST the target, so a reciter who could not
-                // get past it - precisely the case repeat practice exists for -
-                // never saw the repeat count fall.
-                if (activeSurah == rep.first && lockedAyah >= rep.second && repeatLeftCount > 0) {
+                val passedTarget = activeSurah == rep.first && lockedAyah > rep.second
+                val onTarget = activeSurah == rep.first && lockedAyah == rep.second
+                if (onTarget && repeatAwaitingPass &&
+                    (obs.isEmpty() || hereCov <= REPEAT_START_COVERAGE)
+                ) {
+                    repeatAwaitingPass = false
+                }
+                val coveredTarget = onTarget && !repeatAwaitingPass &&
+                    hereCov >= ADVANCE_COVERAGE
+                if ((passedTarget || coveredTarget) && repeatLeftCount > 0) {
                     repeatLeftCount--
                     _repeatLeft.value = repeatLeftCount
                     lockedAyah = rep.second
@@ -3908,6 +3948,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     rebaseSlice = true
                     wrongStreak.clear()
                     resetAudioPipeline()
+                    repeatAwaitingPass = true
                     refreshWindow()
                     diag("repeat loop → ${rep.second} (${repeatLeftCount} left)")
                     if (repeatLeftCount <= 0) {
@@ -4296,7 +4337,6 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     val why = when {
                         noWindow -> "no-window"
                         noAudio -> "no-audio-window"
-                        al == null -> "no-align"
                         substituted > 0 && cov < 1f -> "not-enough-heard"
                         substituted > 0 -> "no-terminal"
                         missed > 0 -> "nothing-matched"
@@ -5095,6 +5135,10 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         private const val ADVANCE_COVERAGE = 0.60f
         private const val STRONG_COVERAGE = 0.85f
         private const val WEAK_COVERAGE = 0.40f
+        // A repeat pass is armed only once the target's slice falls back to
+        // near silence. Without this, the coverage that completed the previous
+        // pass can still sit in the slice and count the next one instantly.
+        private const val REPEAT_START_COVERAGE = 0.25f
         // How long the lock must be motionless, in a state no gate can leave,
         // before the escape above advances it. Measured deadlock in surah 55 ran
         // ~30 s; 12 s is well clear of that and well above the 3-5 s a healthy
