@@ -1,12 +1,17 @@
 package com.iqra.quran.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -105,9 +110,10 @@ fun SettingsScreen(
     // own store: the getters below are keyed on this, and each control bumps
     // it, which is what makes a write visible without leaving the screen.
     var audioTick by remember { mutableStateOf(0) }
+    val c = LocalIqraColors.current
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = c.ground,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
@@ -117,23 +123,62 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = c.ground,
+                    titleContentColor = c.ink,
+                    navigationIconContentColor = c.ink,
                 ),
             )
         },
     ) { pad ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(pad)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            SettingsSection(stringResource(R.string.language)) {
+        val scroll = rememberScrollState()
+        val scope = rememberCoroutineScope()
+        // Where each group starts in the scroll, so the index can jump to it.
+        // Measured, not guessed: a collapsed group would move every offset
+        // below it, and onGloballyPositioned keeps this map current.
+        val offsets = remember { mutableStateMapOf<String, Int>() }
+        val index = listOf(
+            "language" to stringResource(R.string.language),
+            "look" to stringResource(R.string.settings_section_look),
+            "recitation" to stringResource(R.string.settings_section_recitation),
+            "recognition" to stringResource(R.string.settings_section_recognition),
+            "reference" to stringResource(R.string.settings_section_reference_audio),
+            "data" to stringResource(R.string.settings_section_your_data),
+            "about" to stringResource(R.string.settings_section_about),
+        )
+        Column(Modifier.fillMaxSize().padding(pad)) {
+            // The index IS the navigation. Every group is open below; this
+            // strip jumps to one instead of hiding the rest behind a fold.
+            Row(
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                index.forEach { (key, label) ->
+                    Text(
+                        label,
+                        fontSize = 12.sp,
+                        color = c.inkMuted,
+                        modifier = Modifier
+                            .clip(IqraShape.field)
+                            .clickable {
+                                scope.launch { scroll.animateScrollTo(offsets[key] ?: 0) }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                    )
+                }
+            }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll)
+                    .padding(horizontal = 16.dp),
+            ) {
+            SettingsSection(stringResource(R.string.language), "language", offsets) {
                 LanguageRow(tick)
             }
 
-                        SettingsSection(stringResource(R.string.settings_section_look)) {
+                        SettingsSection(stringResource(R.string.settings_section_look), "look", offsets) {
 
                 TextSizeRow(tick)
                 SettingDivider()
@@ -167,7 +212,7 @@ fun SettingsScreen(
             // policies, strictness, metric, diagnostics - everything that answers
             // "how the engine treats what it hears".
             // ----------------------------------------------------------------
-            SettingsSection(stringResource(R.string.settings_section_recitation)) {
+            SettingsSection(stringResource(R.string.settings_section_recitation), "recitation", offsets) {
 
                 LiveThemeChooser(tick)
                 SettingDivider()
@@ -205,7 +250,7 @@ SwitchRow(
             // can accuse someone of misreading their scripture owes them the
             // list of things it cannot see.
             // ----------------------------------------------------------------
-            SettingsSection(stringResource(R.string.settings_section_recognition)) {
+            SettingsSection(stringResource(R.string.settings_section_recognition), "recognition", offsets) {
                 Card(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     colors = CardDefaults.cardColors(
@@ -370,7 +415,7 @@ SwitchRow(
             // streamed fresh on every tap and thrown away. This section is the
             // control surface for what replaced it: who recites, whether the
             // audio is kept, and what the transport does with it.
-            SettingsSection(stringResource(R.string.settings_section_reference_audio)) {
+            SettingsSection(stringResource(R.string.settings_section_reference_audio), "reference", offsets) {
                 ReciterRow(audioTick) { audioTick++ }
                 SettingDivider()
                 SwitchRow(
@@ -455,7 +500,7 @@ SwitchRow(
                 }
             }
 
-            SettingsSection(stringResource(R.string.settings_section_your_data)) {
+            SettingsSection(stringResource(R.string.settings_section_your_data), "data", offsets) {
                 val statuses = remember { AssetPaths.allStatuses(ctx) }
                 val missing = statuses.filter { !it.present }
                 val presentBytes = statuses.filter { it.present }.sumOf { it.actualBytes }
@@ -585,7 +630,7 @@ SwitchRow(
                 )
             }
 
-            SettingsSection(stringResource(R.string.settings_section_about)) {
+            SettingsSection(stringResource(R.string.settings_section_about), "about", offsets) {
                 // Read, not written. "0.1.0" was a hardcoded string, so the
                 // About screen showed the same version for every install while
                 // the record's build tag moved independently - two claims about
@@ -633,6 +678,7 @@ SwitchRow(
             }
 
             Spacer(Modifier.height(32.dp))
+            }
         }
     }
 
@@ -896,8 +942,6 @@ private fun KeyValue(k: String, v: String) {
 
 // ---- layout --------------------------------------------------------------
 
-private val SectionShape = RoundedCornerShape(16.dp)
-
 /** One "the engine cannot judge this" line: a bold claim and why it is bounded. */
 @Composable
 private fun ModelCardGap(title: String, detail: String) {
@@ -1038,49 +1082,67 @@ private fun LanguageRow(tick: Int) {
 }
 
 /**
- * A settings group that opens and closes.
+ * A settings group. It is open by default and the whole page is indexed by the
+ * strip at the top, so the header is a place marker, not a drawer: folding is
+ * only a way to put a group away, never the only way to see it.
  *
- * The screen is eight groups of switches stacked into one endless scroll -
- * every control visible at once, which is exactly what makes a settings screen
- * unreadable. Each group is now a header that opens on tap and starts closed,
- * so the screen reads as an index first and the detail only when asked for.
- * The open state survives rotation and leaving the screen (rememberSaveable,
- * keyed by the title).
+ * The offset is reported back so the index can jump here; it is measured on
+ * every layout because folding a group moves everything below it.
  */
 @Composable
 private fun SettingsSection(
     title: String,
-    defaultExpanded: Boolean = false,
+    key: String? = null,
+    offsets: MutableMap<String, Int>? = null,
+    defaultExpanded: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val c = LocalIqraColors.current
     var expanded by rememberSaveable(title) { mutableStateOf(defaultExpanded) }
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 14.dp, bottom = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { expanded = !expanded }
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .onGloballyPositioned {
+                if (key != null) offsets?.put(key, it.positionInParent().y.toInt())
+            },
     ) {
-        Text(
-            title.uppercase(),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.2.sp,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-            modifier = Modifier.size(18.dp),
-        )
-    }
-    if (expanded) {
-        Surface(shape = SectionShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), content = content)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 18.dp, bottom = 6.dp)
+                .clip(IqraShape.row)
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // A gold lozenge, not a tracked uppercase label: Arabic has no
+            // uppercase, and letter-spacing pulls connected letters apart.
+            Box(Modifier.size(5.dp).background(c.gold, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = c.ink,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = c.inkFaint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        HorizontalDivider(color = c.hairline)
+        if (expanded) {
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = IqraShape.card,
+                color = c.surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), content = content)
+            }
         }
     }
 }
@@ -1088,7 +1150,7 @@ private fun SettingsSection(
 @Composable
 private fun SettingDivider() {
     HorizontalDivider(
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+        color = LocalIqraColors.current.hairline.copy(alpha = 0.7f),
         modifier = Modifier.padding(vertical = 6.dp),
     )
 }
