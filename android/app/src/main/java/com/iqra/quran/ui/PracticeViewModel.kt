@@ -1383,14 +1383,6 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         _lastRead.value = s to page
     }
 
-    /** Explicitly go back to where the reader was last left. */
-    fun resumeLastRead(): Boolean {
-        val p = _lastRead.value?.second ?: return false
-        jumpToPage(p)
-        diag("resume → p=$p")
-        return true
-    }
-
     private val _bookmarks = MutableStateFlow(loadBookmarks())
     val bookmarks: StateFlow<Set<Int>> = _bookmarks
 
