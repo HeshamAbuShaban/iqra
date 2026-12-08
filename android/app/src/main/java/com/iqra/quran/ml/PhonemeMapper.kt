@@ -62,6 +62,29 @@ private val YAA_MADD = setOf(
 private fun isMaddUnit(u: String): Boolean =
     u in ALEF_MADD || u in WAW_MADD || u in YAA_MADD
 
+// ---- advisory units: never the reason for a WRONG --------------------------
+//
+// Madd length, the idgham merge material (`۾۾۾`), the marked qalqalah form
+// (`قڇ` ...), ghunnah (`ں`) and a geminate meem/nun are sounds the engine
+// cannot fairly grade: the table asserts one form or length, the reciter may
+// lawfully choose another, and the recogniser may lose the colour without the
+// word being wrong. They remain evidence that the word was UTTERED; they may
+// never be the contradiction that makes it red. This is the general form of
+// the madd and qalqalah guards below - those stay because records from older
+// builds still need their narrower rule.
+private val ADVISORY_TAILS = setOf(
+    '\u064e', '\u064f', '\u0650', '\u0652', '\u0651', '\u0670', '\u0640',
+)
+
+private fun isAdvisoryUnit(u: String): Boolean {
+    if (isMaddUnit(u)) return true
+    if (u.contains('\u06FE') || u.contains('\u0687') || u.contains('\u06BA')) return true
+    var body = u
+    while (body.isNotEmpty() && body.last() in ADVISORY_TAILS) body = body.dropLast(1)
+    return body.length >= 2 && body.all { it == body[0] } &&
+        (body[0] == '\u0645' || body[0] == '\u0646')
+}
+
 // ---- qalqalah form: a marked qalqalah read as its plain self ----------------
 // The table asserts the MARKED qalqalah unit (a letter carrying U+0687
 // TCHEHEH, e.g. `قڇ`/`بڇ`/`جڇ`/`دڇ`/`طڇ`). The recogniser often answers with
@@ -732,13 +755,22 @@ object PhonemeMapper {
             var total = 0
             var ok = 0
             var bad = 0
+            var badScored = 0
             for (k in flat.indices) {
                 if (wordOf[k] != wi) continue
                 total++
                 if (matched[k]) ok++
-                if (wrong[k]) bad++
+                if (wrong[k]) {
+                    bad++
+                    if (!isAdvisoryUnit(flat[k])) badScored++
+                }
             }
             if (total > 0) wordHeard[wi] = ok / total.toFloat()
+            // A WRONG is an accusation, and only a contradiction on a SCORED
+            // unit may carry one. An advisory contradiction still makes the
+            // word "uttered" (bad) rather than "not said", so it can be
+            // UNKNOWN; it can never be the reason for red. This is the general
+            // form of the madd/qalqalah guards the caller applies.
             when {
                 total == 0 -> WordStatus.SKIPPED
                 ok == total -> WordStatus.CORRECT
@@ -764,16 +796,17 @@ object PhonemeMapper {
                 // nothing was heard, so nothing contradicts.
                 ok * 2 < total ->
                     if (bad > 0) {
-                        if (ok >= (total * WRONG_MIN_HEARD)) WordStatus.WRONG
+                        if (badScored > 0 && ok >= (total * WRONG_MIN_HEARD)) WordStatus.WRONG
                         else WordStatus.UNKNOWN
                     } else {
                         WordStatus.SKIPPED
                     }
-                // Contradicted, but only after hearing most of the word - see
-                // WRONG_MIN_HEARD_COVERAGE. Below the floor this falls through
-                // to UNKNOWN, which already means "no verdict", and the caller's
-                // streak never accumulates because UNKNOWN is not WRONG.
-                bad > 0 && ok >= (total * WRONG_MIN_HEARD) -> WordStatus.WRONG
+                // Contradicted on a SCORED unit, but only after hearing most of
+                // the word - see WRONG_MIN_HEARD_COVERAGE. Below the floor this
+                // falls through to UNKNOWN, which already means "no verdict",
+                // and the caller's streak never accumulates because UNKNOWN is
+                // not WRONG.
+                badScored > 0 && ok >= (total * WRONG_MIN_HEARD) -> WordStatus.WRONG
                 // Partly covered, nothing contradicted: no verdict. This used
                 // to be WRONG, which is what made a skipped word paint its
                 // neighbour red.

@@ -75,7 +75,7 @@ def main() -> int:
             if not syms or not units:
                 continue
             matched, wrong, r2q, emit, hits, _nw = W.align(syms, units, unit_word)
-            st = W.statuses_from(matched, wrong, unit_word, len(unit_word))
+            st = W.statuses_from(matched, wrong, units, unit_word, len(unit_word))
             nwords = len(unit_word)
             for wi in range(nwords):
                 tot = ok = 0

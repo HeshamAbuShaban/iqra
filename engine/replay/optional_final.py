@@ -138,7 +138,7 @@ def main():
                 window = window[min(hit):max(hit) + 1]
                 m0, w0, r2q, _e0, _h0, _n0 = wv.align(window, ref, unit_word)
                 cursor = s + max(hit) + 1
-            st = wv.statuses_from(m0, w0, unit_word, nwords)
+            st = wv.statuses_from(m0, w0, ref, unit_word, nwords)
 
             for wi, status in st.items():
                 if status != "WRONG":

@@ -107,7 +107,7 @@ def main():
             for trim in (0, 1, 2, 3, 5, 8):
                 sub = window[trim:]
                 m, w, _r, _e2, _h2, _nw = wv.align(sub, ref, unit_word)
-                st = wv.statuses_from(m, w, unit_word, nwords)
+                st = wv.statuses_from(m, w, ref, unit_word, nwords)
                 slot = st.get(0, "UNKNOWN")
                 by_trim[trim][0 if slot == "CORRECT" else 1 if slot == "WRONG" else 2] += 1
                 for wi, status in st.items():
@@ -126,7 +126,7 @@ def main():
             off = min(max(off, 0), max(0, len(window) - 3))
             sub = window[off:]
             m, w, _r, _e2, _h2, _nw = wv.align(sub, ref, unit_word)
-            st = wv.statuses_from(m, w, unit_word, nwords)
+            st = wv.statuses_from(m, w, ref, unit_word, nwords)
             slot = st.get(0, "UNKNOWN")
             by_offset[off][0 if slot == "CORRECT" else 1 if slot == "WRONG" else 2] += 1
             for wi, status in st.items():

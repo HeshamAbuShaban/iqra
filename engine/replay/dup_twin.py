@@ -81,7 +81,7 @@ def sweep_one(surah):
         if hit:
             window = window[min(hit):max(hit) + 1]
             mw, wq, r2q, _e, _h, _n = wv.align(window, ref, uw)
-        for wi, st in wv.statuses_from(mw, wq, uw, len(words)).items():
+        for wi, st in wv.statuses_from(mw, wq, ref, uw, len(words)).items():
             if st != "WRONG":
                 continue
             wunits, _u = units_for_word(words, wi)

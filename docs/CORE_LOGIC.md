@@ -152,10 +152,22 @@ the app must not accuse at a mark.
 
 ### The three rules that protect you
 
-**1. A word must be heard before it can be wrong.**
+**1. A word must be heard before it can be wrong, and the contradiction must be scored.**
 A word is WRONG only when the app heard at least 80% of that word's own units.
 Below that level, a contradiction gives `UNKNOWN`. That number comes from 20
 Al-Dosari surahs (34,059 CORRECT, 1,454 WRONG).
+
+Hearing is not enough on its own. A WRONG also needs at least one contradicted
+**scored** unit - a consonant the engine can fairly grade. Madd length, the
+idgham merge material (`۾۾۾`), the marked qalqalah form and ghunnah are
+**advisory** units: the table asserts one form and the reciter may lawfully
+choose another, or the recogniser may lose the colour without the word being
+wrong. An advisory contradiction still marks the word as *uttered* (so it is
+not read as `SKIPPED`), but it can never be the reason a word is red. This is
+the general rule; the per-class madd and qalqalah guards below are its older,
+narrower form and stay for records from builds that predate it. On the #336
+device records the scored rule removes 24 WRONG words and adds none; the
+measured cases and the negative coverage sweep are in `docs/STATUS.md`.
 
 **2. A madd length is never an accusation.**
 The register lists 51,395 madd sites. 9,706 of them let you choose the length.

@@ -69,7 +69,7 @@ def main(path):
             else:
                 uw = [w for w, ws in enumerate(wlist) for u in ws]
                 m, wr, _r2q, _e, _h, _n = wv.align(window, need, uw)
-                sts = wv.statuses_from(m, wr, uw, len(wlist))
+                sts = wv.statuses_from(m, wr, need, uw, len(wlist))
                 decided = set()
                 for wi in sorted(sts):
                     st = (rows_by_key.get("%d:%d:%d" % (surah, a, wi + 1)) or "").strip()

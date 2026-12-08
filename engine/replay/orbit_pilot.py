@@ -138,7 +138,7 @@ def main() -> int:
                         [db.app_key(u) for u in flat], uw)
                     subs, missed, totals = wv.mistake_counts(
                         matched, wrong, r2q, uw, nw)
-                    st = wv.statuses_from(matched, wrong, uw, nw)
+                    st = wv.statuses_from(matched, wrong, flat, uw, nw)
                 except Exception as e:
                     print("  %d:%d re-align failed: %s" % (surah, ayah, e))
                     continue

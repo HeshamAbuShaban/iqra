@@ -21,6 +21,7 @@ VM = (UI / "PracticeViewModel.kt").read_text(encoding="utf-8")
 MAIN = (UI / "MainActivity.kt").read_text(encoding="utf-8")
 ADVISORY = (UI / "Advisory.kt").read_text(encoding="utf-8")
 SETTINGS = (UI / "SettingsScreen.kt").read_text(encoding="utf-8")
+MAPPER = (UI.parent / "ml" / "PhonemeMapper.kt").read_text(encoding="utf-8")
 
 def main() -> int:
     bad = []
@@ -86,6 +87,21 @@ def main() -> int:
     final_block = block_after(VM, "hasOptionalFinal(key) &&")
     unanchored_block = block_after(VM, "ReaderPrefs.unanchoredNeverAccuses(getApplication()) &&")
 
+    # The verdict rule's general advisory guard: a WRONG needs a contradiction
+    # on a SCORED unit, so an advisory unit can make the word "uttered" but can
+    # never be the reason it is red. Read the status loop's own code, not a
+    # comment, and require BOTH WRONG branches to use the scored count.
+    m = re.search(r"val statuses = List\(m\).*?(?=\n        val wordProb)",
+                  MAPPER, re.S)
+    status_code = ""
+    if m:
+        status_code = "\n".join(
+            l.split("//")[0] for l in m.group(0).splitlines()
+            if not l.strip().startswith("//"))
+    m = re.search(r"private fun isAdvisoryUnit\(u: String\): Boolean \{.*?\n\}",
+                  MAPPER, re.S)
+    advisory_fn = m.group(0) if m else ""
+
     for name, ok in [
         ("archiveVerdict never sees an Advisory", "Advisory" not in archive_fn()),
         ("addAdvisory never writes a verdict",
@@ -116,6 +132,17 @@ def main() -> int:
         ("unanchored guard demotes the verdict", demotes_to_unknown(unanchored_block)),
         ("unanchored needs a missing previous arrival", 'ayahArrival["$activeSurah:${a - 1}"] == null' in VM),
         ("unanchored emits its own kind", "AdvisoryKind.UNANCHORED_AUDIO" in VM),
+        # A WRONG may never be carried by a unit the engine cannot grade. The
+        # status loop must count scored contradictions separately and BOTH
+        # WRONG branches must use that count, not `bad`. The behavioural half
+        # is word_verdicts.py's deterministic advisory cases.
+        ("verdict blame is scored-only",
+         "var badScored = 0" in status_code
+         and "isAdvisoryUnit(flat[k])" in status_code
+         and status_code.count("badScored > 0") >= 2),
+        ("advisory units cover madd/idgham/qalqalah/ghunnah",
+         "isMaddUnit(u)" in advisory_fn
+         and all(x in advisory_fn for x in ("06FE", "0687", "06BA"))),
         ("frame-shaped advisories count once per word", "ONCE_PER_WORD" in ADVISORY and "shouldCount" in ADVISORY),
         ("hard mode keeps engine-fact notes", "ReaderPrefs.AdvisoryAlarm.HARD_RULES_ONLY" in VM),
         ("cue suppressed in hide mode", "!hide && ReaderPrefs.advisoryDisplay" in MAIN),

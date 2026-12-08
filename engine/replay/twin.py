@@ -216,7 +216,7 @@ def statuses(o, s, a, matched, wrong, r2q, emit_word, ref_raw, query_raw,
                 wrong[last] = False
                 matched[last] = True
 
-    st = wv.statuses_from(matched, wrong, unit_word, nwords, emit_word)
+    st = wv.statuses_from(matched, wrong, ref_raw, unit_word, nwords, emit_word)
     first, lastflag = word_flags(wrong, unit_word, nwords)
     madd = wv.wrong_at_madd(ref_raw, wrong, unit_word, nwords)
     qal = wv.wrong_at_qalqalah_form(ref_raw, wrong, r2q, query_raw,

@@ -63,7 +63,7 @@ def counts(query, ref, unit_word):
         query, ref, unit_word)
     subs, missed, total = wv.mistake_counts(
         matched, wrong, ref_to_query, unit_word, nwords)
-    statuses = wv.statuses_from(matched, wrong, unit_word, nwords)
+    statuses = wv.statuses_from(matched, wrong, ref, unit_word, nwords)
     return subs, missed, total, statuses, matched
 
 

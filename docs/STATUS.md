@@ -2602,3 +2602,50 @@ object, so the parser reads counters first and falls back to the top level.
 On-device: the record fields verified on a fresh silence session (#337
 record: `letters: 0`, `ayatDone: 0` both present); the report lines render on
 the next report the owner opens.
+
+## The scored unit, and the coverage sweep that did not ship (8 December)
+
+The verdict rule now asks one more question before it accuses: is the
+contradiction on a unit the engine can fairly grade? A **scored** unit is a
+consonant. **Advisory** units are madd length, the idgham merge material
+(`۾۾۾`), the marked qalqalah form and ghunnah. An advisory contradiction can
+still make a word *uttered* (so it is not read as `SKIPPED`), but it can never
+be the reason a word is WRONG. This is the general form of the madd and
+qalqalah guards, which stay for records from older builds.
+
+Measured on the 25 #336 device records through the Twin's app-window replay
+(7,295 reconstructable words):
+
+| rule | WRONG | removed | new WRONG |
+|---|---|---|---|
+| shipped, before this change | 327 | - | - |
+| scored blame (shipped) | 303 | 24 | **0** |
+| `heardness = (ok+bad)/total`, `bad >= 2` | 859 | 327 | **859** |
+
+The second row is the change. All 327 shipped WRONG words had exactly one
+contradicted unit (`wsub == 1`, `bad == 1`): the 0.80 hearing floor means a
+word with two contradictions almost never reaches WRONG. That is the rule's
+known shape, not a new defect, but it is why a whole-word substitution retires
+`UNKNOWN` rather than red. The `bad >= 2` variant catches those words and
+accuses 859 of them on the same records - rejected as a verdict rule. It is a
+candidate for an advisory ("this word may not be the expected one"), never for
+red, once a same-build session can say which of the 859 are real.
+
+The coverage half of the stage did **not** ship. On 728 ayahs, with the app's
+own window `[arrival(N-1), arrival(N))`:
+
+| policy | mean coverage | crossings |
+|---|---|---|
+| shipped (all units) | 0.737 | - |
+| scored-only denominator | 0.751 | 9 down at `ADVANCE=0.60`, 2 down at `WEAK=0.40`, 40 up at `STRONG=0.85`, 20 up at `JUMP=0.92` |
+| unmatched advisory freed | 0.802 | 109 up at 0.85, 42 up at 0.92, 5 up at 0.60, no down |
+
+Strict scored-only coverage is not a fix: it makes a few more advances wait and
+a few more jumps fire, with no net gain. Freeing unmatched advisory units lifts
+the mean but changes 109 strong advances and 42 jumps on a reconstruction, which
+is too permissive to ship without a same-build shadow. Coverage and
+`wordCoverage` are unchanged; only the verdict rule moved.
+
+`twin.py --policy idgham_final` now changes 8 words, all `UNKNOWN -> CORRECT`,
+with 0 new WRONG and 0 WRONG removed: the 7 idgham WRONG removals it used to
+measure are subsumed by the scored rule. It remains a candidate, not shipped.

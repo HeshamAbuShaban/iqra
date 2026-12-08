@@ -357,6 +357,27 @@ def madd_equivalent(a, b):
     return ca is not None and ca == _madd_class(b)
 
 
+def is_advisory(u):
+    """True when a unit's expected form may never carry a WRONG verdict.
+
+    Madd length, the idgham merge material, the qalqalah mark, ghunnah and a
+    geminate meem/nun are sounds the engine cannot fairly grade: the table
+    asserts one form or length, the reciter may lawfully choose another, and
+    the recogniser may lose the colour without the word being wrong. They stay
+    evidence that the word was UTTERED, never the contradiction that makes it
+    red. `u` may be a raw table unit or a canonical `<madd-*>` key, so every
+    harness can pass the reference form it already holds.
+    """
+    if _madd_class(u) is not None or u.startswith("<madd-"):
+        return True
+    if "\u06fe" in u or "\u0687" in u or "\u06ba" in u:
+        return True
+    body = u
+    while body and body[-1] in "\u064e\u064f\u0650\u0652\u0651\u0670\u0640":
+        body = body[:-1]
+    return len(body) >= 2 and len(set(body)) == 1 and body[0] in "\u0645\u0646"
+
+
 def wrong_at_madd(ref, wrong, unit_word, nwords):
     """Per word, True when its FIRST contradicted unit is a free-choice madd.
 
@@ -449,12 +470,14 @@ def unit_match_final(a, b):
 WRONG_MIN_HEARD = 0.80
 
 
-def statuses_from(matched, wrong, unit_word, nwords, emit_word=None):
-    """Per-word verdict. `emit_word` is accepted for diagnostics only; see the
-    SKIPPED branch for why the verdict does not depend on it."""
+def statuses_from(matched, wrong, ref, unit_word, nwords, emit_word=None):
+    """Per-word verdict. `ref` is the expected unit list (raw or canonical);
+    it decides which contradictions are ADVISORY and may never carry a WRONG.
+    `emit_word` is accepted for diagnostics only; see the SKIPPED branch for why
+    the verdict does not depend on it."""
     out = {}
     for wi in range(nwords):
-        tot = ok = bad = 0
+        tot = ok = bad = bad_scored = 0
         for k, owner in enumerate(unit_word):
             if owner != wi:
                 continue
@@ -463,6 +486,8 @@ def statuses_from(matched, wrong, unit_word, nwords, emit_word=None):
                 ok += 1
             if wrong[k]:
                 bad += 1
+                if not is_advisory(ref[k]):
+                    bad_scored += 1
         if tot == 0:
             v = "SKIPPED"
         elif ok == tot:
@@ -488,14 +513,19 @@ def statuses_from(matched, wrong, unit_word, nwords, emit_word=None):
             # DP fills every expectation slot whenever audio is available. `bad`
             # alone carries the distinction, which is why reverting the ordering
             # below drops skip detection from 29/29 to 0/29.
+            #
+            # A WRONG also needs a SCORED contradiction: an advisory unit (madd
+            # length, idgham material, qalqalah form, ghunnah) may make the word
+            # "uttered" but may never be the reason it is red.
             if bad > 0:
-                v = "WRONG" if ok >= tot * WRONG_MIN_HEARD else "UNKNOWN"
+                v = ("WRONG" if (bad_scored > 0 and ok >= tot * WRONG_MIN_HEARD)
+                     else "UNKNOWN")
             else:
                 v = "SKIPPED"      # barely covered, nothing substantive: not said
-        elif bad > 0 and ok >= tot * WRONG_MIN_HEARD:
-            v = "WRONG"          # contradicted, and most of the word was heard
+        elif bad_scored > 0 and ok >= tot * WRONG_MIN_HEARD:
+            v = "WRONG"          # a scored contradiction, most of the word heard
         elif bad > 0:
-            v = "UNKNOWN"        # contradicted, but too little of it was heard
+            v = "UNKNOWN"        # contradicted, but only advisory or too thin
         else:
             # Partly covered with nothing contradicted: no verdict. This used to
             # be WRONG, which made a skipped word paint its neighbour red.
@@ -594,6 +624,45 @@ def main():
     thin = 0
     detected_total = 0
     detected = 0
+
+    # Deterministic advisory-blame cases. A WRONG is an accusation; only a
+    # contradiction on a SCORED unit may carry one. These run before the clip
+    # loop so the gate exercises the rule even on a clip with no advisory word.
+    # The first two are the fault-injection pair: the shipped rule (bad > 0)
+    # returns WRONG on both, so a test that still passes with the rule reverted
+    # is not testing the rule.
+    _st = statuses_from(
+        [False, True, True, True, True], [True, False, False, False, False],
+        ["اا", "بِ", "سَ", "مِ", "رُ"], [0, 0, 0, 0, 0], 1)
+    if _st.get(0) != "UNKNOWN":
+        failures += 1
+        print("advisory madd, word otherwise heard: got %s, expected UNKNOWN" % _st)
+    _st = statuses_from(
+        [False, False] + [True] * 8, [True, True] + [False] * 8,
+        ["اا", "وو"] + ["بِ"] * 8, [0] * 10, 1)
+    if _st.get(0) != "UNKNOWN":
+        failures += 1
+        print("two advisory contradictions: got %s, expected UNKNOWN" % _st)
+    _st = statuses_from([False, False], [True, True], ["اا", "وو"], [0, 0], 1)
+    if _st.get(0) != "UNKNOWN":
+        failures += 1
+        print("advisory-only utterance: got %s, expected UNKNOWN" % _st)
+    _st = statuses_from(
+        [True, False, True, True, True], [False, True, False, False, False],
+        ["بِ", "سَ", "مِ", "رُ", "اا"], [0, 0, 0, 0, 0], 1)
+    if _st.get(0) != "WRONG":
+        failures += 1
+        print("scored contradiction: got %s, expected WRONG" % _st)
+    # 10 units: 8 heard, one advisory and one scored contradiction. The
+    # advisory unit must not mask the scored one.
+    _ref = ["بِ"] * 8 + ["اا", "سَ"]
+    _m = [True] * 8 + [False, False]
+    _w = [False] * 8 + [True, True]
+    _st = statuses_from(_m, _w, _ref, [0] * 10, 1)
+    if _st.get(0) != "WRONG":
+        failures += 1
+        print("advisory+scored: got %s, expected WRONG" % _st)
+
     for a in range(1, n_ayat + 1):
         ref, unit_word, nwords = exp[a]
         cov, s, ln = find_window(syms, ref)
@@ -618,7 +687,7 @@ def main():
         spans = word_spans(ref, unit_word, r2q, nwords)
 
         # --- case 1: clean
-        st = statuses_from(m0, w0, unit_word, nwords)
+        st = statuses_from(m0, w0, ref, unit_word, nwords)
         bad = [w for w, v in st.items() if v != "CORRECT"]
         total += nwords
         if bad:
@@ -637,7 +706,7 @@ def main():
                 continue
             mut = window[:lo] + window[hi:]
             m, wr, _r2q, ew, _h, _n = ALIGN(mut, ref, unit_word)
-            st = statuses_from(m, wr, unit_word, nwords, ew)
+            st = statuses_from(m, wr, ref, unit_word, nwords, ew)
             # Collateral means another word being ACCUSED - WRONG or SKIPPED.
             # UNKNOWN is the neutral reading and resolves to CORRECT as more
             # audio arrives, so demanding every other word be CORRECT here
@@ -709,7 +778,7 @@ def main():
                 continue
             mut = window[:lo] + repl + window[hi:]
             m, wr, _r2q, ew, _h, _n = ALIGN(mut, ref, unit_word)
-            st = statuses_from(m, wr, unit_word, nwords, ew)
+            st = statuses_from(m, wr, ref, unit_word, nwords, ew)
             tested += 1
             total += 1
             # UNKNOWN is the CORRECT reading here.
