@@ -2907,6 +2907,13 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         }
         lockedAyah = ayah
         lastLockMoveMs = System.currentTimeMillis()
+        // An explicit anchor outranks a handoff armed before it, and its
+        // pace/retreat budgets must not inherit the pre-anchor recitation.
+        handoffPageShown = false
+        handoffShowFrames = 0
+        intentHandoffAyah = 0
+        lastAdvanceAt = System.currentTimeMillis()
+        speechFramesSinceAdvance = 0
         rebaseSlice = true
         _activeVerse.value = ayah
         refreshWindow()
@@ -3078,6 +3085,11 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         if (page == pageNumber) return
         pageNumber = page
         _currentPage.value = page
+        // A pending anchor names one ayah on one page. Swiping away must
+        // drop it, or a later Recite starts on the old ayah while the page
+        // header names the new one.
+        val a = pendingAnchor
+        if (a != null && versePage[a] != page) pendingAnchor = null
     }
 
     private fun keyOf(w: MushafWord) = "${w.surah}:${w.verse}:${w.wordInVerse}"
@@ -3168,7 +3180,9 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         if (Mushaf.wordsForSurah(pages, s).isEmpty()) return
         loadSurah(s)
         if (verseWords.isEmpty()) return
-        lockedAyah = pendingAnchor ?: anchor
+        // A pending anchor belongs to the page it was set on. After a swipe it
+        // can name an ayah that is not here; the page is the truth then.
+        lockedAyah = pendingAnchor?.takeIf { versePage[it] == page } ?: anchor
         // Armed here, not left at 0: the pinned-lock escape measures elapsed time
         // since the lock last moved, and an un-armed timer reads as "motionless
         // since 1970", which would let the escape fire on the very first frame.

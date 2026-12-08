@@ -94,35 +94,44 @@ object Mushaf {
         return raw.replace(Regex("[\\s﻿]*[٠-٩١-٩]+$"), "")
     }
 
-    /** 0-based pager index of the first page that contains the given surah. */
-    fun firstPageOfSurah(pages: List<MushafPage>, surah: Int): Int {
+    // Both lookups below scan all 604 pages and every word. wordsForSurah runs
+    // on every jump and handoff, and firstPageOfSurah runs on every poll while
+    // the handoff page is latched; each call was O(mushaf). The index is built
+    // once per loaded pages list - identity is a safe key because load() is a
+    // singleton cache and hands back the same list.
+    private var indexSource: List<MushafPage>? = null
+    private var firstPage: Map<Int, Int> = emptyMap()
+    private var wordsBySurah: Map<Int, List<MushafWord>> = emptyMap()
+
+    private fun buildIndex(pages: List<MushafPage>) {
+        if (indexSource === pages) return
+        val first = HashMap<Int, Int>()
+        val words = HashMap<Int, MutableList<MushafWord>>()
         for (p in pages) {
             for (line in p.lines) {
-                if (line.type == "text") {
-                    for (w in line.words ?: emptyList()) {
-                        if (w.surah == surah) return p.page - 1
-                    }
-                } else if (line.type == "surah-header" && line.text != null) {
-                    // header text like "سورة البقرة" — map via surah list instead
+                if (line.type != "text") continue
+                for (w in line.words ?: emptyList()) {
+                    first.putIfAbsent(w.surah, p.page - 1)
+                    words.getOrPut(w.surah) { ArrayList() }.add(w)
                 }
             }
         }
-        return 0
+        firstPage = first
+        wordsBySurah = words
+        indexSource = pages
     }
 
-    /** All text words of a surah, in recitation order, for recognition alignment. */
+    /** 0-based pager index of the first page that contains the given surah. */
+    fun firstPageOfSurah(pages: List<MushafPage>, surah: Int): Int {
+        buildIndex(pages)
+        return firstPage[surah] ?: 0
+    }
+
+    /** All text words of a surah, in recitation order, for recognition alignment.
+     *  The returned list is shared and must be treated as read-only. */
     fun wordsForSurah(pages: List<MushafPage>, surah: Int): List<MushafWord> {
-        val out = ArrayList<MushafWord>()
-        for (p in pages) {
-            for (line in p.lines) {
-                if (line.type == "text") {
-                    for (w in line.words ?: emptyList()) {
-                        if (w.surah == surah) out.add(w)
-                    }
-                }
-            }
-        }
-        return out
+        buildIndex(pages)
+        return wordsBySurah[surah] ?: emptyList()
     }
 }
 

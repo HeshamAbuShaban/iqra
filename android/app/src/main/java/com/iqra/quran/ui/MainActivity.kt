@@ -1076,10 +1076,10 @@ fun App(
             // question this card should not answer on the reader's behalf.
             onTest = { _, _ -> screenName = "choose" },
             onResume = {
-                lastRead?.let { (s, p) ->
-                    vm.resumeLastRead()
-                    goReader(s, p, null)
-                }
+                // goReader carries the page; resumeLastRead would jump the
+                // engine first and the reader entry would jump again - two
+                // session boundaries for one tap.
+                lastRead?.let { (s, p) -> goReader(s, p, null) }
             },
         )
         is Screen.Live -> data?.let { d ->
@@ -1777,8 +1777,13 @@ fun ReaderScreen(
     // promises cannot happen. One-shot: consumed by the page-settled effect.
     var programmaticPage by remember { mutableIntStateOf(-1) }
 
+    // Only re-seat the reader when it is not already there. This effect
+    // re-runs after an activity recreation (locale, theme, process restore)
+    // with the same startPage, and jumpToPage is a session boundary: it
+    // stops a live recitation and clears its paint for a page the reader is
+    // already on.
     LaunchedEffect(startPage) {
-        if (startPage != null) vm.jumpToPage(startPage)
+        if (startPage != null && startPage != currentPage) vm.jumpToPage(startPage)
     }
     // ---- which page the reader should be on -----------------------------
     //
@@ -1884,13 +1889,33 @@ fun ReaderScreen(
         // Never turn out from under a drag. The pager reports a settled page
         // only between gestures, so an in-progress scroll means the reader's
         // finger owns this page; the effect re-runs when the drag settles.
-        if (!pagerState.isScrollInProgress && targetIdx != pagerState.currentPage) {
-            programmaticPage = target
-            pagerState.animateScrollToPage(targetIdx)
+        if (!pagerState.isScrollInProgress) {
+            if (targetIdx != pagerState.currentPage) {
+                // The app owns this move: drop any finger pin first, and say
+                // so before the scroll starts, so the scroll-in-progress
+                // effect cannot mistake it for a drag.
+                userPinnedPage = 0
+                userPinCeiling = 0
+                programmaticPage = target
+                // One hop for a long jump. Animating across the mushaf
+                // composes every page in between: each decodes a full-page
+                // bitmap into a four-entry cache, re-runs the glyph query,
+                // and can arm a spurious pin from an intermediate settle.
+                // A single page still animates, because that is a turn.
+                val far = targetIdx > pagerState.currentPage + 1 ||
+                    targetIdx < pagerState.currentPage - 1
+                if (far) {
+                    pagerState.scrollToPage(targetIdx)
+                    vm.saveLastRead(target)
+                } else {
+                    pagerState.animateScrollToPage(targetIdx)
+                }
+            } else {
+                // Saved only for a page actually shown: a retarget during an
+                // animation used to write a page the reader never saw.
+                vm.saveLastRead(target)
+            }
         }
-        // Saved as the page actually followed, not the lock's page, so "resume"
-        // reopens the page the reader was left on.
-        vm.saveLastRead(target)
     }
     // USER-driven page turn only. This effect also fires for programmatic
     // scrolls (scrollToPage from the lock, a search deep link, the handoff
@@ -1905,7 +1930,11 @@ fun ReaderScreen(
     // Set while the user's finger drives the pager. Settles back to false after
     // the page has changed, so one drag arms exactly one turn.
     LaunchedEffect(pagerState.isScrollInProgress) {
-        if (pagerState.isScrollInProgress) userTurned = true
+        // A scroll the app started is not a finger. Without this, an
+        // animation's intermediate pages read as user turns and pin the
+        // reader between the origin and the target - the backward-jump
+        // bounce.
+        if (pagerState.isScrollInProgress && programmaticPage == -1) userTurned = true
     }
     LaunchedEffect(pagerState.currentPage) {
         val page = pagerState.currentPage + 1
