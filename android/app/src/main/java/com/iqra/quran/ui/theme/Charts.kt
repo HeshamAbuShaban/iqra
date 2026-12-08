@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -122,15 +123,18 @@ fun TrendLine(
 
     Canvas(modifier.then(scrubMod)) {
         if (points.isEmpty() || yMax <= yMin) return@Canvas
+        // A 16 px strip under the plot belongs to the date labels, so they do
+        // not sit on the bars or the axis minimum.
+        val plotH = (size.height - 16f).coerceAtLeast(1f)
         fun mapY(v: Float): Float {
             val t = ((v - yMin) / (yMax - yMin)).coerceIn(0f, 1f)
-            return size.height - t * size.height
+            return plotH - t * plotH
         }
 
         if (grid > 0) {
             repeat(grid) { i ->
                 val t = i / (grid - 1f).coerceAtLeast(1f)
-                val y = size.height * t
+                val y = plotH * t
                 drawLine(
                     gridColor, Offset(0f, y), Offset(size.width, y),
                     strokeWidth = 1f,
@@ -143,7 +147,10 @@ fun TrendLine(
                     else gv.toInt().toString() + gridSuffix,
                     gridStyle,
                 )
-                drawText(txt, topLeft = Offset(size.width - txt.size.width, y - txt.size.height - 1f))
+                drawText(
+                    txt,
+                    topLeft = Offset(size.width - txt.size.width - 9f, y - txt.size.height - 1f),
+                )
             }
         }
 
@@ -151,11 +158,11 @@ fun TrendLine(
             val maxB = bars.max().coerceAtLeast(1f)
             val w = size.width / bars.size
             bars.forEachIndexed { i, v ->
-                val h = (v / maxB) * size.height * 0.28f
+                val h = (v / maxB) * plotH * 0.28f
                 if (h > 0.5f) {
                     drawRoundRect(
                         barColor,
-                        topLeft = Offset(i * w + w * 0.22f, size.height - h),
+                        topLeft = Offset(i * w + w * 0.22f, plotH - h),
                         size = Size(w * 0.56f, h),
                         cornerRadius = CornerRadius(w * 0.2f),
                     )
@@ -166,7 +173,10 @@ fun TrendLine(
         // trendX hands us 0..1; the canvas wants pixels. Raw, the whole line
         // lived inside the leftmost pixel - "the charts look broken" since the
         // day they shipped, and the complaint was right.
-        val pts = points.map { Offset(it.x * size.width, mapY(it.y) * sweep + size.height * (1f - sweep)) }
+        // Six px of right inset keep the end ring inside the canvas instead
+        // of half-clipped by its edge.
+        val plotW = (size.width - 6f).coerceAtLeast(1f)
+        val pts = points.map { Offset(it.x * plotW, mapY(it.y) * sweep + plotH * (1f - sweep)) }
         if (pts.size == 1) {
             drawCircle(line, 5f, pts[0])
             return@Canvas
@@ -175,8 +185,8 @@ fun TrendLine(
         val line_ = smoothPath(pts)
         val area = Path().apply {
             addPath(line_)
-            lineTo(pts.last().x, size.height)
-            lineTo(pts.first().x, size.height)
+            lineTo(pts.last().x, plotH)
+            lineTo(pts.first().x, plotH)
             close()
         }
         drawPath(
@@ -205,11 +215,13 @@ fun TrendLine(
             val lbl = points[i].label
             if (lbl.isEmpty()) return@forEach
             val txt = measurer.measure(lbl, gridStyle)
-            val x = (pts[i].x * size.width - txt.size.width / 2f)
-                .coerceIn(0f, size.width - txt.size.width)
-            // The top corners: the bottom is the bars' ground, and a date
-            // printed inside a bar was one more floating value.
-            drawText(txt, topLeft = Offset(x, 2f))
+            // pts[i].x is already a pixel. Multiplying by the width again put
+            // both end labels hard against the canvas edges.
+            val x = (pts[i].x - txt.size.width / 2f)
+                .coerceIn(0f, (size.width - txt.size.width).coerceAtLeast(0f))
+            // Dates sit under the plot. At the top they collided with the
+            // axis maximum, which is drawn in the same corner.
+            drawText(txt, topLeft = Offset(x, plotH + 2f))
         }
 
         val at = scrubX
@@ -217,13 +229,13 @@ fun TrendLine(
             val i = ((at / size.width) * (pts.size - 1))
                 .toInt().coerceIn(0, pts.size - 1)
             val p = pts[i]
-            drawLine(gridColor, Offset(p.x, 0f), Offset(p.x, size.height), 1.2f)
+            drawLine(gridColor, Offset(p.x, 0f), Offset(p.x, plotH), 1.2f)
             drawCircle(line, 4.5f, p)
             scrub(i)?.let { value ->
                 val t = measurer.measure(value, gridStyle)
                 val tx = (p.x - t.size.width / 2f)
                     .coerceIn(0f, (size.width - t.size.width).coerceAtLeast(0f))
-                drawText(t, topLeft = Offset(tx, size.height - t.size.height - 2f))
+                drawText(t, topLeft = Offset(tx, 2f))
             }
         }
     }
@@ -325,6 +337,10 @@ fun ActivityHeatmap(
     modifier: Modifier = Modifier,
     cell: androidx.compose.ui.unit.Dp = 11.dp,
     gap: androidx.compose.ui.unit.Dp = 3.dp,
+    /** A day the caller wants marked, usually the one its readout names. */
+    selected: Long? = null,
+    /** Called with the day key under a tap. Null leaves the grid read-only. */
+    onPick: ((Long) -> Unit)? = null,
 ) {
     val measurer = rememberTextMeasurer()
     val monthStyle = TextStyle(fontSize = 9.sp, color = frame)
@@ -336,14 +352,41 @@ fun ActivityHeatmap(
             ?: java.util.Locale.getDefault()
     ).shortMonths
 
-    Canvas(modifier) {
+    // The grid is a control as well as a picture: a tap names the day it
+    // covers. Before this the cells described a volume the reader could not
+    // look up, so "darker means more" was the end of the sentence.
+    val grid = Modifier.pointerInput(days, weeks, cell, gap, onPick) {
+        if (onPick == null) return@pointerInput
+        detectTapGestures { at ->
+            val cs = cell.toPx()
+            val gp = gap.toPx()
+            val weekW = cs + gp
+            val totalW = weeks * weekW - gp
+            val x0 = size.width - totalW
+            val top = 11.dp.toPx()
+            if (at.x < x0 || at.y < top) return@detectTapGestures
+            val w = ((at.x - x0) / weekW).toInt()
+            val d = ((at.y - top) / weekW).toInt()
+            if (w !in 0 until weeks || d !in 0 until 7) return@detectTapGestures
+            val idx = days.size - weeks * 7 + w * 7 + d
+            if (idx in days.indices && days[idx] <= todayKey) onPick(days[idx])
+        }
+    }
+    Canvas(if (onPick != null) modifier.then(grid) else modifier) {
         val cs = cell.toPx()
         val gp = gap.toPx()
-        val weekW = cs * 7 + gp * 8
-        val totalW = weeks * weekW
+        // One step per week and one per day. The old step was a whole week
+        // (7 cells + 8 gaps) for the column and the same step again for the
+        // day inside it, so columns sat seven weeks apart and a phone showed
+        // one diagonal sliver of the calendar.
+        val weekW = cs + gp
+        val totalW = weeks * weekW - gp
         // Right-align so the newest week is at the right edge and the grid grows
         // leftwards as history accumulates, instead of shifting every time.
         val x0 = size.width - totalW
+        // Month names sit above the first row. They used to be drawn at y=-10
+        // and were clipped away by the canvas, so the labels never appeared.
+        val top = 11.dp.toPx()
         val maxV = volume.values.maxOrNull()?.coerceAtLeast(1) ?: 1
 
         fun dayAt(week: Int, weekday: Int): Long? {
@@ -367,10 +410,12 @@ fun ActivityHeatmap(
         var lastMonthX = -1f
         for (w in 0 until weeks) {
             for (d in 0 until 7) {
-                val x = x0 + w * weekW + d * (cs + gp)
-                val y = d * (cs + gp)
+                val x = x0 + w * weekW
+                val y = top + d * weekW
                 val k = dayAt(w, d)
-                if (k == null) {
+                // Days after today hold no session. Drawn as blanks so today
+                // keeps its real weekday row instead of sliding to the bottom.
+                if (k == null || k > todayKey) {
                     drawRoundRect(
                         empty.copy(alpha = empty.alpha * 0.35f),
                         Offset(x, y), Size(cs, cs),
@@ -390,6 +435,12 @@ fun ActivityHeatmap(
                         CornerRadius(cs * 0.28f), style = Stroke(width = 1.5f),
                     )
                 }
+                if (k == selected && k != todayKey) {
+                    drawRoundRect(
+                        accent, Offset(x - 1.5f, y - 1.5f), Size(cs + 3f, cs + 3f),
+                        CornerRadius(cs * 0.28f), style = Stroke(width = 2f),
+                    )
+                }
                 // Month label on the first day of a new month, when there is room.
                 val mm = ((k / 100) % 100).toInt()
                 if (d == 0 && mm != lastMonth && x > x0 + 2f) {
@@ -397,7 +448,7 @@ fun ActivityHeatmap(
                     // يناير, not Jan.
                     val nm = monthNames.getOrNull(mm - 1)
                     if (nm != null && x - lastMonthX > 26f) {
-                        drawText(measurer.measure(nm, monthStyle), topLeft = Offset(x, -10f))
+                        drawText(measurer.measure(nm, monthStyle), topLeft = Offset(x, 0f))
                         lastMonth = mm
                         lastMonthX = x
                     }

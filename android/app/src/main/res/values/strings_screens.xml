@@ -72,11 +72,39 @@
 
     <!-- ===== PracticeScreen ===== -->
     <string name="practice_title">Practice</string>
+    <string name="practice_header_sub">%1$s sessions · %2$s words judged</string>
     <string name="practice_footnote">Accuracy counts words the engine judged. Words it never heard are shown separately.</string>
     <string name="practice_empty_title">Nothing practised yet</string>
     <string name="practice_empty_body">Recite a passage from memory and it will appear here - how much you got right, which ayat are slow, and which words keep slipping.</string>
     <string name="practice_words_judged">words judged</string>
     <string name="practice_all_time">all time</string>
+    <string name="studio_tab_now">Now</string>
+    <string name="studio_tab_trends">Trends</string>
+    <string name="studio_tab_quran">Qur\'an</string>
+    <string name="studio_week_words">This week</string>
+    <string name="studio_week_words_sub">words judged · 7 days</string>
+    <string name="studio_calendar_title">Practice calendar</string>
+    <string name="studio_calendar_window">%1$s weeks</string>
+    <string name="practice_no_session">no session</string>
+    <string name="studio_day_clarity">%1$s%% clarity</string>
+    <string name="studio_day_empty">No judged words this day. That is not a zero.</string>
+    <string name="studio_less">less</string>
+    <string name="studio_more">more</string>
+    <string name="studio_tap_day">tap a day</string>
+    <string name="studio_coverage_title">Qur\'an coverage</string>
+    <string name="studio_coverage_sub">%1$s surahs started · %3$s of %2$s ayat reached</string>
+    <string name="studio_coverage_legend_started">started</string>
+    <string name="studio_coverage_legend_unopened">unopened</string>
+    <string name="studio_tap_surah">tap a surah</string>
+    <string name="studio_coverage_none">No surah started yet.</string>
+    <string name="studio_coverage_untouched">not started</string>
+    <string name="studio_clarity_short">%1$s%% clarity</string>
+    <string name="plan_age">%1$s days ago</string>
+    <string name="plan_today">today</string>
+    <string name="studio_coverage_hint">One square is one surah. Deeper means more words judged, not a higher score. Tap a square to see its clarity and sessions.</string>
+    <string name="plan_hint">Rank = misses × (1 + ln(1 + days since the last miss)). A fresh slip outranks nothing; an old one climbs.</string>
+    <string name="practice_show_all">Show %1$s more</string>
+    <string name="practice_show_less">Show less</string>
     <string name="studio_clarity">Clarity</string>
     <string name="studio_clarity_sub">of decided words correct</string>
     <string name="studio_ayat_done">Ayat completed</string>
@@ -98,6 +126,7 @@
     <string name="studio_engine_lab_open">Open the latest report</string>
     <string name="studio_engine_lab_empty">No advisory was recorded in the retained sessions.</string>
     <string name="studio_engine_lab_words">%1$s words</string>
+    <string name="studio_engine_lab_rate">%1$s words · %2$s /1k</string>
     <string name="practice_streak_day">day in a row</string>
     <string name="practice_streak_days">days in a row</string>
     <string name="practice_streak_best">best %1$s</string>
@@ -130,7 +159,7 @@
     <string name="practice_ayah_n">ayah %1$s</string>
     <string name="practice_word_ref">%1$s %2$s</string>
     <string name="plan_title">The revision plan</string>
-    <string name="plan_sub">from your recorded misses - the stalest first</string>
+    <string name="plan_sub">weighted by misses and time since the last one</string>
     <string name="plan_ayah">ayah %1$s</string>
     <string name="plan_misses">%1$s misses</string>
     <string name="practice_recent_title">Recent sessions</string>
@@ -141,7 +170,7 @@
     <string name="practice_delete_body">Its record and its audio are removed from this phone. This cannot be undone.</string>
     <string name="practice_delete_yes">Delete</string>
     <string name="practice_delete_no">Keep</string>
-    <string name="practice_group_meta">%1$d words · %2$d misses</string>
+    <string name="practice_group_meta">%1$s words · %2$s misses</string>
     <string name="home_session_fallback">Session</string>
     <string name="practice_row_session">Session · %1$s</string>
     <string name="practice_row_words_of">%1$s of %2$s words</string>
