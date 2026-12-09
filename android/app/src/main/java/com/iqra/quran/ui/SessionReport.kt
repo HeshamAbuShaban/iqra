@@ -2,7 +2,6 @@ package com.iqra.quran.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,14 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.res.stringResource
 import com.iqra.quran.R
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -43,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +59,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.iqra.quran.ui.theme.IqraShape
+import androidx.compose.foundation.border
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -325,6 +334,7 @@ fun SessionReportScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item { VerdictCard(r, c) }
+                item { AyahTraceCard(r, data, c, wavFile != null, playingKey, hear, onOpenConsole) }
                 // Full session-sound dashboard. Keep the long report short;
                 // audio + recitation log move to their own page.
                 if (r.audioFile != null) {
@@ -514,10 +524,14 @@ private fun DetailLine(c: IqraColors, k: String, v: String) {
 
 @Composable
 private fun Panel(c: IqraColors, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(c.surface).padding(16.dp),
-    ) { content() }
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = IqraShape.card,
+        colors = CardDefaults.cardColors(containerColor = c.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) { content() }
+    }
 }
 
 /**
@@ -1383,6 +1397,355 @@ private fun applyPlayerSettings(
 }
 
 /**
+ * The recitation itself, coloured as the engine judged it — the one view
+ * every other card in this report is summarising.
+ *
+ * The mushaf words of each ayah are printed in mushaf order with the
+ * record's own verdict on each index: a WRONG word in wordBad, an UNKNOWN
+ * or SKIPPED word muted, a CORRECT word (or a word with no row) in plain
+ * ink. That plain ink is deliberate — colouring every correct word would
+ * make the page a traffic light, and CORRECT is the default the reader
+ * already has.
+ *
+ * A word is tappable, and the tap opens [WordEvidence] — blame position,
+ * kind split, the heard symbols around the decision, the clip, and the
+ * road to the console — the same evidence the recitation log carries for
+ * that row, rendered once. A word the record holds no decided row for
+ * says so, rather than inheriting its neighbour's verdict.
+ *
+ * Advisory words keep their verdict's colour and gain only a gold
+ * underline: "the engine noticed, and did not accuse".
+ *
+ * A repeat decision writes a second row for the same key, so the LAST
+ * row per key is the face shown — the one the engine finally held.
+ */
+@Composable
+private fun AyahTraceCard(
+    r: PracticeLog.Record,
+    data: QuranData,
+    c: IqraColors,
+    audioAvailable: Boolean,
+    playingKey: String?,
+    hear: (String, Int, Int) -> Unit,
+    onOpenConsole: () -> Unit,
+) {
+    var wrongOnly by remember { mutableStateOf(false) }
+    var shown by remember { mutableIntStateOf(8) }
+    var openKey by remember { mutableStateOf<String?>(null) }
+
+    val byKey = remember(r) { r.wordRows.associateBy { it.key } }
+    val noteKeys = remember(r) { r.advisories.map { it.key }.toSet() }
+    val ayahKeys = remember(r) {
+        buildList {
+            val seen = HashSet<String>()
+            r.wordRows.forEach { w ->
+                val k = w.key.substringBeforeLast(':')
+                if (seen.add(k)) add(k)
+            }
+            r.perAyah.keys.forEach { k -> if (seen.add(k)) add(k) }
+        }.sortedWith(
+            compareBy(
+                { it.substringBefore(':').toIntOrNull() ?: 0 },
+                { it.substringAfter(':').toIntOrNull() ?: 0 },
+            )
+        )
+    }
+    fun ayahHasWrong(k: String) = byKey.values.any { w ->
+        w.key.substringBeforeLast(':') == k && w.st == "WRONG" && w.wt != null &&
+            byKey[w.key] === w
+    }
+    val hasWrong = remember(ayahKeys, byKey) { ayahKeys.any { ayahHasWrong(it) } }
+    val visible = if (wrongOnly) ayahKeys.filter { ayahHasWrong(it) } else ayahKeys
+    val slice = visible.take(shown)
+    val openRow = openKey?.let { byKey[it] }
+
+    Panel(c) {
+        Text(stringResource(R.string.report_trace_title), fontSize = 13.sp, color = c.ink,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        Spacer(Modifier.height(3.dp))
+        Text(
+            stringResource(R.string.report_trace_showing, n(slice.size), n(visible.size)) +
+                " · " + stringResource(R.string.report_trace_sub),
+            fontSize = 11.sp, lineHeight = 15.sp, color = c.inkFaint,
+        )
+        if (hasWrong) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = wrongOnly,
+                    onClick = { wrongOnly = true; shown = 8 },
+                    label = { Text(stringResource(R.string.report_trace_wrong_only)) },
+                )
+                FilterChip(
+                    selected = !wrongOnly,
+                    onClick = { wrongOnly = false; shown = 8 },
+                    label = { Text(stringResource(R.string.report_trace_all)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        slice.forEach { ayahKey ->
+            val s = ayahKey.substringBefore(':').toIntOrNull() ?: 0
+            val a = ayahKey.substringAfter(':').toIntOrNull() ?: 0
+            val words = data.getVerse(s, a)?.textClean
+                ?.split(Regex("\\s+"))?.filter { it.isNotEmpty() } ?: emptyList()
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                Text(
+                    (data.surahInfo(s)?.displayName(LocalConfiguration.current)
+                        ?: stringResource(R.string.report_surah_fallback, n(s))) +
+                        " · " + stringResource(R.string.report_ayah_n, n(a)),
+                    fontSize = 10.sp, color = c.inkFaint,
+                    modifier = Modifier.weight(1f),
+                )
+                val counts = r.perAyah[ayahKey]
+                if (counts != null) {
+                    val mark = buildString {
+                        if ((counts.getOrNull(0) ?: 0) > 0) append("${n(counts[0])}✓ ")
+                        if ((counts.getOrNull(1) ?: 0) > 0) append("${n(counts[1])}✕ ")
+                        if ((counts.getOrNull(3) ?: 0) > 0) append("?${n(counts[3])}")
+                    }.trim()
+                    if (mark.isNotEmpty()) {
+                        Text(mark, fontSize = 10.sp, color = c.inkFaint,
+                            fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+            if (words.isEmpty()) {
+                Text(
+                    stringResource(R.string.report_no_text, n(s), n(a)),
+                    fontSize = 12.sp, color = c.inkFaint,
+                )
+            } else {
+                val annotated = buildAnnotatedString {
+                    words.forEachIndexed { i, word ->
+                        val key = "$s:$a:${i + 1}"
+                        val row = byKey[key]
+                        val colour = when (row?.st) {
+                            "WRONG" -> c.wordBad
+                            "UNKNOWN", "SKIPPED" -> c.wordUnknown
+                            else -> c.ink
+                        }
+                        pushStringAnnotation("word", key)
+                        withStyle(
+                            SpanStyle(
+                                color = colour,
+                                textDecoration = if (key in noteKeys)
+                                    androidx.compose.ui.text.style.TextDecoration.Underline
+                                else androidx.compose.ui.text.style.TextDecoration.None,
+                            )
+                        ) { append(word) }
+                        pop()
+                        append(" ")
+                    }
+                }
+                var layout by remember(annotated) { mutableStateOf<TextLayoutResult?>(null) }
+                Text(
+                    text = annotated,
+                    style = androidx.compose.ui.text.TextStyle(
+                        fontFamily = quranFont, fontSize = 19.sp, lineHeight = 30.sp,
+                        textDirection = TextDirection.Rtl,
+                    ),
+                    onTextLayout = { layout = it },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                        .pointerInput(annotated) {
+                            detectTapGestures { pos ->
+                                val offset = layout?.getOffsetForPosition(pos) ?: return@detectTapGestures
+                                annotated.getStringAnnotations("word", offset, offset)
+                                    .firstOrNull()?.let { ann ->
+                                        openKey = if (openKey == ann.item) null else ann.item
+                                    }
+                            }
+                        },
+                )
+            }
+            val ok = openKey
+            if (ok != null && ok.substringBeforeLast(':') == ayahKey) {
+                val row = openRow
+                if (row != null && row.wt != null) {
+                    WordEvidence(r, data, c, row, audioAvailable, playingKey, hear, onOpenConsole)
+                } else {
+                    val idx = ok.substringAfterLast(':').toIntOrNull() ?: 0
+                    val expected = words.getOrNull(idx - 1)
+                    Column(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                            .clip(RoundedCornerShape(14.dp)).background(c.ground)
+                            .padding(horizontal = 11.dp, vertical = 9.dp),
+                    ) {
+                        if (expected != null) {
+                            Text(expected, fontSize = 17.sp, fontFamily = quranFont, color = c.ink)
+                            Spacer(Modifier.height(3.dp))
+                        }
+                        Text(
+                            stringResource(R.string.report_trace_no_row),
+                            fontSize = 11.sp, color = c.inkFaint,
+                        )
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+            Spacer(Modifier.height(12.dp))
+        }
+        if (visible.size > slice.size) {
+            TextButton(onClick = { shown += 8 }) {
+                Text(
+                    stringResource(R.string.report_trace_show_more) +
+                        " · " + stringResource(R.string.report_trace_showing, n(visible.size - slice.size), n(visible.size)),
+                    color = c.accent, fontSize = 12.sp,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The evidence for one decided word — the single rendering the trace and
+ * the log share.
+ */
+@Composable
+private fun WordEvidence(
+    r: PracticeLog.Record,
+    data: QuranData,
+    c: IqraColors,
+    row: PracticeLog.Record.WordRow,
+    audioAvailable: Boolean,
+    playingKey: String?,
+    hear: (String, Int, Int) -> Unit,
+    onOpenConsole: () -> Unit,
+) {
+    val parts = row.key.split(":")
+    val s = parts.getOrNull(0)?.toIntOrNull() ?: 0
+    val a = parts.getOrNull(1)?.toIntOrNull() ?: 0
+    val idx = parts.getOrNull(2)?.toIntOrNull() ?: 0
+    val expected = data.getVerse(s, a)?.textClean
+        ?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }?.getOrNull(idx - 1)
+    val isWrong = row.st == "WRONG"
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            .clip(RoundedCornerShape(14.dp)).background(c.ground)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when (row.st) { "CORRECT" -> "✓"; "WRONG" -> "✕"; "UNKNOWN" -> "?"; else -> "—" },
+                fontSize = 13.sp,
+                color = when (row.st) {
+                    "CORRECT" -> c.wordGood
+                    "WRONG" -> c.wordBad
+                    "UNKNOWN" -> c.inkMuted
+                    else -> c.inkFaint
+                },
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            Text(
+                expected ?: stringResource(R.string.report_no_text, n(s), n(a)),
+                fontSize = 17.sp, fontFamily = quranFont,
+                color = if (isWrong) c.wordBad else c.ink,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                (row.wa ?: row.wt)?.let {
+                    stringResource(R.string.report_decided_at, f("%.1fs", it / 1000f))
+                } ?: "—",
+                fontSize = 10.sp, color = c.inkFaint, fontFamily = FontFamily.Monospace,
+            )
+        }
+        Text(
+            "$s:$a:${n(idx)}",
+            fontSize = 10.sp, color = c.inkFaint, fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        if (row.key in r.advisories.map { it.key }.toSet()) {
+            Text(
+                stringResource(R.string.report_trace_advisory),
+                fontSize = 10.sp, color = c.gold,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+        if (isWrong) {
+            if (row.wu != null) {
+                Text(
+                    when {
+                        row.wu == 0 -> stringResource(R.string.report_blame_first)
+                        r.v < 2 -> stringResource(R.string.report_blame_past_first)
+                        row.wu >= 1000 -> stringResource(R.string.report_blame_last)
+                        row.wu <= 500 -> stringResource(R.string.report_blame_half1)
+                        else -> stringResource(R.string.report_blame_half2)
+                    },
+                    fontSize = 10.sp, color = c.inkFaint,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            if (row.wunits != null && row.wunits > 0) {
+                val sub = row.wsub ?: -1
+                val miss = row.wmiss ?: 0
+                if (sub > 0) {
+                    Text(
+                        if (miss > 0) stringResource(R.string.report_mistake_shape, n(sub), n(row.wunits), n(miss))
+                        else stringResource(R.string.report_mistake_shape_clean, n(sub), n(row.wunits)),
+                        fontSize = 10.sp, color = c.inkFaint,
+                    )
+                }
+            }
+        }
+        if (row.wt != null && r.emMs.isNotEmpty()) {
+            val heard = ArrayList<String>()
+            for (i in r.emMs.indices) {
+                if (r.emMs[i] >= row.wt - 2500 && r.emMs[i] <= row.wt + 250 && i < r.emissions.size) {
+                    heard.add(r.emissions[i])
+                }
+            }
+            val shownHeard = heard.take(12).joinToString(" ") + if (heard.size > 12) " …" else ""
+            if (shownHeard.isNotEmpty()) {
+                Row(Modifier.padding(top = 5.dp)) {
+                    Text(
+                        stringResource(R.string.report_heard),
+                        fontSize = 10.sp, color = c.inkFaint,
+                        modifier = Modifier.width(64.dp).padding(top = 3.dp),
+                    )
+                    Text(
+                        shownHeard,
+                        fontSize = 15.sp, color = c.inkMuted, fontFamily = quranFont,
+                        style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Rtl),
+                    )
+                }
+            }
+        }
+        if (audioAvailable && row.wt != null) {
+            val key = "w:" + row.key
+            val into = ((row.wt - 2500) - (r.audioStartMs - r.startedAt)).toInt().coerceAtLeast(0)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 7.dp),
+            ) {
+                IconButton(onClick = { hear(key, into, 2600) }, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        if (playingKey == key) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        if (playingKey == key) stringResource(R.string.report_stop_clip)
+                        else stringResource(R.string.report_hear_clip),
+                        tint = c.accent, modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(R.string.report_full_alignment),
+                    fontSize = 11.sp, color = c.accent,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .clickable { onOpenConsole() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (row.wt == null) {
+            Text(
+                stringResource(R.string.report_no_time),
+                fontSize = 10.sp, color = c.inkFaint,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/**
  * Where in their words the blame landed, on a v2 record - the card the
  * binary writer made impossible. A charge on the first letter reads
  * differently from one at the last: the first is "wrong word or wrong
@@ -1480,26 +1843,34 @@ private fun RecitationLogCard(
     // The drill-down: one wrong word unfolds its evidence at a time - the
     // list stays scannable, the proof one tap deep. (توسيعًا وتدليلًا)
     var openKey by remember { mutableStateOf<String?>(null) }
-    val timedAll = r.wordRows.filter { it.wt != null }.sortedBy { it.wa ?: it.wt }
-    val untimedAll = r.wordRows.filter { it.wt == null }
+    // A repeat decision writes a second row for the same key; the log shows
+    // the face the engine finally held - the same one the trace colours.
+    val deduped = r.wordRows.associateBy { it.key }.values.toList()
+    val timedAll = deduped.filter { it.wt != null }.sortedBy { it.wa ?: it.wt }
+    val untimedAll = deduped.filter { it.wt == null }
     val timed = if (wrongOnly) timedAll.filter { it.st == "WRONG" } else timedAll
     val untimed = if (wrongOnly) untimedAll.filter { it.st == "WRONG" } else untimedAll
-    val rows = if (expanded) timed + untimed else (timed.take(24) + untimed.take(6))
+    var logShown by remember { mutableIntStateOf(30) }
+    val allRows = timed + untimed
+    val rows = if (expanded) allRows else allRows.take(logShown)
 
     Panel(c) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.report_log_title), fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp)
                 Text(
-                    stringResource(R.string.report_log_subtitle, n(r.wordRows.size)),
+                    stringResource(R.string.report_log_subtitle, n(deduped.size)),
                     fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
                 )
             }
-            if (r.wordRows.size > rows.size || (timed.size + untimed.size) > 30) {
-                TextButton(onClick = { expanded = !expanded }) {
+            if (allRows.size > rows.size) {
+                TextButton(onClick = {
+                    if (expanded) { expanded = false; logShown = 30 }
+                    else logShown += 30
+                }) {
                     Text(
                         if (expanded) stringResource(R.string.report_show_first)
-                        else stringResource(R.string.report_show_all),
+                        else stringResource(R.string.report_log_more, n(allRows.size - rows.size)),
                         fontSize = 11.sp, color = c.accent,
                     )
                 }
@@ -1518,7 +1889,7 @@ private fun RecitationLogCard(
         // split of zero cannot belong to a WRONG verdict, so such rows count
         // as neither and keep their position line alone.
         if (wrongOnly) {
-            val wrongRows = r.wordRows.filter { it.st == "WRONG" && (it.wsub ?: 0) > 0 && (it.wunits ?: 0) > 0 }
+            val wrongRows = deduped.filter { it.st == "WRONG" && (it.wsub ?: 0) > 0 && (it.wunits ?: 0) > 0 }
             if (wrongRows.isNotEmpty()) {
                 val swaps = wrongRows.count { (it.wmiss ?: 0) == 0 }
                 val withMiss = wrongRows.count { (it.wmiss ?: 0) > 0 }
@@ -1530,8 +1901,7 @@ private fun RecitationLogCard(
             }
         }
         Spacer(Modifier.height(10.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
-            itemsIndexed(rows) { _, row ->
+        rows.forEach { row ->
                 val parts = row.key.split(":")
                 val surah = parts.getOrNull(0)?.toIntOrNull() ?: 0
                 val ayah = parts.getOrNull(1)?.toIntOrNull() ?: 0
@@ -1567,13 +1937,13 @@ private fun RecitationLogCard(
                             )
                         }
                         Text(
-                            ((row.wa ?: row.wt)?.let { java.lang.String.format(java.util.Locale.US, "%.1f s", it / 1000f) } ?: "—") +
-                                " · " + surah + ":" + ayah,
+                            ((row.wa ?: row.wt)?.let { stringResource(R.string.report_decided_at, f("%.1fs", it / 1000f)) } ?: "—") +
+                                " · " + ltr("${n(surah)}:${n(ayah)}"),
                             fontSize = 10.sp, color = c.inkFaint,
                             fontFamily = FontFamily.Monospace,
                         )
                     }
-                    return@itemsIndexed
+                    return@forEach
                 }
 
                 // A wrong word: a recessed row that OPENS. Collapsed, it says
@@ -1581,10 +1951,10 @@ private fun RecitationLogCard(
                 // ref. Open, it lays out the evidence: where the blame sat,
                 // the kind split, the expected against the heard, the clip of
                 // the moment, and the road to the full alignment.
+                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 3.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(c.ground)
                         .clickable { openKey = if (isOpen) null else row.key }
@@ -1619,141 +1989,20 @@ private fun RecitationLogCard(
                         )
                     }
                     Text(
-                        (row.wt?.let { java.lang.String.format(java.util.Locale.US, "%.1f s", it / 1000f) } ?: "—") +
-                            " · " + surah + ":" + ayah,
+                        (row.wt?.let { stringResource(R.string.report_decided_at, f("%.1fs", it / 1000f)) } ?: "—") +
+                            " · " + ltr("${n(surah)}:${n(ayah)}"),
                         fontSize = 10.sp, color = c.inkFaint,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.padding(top = 2.dp),
                     )
 
-                    if (isOpen) {
-                        Spacer(Modifier.height(7.dp))
-                        // For a wrong word, where the mismatch began - the
-                        // same bands device_blame uses. Only a v2 record may
-                        // claim the last letter or a half: v1's `wu` was
-                        // binary, and 1000 meant merely "past the first unit"
-                        // - rendering that as a position invented one.
-                        if (row.wu != null) {
-                            Text(
-                                when {
-                                    row.wu == 0 -> stringResource(R.string.report_blame_first)
-                                    r.v < 2 -> stringResource(R.string.report_blame_past_first)
-                                    row.wu >= 1000 -> stringResource(R.string.report_blame_last)
-                                    row.wu <= 500 -> stringResource(R.string.report_blame_half1)
-                                    else -> stringResource(R.string.report_blame_half2)
-                                },
-                                fontSize = 10.sp, color = c.inkFaint,
-                            )
-                        }
-                        // WHAT KIND of mistake charged the word. Absent on
-                        // records that predate the split. A split with zero
-                        // substituted units cannot belong to a WRONG verdict
-                        // (bad > 0 is the rule that claims it), so such a row
-                        // shows no contradiction under its own red.
-                        if (row.wunits != null && row.wunits > 0) {
-                            val sub2 = row.wsub ?: -1
-                            val miss2 = row.wmiss ?: 0
-                            if (sub2 > 0) {
-                                Text(
-                                    if (miss2 > 0) stringResource(R.string.report_mistake_shape, n(sub2), n(row.wunits), n(miss2))
-                                    else stringResource(R.string.report_mistake_shape_clean, n(sub2), n(row.wunits)),
-                                    fontSize = 10.sp, color = c.inkFaint,
-                                )
-                            }
-                        }
-                        // The expected against the heard: the phoneme symbols
-                        // in the 2.5 s before the decision - the same window
-                        // the "hear it" clip plays. Label and symbols are
-                        // separate texts: mixing Latin and Arabic in one run
-                        // scrambles the bidi order; the symbols set in the
-                        // Qur'an face, RTL, at readable size.
-                        if (row.wt != null && r.emMs.isNotEmpty()) {
-                            val heard = ArrayList<String>()
-                            for (i in r.emMs.indices) {
-                                if (r.emMs[i] >= row.wt - 2500 && r.emMs[i] <= row.wt + 250
-                                    && i < r.emissions.size
-                                ) {
-                                    heard.add(r.emissions[i])
-                                }
-                            }
-                            if (expected != null) {
-                                Row(Modifier.padding(top = 5.dp)) {
-                                    Text(
-                                        stringResource(R.string.console_expected),
-                                        fontSize = 10.sp, color = c.inkFaint,
-                                        modifier = Modifier
-                                            .width(64.dp)
-                                            .padding(top = 3.dp),
-                                    )
-                                    Text(
-                                        expected,
-                                        fontSize = 16.sp, fontFamily = quranFont, color = c.ink,
-                                    )
-                                }
-                            }
-                            if (heard.isNotEmpty()) {
-                                Row(Modifier.padding(top = 3.dp)) {
-                                    Text(
-                                        stringResource(R.string.report_heard),
-                                        fontSize = 10.sp, color = c.inkFaint,
-                                        modifier = Modifier
-                                            .width(64.dp)
-                                            .padding(top = 3.dp),
-                                    )
-                                    Text(
-                                        heard.take(12).joinToString(" ") +
-                                            if (heard.size > 12) " …" else "",
-                                        fontSize = 15.sp, color = c.inkMuted,
-                                        fontFamily = quranFont,
-                                        style = androidx.compose.ui.text.TextStyle(
-                                            textDirection = TextDirection.Rtl,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                        // The two roads deeper: the moment itself (the room
-                        // audio the judged window was built from) and the full
-                        // alignment in this session's console.
-                        if (audioAvailable && row.wt != null) {
-                            val key = "w:" + row.key
-                            val into = ((row.wt - 2500) - (r.audioStartMs - r.startedAt))
-                                .toInt().coerceAtLeast(0)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(top = 7.dp),
-                            ) {
-                                IconButton(
-                                    onClick = { hear(key, into, 2600) },
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Icon(
-                                        if (playingKey == key) Icons.Filled.Pause
-                                        else Icons.Filled.PlayArrow,
-                                        if (playingKey == key) stringResource(R.string.report_stop_clip)
-                                        else stringResource(R.string.report_hear_clip),
-                                        tint = c.accent,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    stringResource(R.string.report_full_alignment),
-                                    fontSize = 11.sp, color = c.accent,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onOpenConsole() }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                        if (row.wt == null) {
-                            Text(stringResource(R.string.report_no_time), fontSize = 10.sp, color = c.inkFaint)
-                        }
-                    }
+                }
+                if (isOpen) {
+                    Spacer(Modifier.height(4.dp))
+                    WordEvidence(r, data, c, row, audioAvailable, playingKey, hear, onOpenConsole)
+                }
                 }
             }
-        }
         Spacer(Modifier.height(8.dp))
         Text(
             stringResource(R.string.report_log_footer),

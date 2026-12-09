@@ -192,6 +192,12 @@
     <string name="practice_row_ended_early">ended early</string>
     <string name="practice_secs">%1$ss</string>
     <string name="practice_min_secs">%1$sm %2$s</string>
+    <string name="practice_filter_all">All</string>
+    <string name="practice_filter_audio">With audio</string>
+    <string name="practice_filter_wrong">With a mistake</string>
+    <string name="practice_row_audio">audio kept</string>
+    <string name="practice_row_span_same">%1$s:%2$s–%3$s</string>
+    <string name="practice_row_span_full">%1$s:%2$s → %3$s:%4$s</string>
     <string name="practice_recent_sub">Tap one for the full report</string>
 
     <!-- ===== LiveMode (the recitation test) ===== -->

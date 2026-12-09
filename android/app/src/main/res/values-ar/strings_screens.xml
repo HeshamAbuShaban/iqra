@@ -191,6 +191,12 @@
     <string name="practice_row_ended_early">انتهت مبكراً</string>
     <string name="practice_secs">%1$s ث</string>
     <string name="practice_min_secs">%1$s د %2$s ث</string>
+    <string name="practice_filter_all">الكل</string>
+    <string name="practice_filter_audio">بصوت</string>
+    <string name="practice_filter_wrong">بخطأ</string>
+    <string name="practice_row_audio">الصوت محفوظ</string>
+    <string name="practice_row_span_same">%1$s:%2$s–%3$s</string>
+    <string name="practice_row_span_full">%1$s:%2$s → %3$s:%4$s</string>
     <string name="practice_recent_sub">انقر جلسة للتقرير الكامل</string>
 
     <!-- ===== شاشة التسميع ===== -->

@@ -170,4 +170,16 @@
     <string name="obs_limits_audio">لا يخزّن السجل أي صوت، لذا تعيد هذه النافذة عرض الجلسة صامتة: ما سمعه النموذج يُعاد عرضه كسلسلة النص أعلاه، لا كصوت.\ </string>
     <string name="obs_limits_advisories">لا تحمل الملاحظات زمناً في السجل (%1$d حدثاً في هذه الجلسة)، لذا تُدرج في التقرير دون أن تُوضع على هذا المخطط الزمني.\ </string>
     <string name="obs_limits_coverage">أرقام تغطية التتبع هي رواية المحرك نفسه (التالي/هنا عند كل حكم)، وليست اشتقاقاً جديداً.</string>
+    <!-- أثر الآيات -->
+    <string name="report_trace_title">التلاوة كما سُمعت</string>
+    <string name="report_trace_sub">انقر أي كلمة لترى ما حمّلها المحرك إياه</string>
+    <string name="report_trace_no_row">لا حكم مسجل لهذه الكلمة في هذا السجل</string>
+    <string name="report_trace_show_more">أظهر مزيداً من الآيات</string>
+    <string name="report_trace_wrong_only">آيات فيها خطأ فقط</string>
+    <string name="report_trace_all">كل الآيات</string>
+    <string name="report_trace_showing">%1$s من %2$s آية</string>
+    <string name="report_decided_at">حُسمت عند %1$s</string>
+    <string name="report_trace_advisory">ملاحظة، لا حكم أبداً</string>
+    <string name="report_log_more">أظهر %1$s من الباقي</string>
+
 </resources>

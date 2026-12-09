@@ -46,6 +46,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -1601,14 +1602,42 @@ private fun RecentSessionsCard(
     // retained record, which turned the first screen a reciter opens into a
     // history log whose tail nobody scrolls to.
     var showAll by remember { mutableStateOf(false) }
-    val rows = if (showAll) s.recent else s.recent.take(3)
+    var filter by remember { mutableStateOf(0) } // 0 all, 1 audio, 2 a mistake
+    val filtered = s.recent.filter { r ->
+        when (filter) {
+            1 -> r.audioFile != null
+            2 -> r.wrong > 0
+            else -> true
+        }
+    }
+    val rows = if (showAll) filtered else filtered.take(3)
     Panel(c) {
         PanelTitle(
             stringResource(R.string.practice_recent_title),
             stringResource(R.string.practice_recent_sub),
             c,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+        if (s.recent.size > 3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = filter == 0,
+                    onClick = { filter = 0 },
+                    label = { Text(stringResource(R.string.practice_filter_all)) },
+                )
+                FilterChip(
+                    selected = filter == 1,
+                    onClick = { filter = 1 },
+                    label = { Text(stringResource(R.string.practice_filter_audio)) },
+                )
+                FilterChip(
+                    selected = filter == 2,
+                    onClick = { filter = 2 },
+                    label = { Text(stringResource(R.string.practice_filter_wrong)) },
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+        }
         rows.forEach { r ->
             // Each session is its own small instrument, recessed into the
             // panel: the accuracy ring carries the same number the report
@@ -1645,10 +1674,14 @@ private fun RecentSessionsCard(
                         val pos = r.safePosition
                         val lang = uiLanguage(LocalConfiguration.current)
                         Text(
-                            pos?.let {
-                                "${data.surahInfo(it.first)?.displayName(LocalConfiguration.current)
-                                    ?: stringResource(R.string.home_surah_n, n(it.first))} · ${shortDateLocalized(r.dayKey, lang)}"
-                            } ?: stringResource(R.string.practice_row_session, shortDateLocalized(r.dayKey, lang)),
+                            buildString {
+                                val span = sessionSpanLabel(r, data)
+                                append(span ?: (pos?.let {
+                                    data.surahInfo(it.first)?.displayName(LocalConfiguration.current)
+                                        ?: stringResource(R.string.home_surah_n, n(it.first))
+                                } ?: stringResource(R.string.practice_row_session, shortDateLocalized(r.dayKey, lang))))
+                                append(" · " + shortDateLocalized(r.dayKey, lang))
+                            },
                             fontSize = 13.sp, color = c.ink,
                         )
                         // The notes are part of what the session found, and
@@ -1679,6 +1712,12 @@ private fun RecentSessionsCard(
                                 val dur = r.durationSec
                                 append(" · " + (dur?.let { formatSecs(it) }
                                     ?: stringResource(R.string.practice_row_dur_unknown)))
+                                if (r.wpm > 1.0 && r.judged > 0) {
+                                    append(" · " + f("%.0f", r.wpm) + " " + stringResource(R.string.practice_wpm_short))
+                                }
+                                if (r.audioFile != null) {
+                                    append(" · " + stringResource(R.string.practice_row_audio))
+                                }
                                 append(if (r.ended) " · " + stringResource(R.string.practice_row_finished)
                                        else " · " + stringResource(R.string.practice_row_ended_early))
                                 if (notedWords == 1) append(" · " + stringResource(R.string.practice_row_notes_one))
@@ -1687,19 +1726,25 @@ private fun RecentSessionsCard(
                             fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
                         )
                     }
+                    IconButton(onClick = { onManage(r.name) }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            Icons.Filled.MoreVert, stringResource(R.string.practice_manage_report),
+                            tint = c.inkFaint, modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 SessionNightStrip(r, c)
             }
             HorizontalDivider(color = c.hairline.copy(alpha = 0.6f))
         }
-        if (s.recent.size > 3) {
+        if (filtered.size > 3) {
             TextButton(
                 onClick = { showAll = !showAll },
                 contentPadding = PaddingValues(horizontal = 2.dp),
             ) {
                 Text(
                     if (showAll) stringResource(R.string.practice_show_less)
-                    else stringResource(R.string.practice_show_all, n(s.recent.size - 3)),
+                    else stringResource(R.string.practice_show_all, n(filtered.size - 3)),
                     fontSize = 11.sp, color = c.accent,
                 )
             }
@@ -1817,6 +1862,28 @@ private fun Metric(
         Text(label, fontSize = 11.sp, lineHeight = 14.sp, color = colour.copy(alpha = 0.62f))
         if (hint != null) Text(hint, fontSize = 10.sp, lineHeight = 13.sp,
             color = colour.copy(alpha = 0.42f))
+    }
+}
+
+/** "Al-Fatiha 1–7" within one surah, "Al-Fatiha 1 → Al-Baqarah 5" across a boundary, from the record's own per-ayah keys. Null when the record carries none. */
+@Composable
+private fun sessionSpanLabel(r: PracticeLog.Record, data: QuranData): String? {
+    val keys = r.perAyah.keys.mapNotNull { k ->
+        val s = k.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
+        val a = k.substringAfter(':').toIntOrNull() ?: return@mapNotNull null
+        s to a
+    }.sortedWith(compareBy({ it.first }, { it.second }))
+    if (keys.isEmpty()) return null
+    val first = keys.first(); val last = keys.last()
+    val firstName = data.surahInfo(first.first)?.displayName(LocalConfiguration.current)
+        ?: stringResource(R.string.home_surah_n, n(first.first))
+    val lastName = data.surahInfo(last.first)?.displayName(LocalConfiguration.current)
+        ?: stringResource(R.string.home_surah_n, n(last.first))
+    return if (first.first == last.first) {
+        if (first.second == last.second) "$firstName ${n(first.second)}"
+        else stringResource(R.string.practice_row_span_same, firstName, n(first.second), n(last.second))
+    } else {
+        stringResource(R.string.practice_row_span_full, firstName, n(first.second), lastName, n(last.second))
     }
 }
 

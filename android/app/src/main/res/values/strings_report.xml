@@ -170,4 +170,16 @@
     <string name="obs_limits_audio">A record stores no audio, so this seat replays the session silently: what the model heard is replayed as the text stream above, not as sound.\ </string>
     <string name="obs_limits_advisories">Advisories carry no time in the record (%1$d events in this session), so they are listed in the report but cannot be placed on this timeline.\ </string>
     <string name="obs_limits_coverage">The lock\'s coverage figures are the engine\'s own account (next/here at each decision), not a re-derivation.</string>
+    <!-- Ayah trace -->
+    <string name="report_trace_title">The recitation, as heard</string>
+    <string name="report_trace_sub">Tap a word to see what the engine charged it with</string>
+    <string name="report_trace_no_row">No verdict is recorded for this word in this record</string>
+    <string name="report_trace_show_more">Show more ayat</string>
+    <string name="report_trace_wrong_only">Ayat with a mistake</string>
+    <string name="report_trace_all">All ayat</string>
+    <string name="report_trace_showing">%1$s of %2$s ayat</string>
+    <string name="report_decided_at">decided at %1$s</string>
+    <string name="report_trace_advisory">note, never a verdict</string>
+    <string name="report_log_more">Show %1$s more</string>
+
 </resources>
