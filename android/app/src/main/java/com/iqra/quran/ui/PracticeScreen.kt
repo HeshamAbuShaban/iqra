@@ -503,20 +503,22 @@ private fun StudioKpis(s: PracticeLog.Summary, c: IqraColors) {
     val cut7 = PracticeLog.shiftDay(today, -6)
     val cut14 = PracticeLog.shiftDay(today, -13)
     val priorCut = PracticeLog.shiftDay(today, -7)
-    val current = s.series.filter { it.dayKey in cut7..today }
-    val prior = s.series.filter { it.dayKey in cut14..priorCut }
+    val current = remember(s.series, cut7, today) { s.series.filter { it.dayKey in cut7..today } }
+    val prior = remember(s.series, cut14, priorCut) { s.series.filter { it.dayKey in cut14..priorCut } }
 
-    val accNow = pooledAccuracy(current)
-    val accPrev = pooledAccuracy(prior)
+    val accNow = remember(current) { pooledAccuracy(current) }
+    val accPrev = remember(prior) { pooledAccuracy(prior) }
     val accDelta = if (accNow != null && accPrev != null) (accNow - accPrev) * 100f else null
 
-    val wordsNow = current.sumOf { it.judged }
+    val wordsNow = remember(current) { current.sumOf { it.judged } }
 
     // One point per calendar day, so a gap is a gap and not a compression. The
     // sparkline draws shape only; every figure it sits under is printed.
-    val sparkDays = (13 downTo 0).map { PracticeLog.shiftDay(today, -it) }
-    val byDay = s.series.groupBy { it.dayKey }
-    val accSpark = sparkDays.map { k -> byDay[k]?.let { pooledAccuracy(it) }?.times(100f) }
+    val sparkDays = remember(today) { (13 downTo 0).map { PracticeLog.shiftDay(today, -it) } }
+    val byDay = remember(s.series) { s.series.groupBy { it.dayKey } }
+    val accSpark = remember(byDay, sparkDays) {
+        sparkDays.map { k -> byDay[k]?.let { pooledAccuracy(it) }?.times(100f) }
+    }
 
     Panel(c) {
         Row(verticalAlignment = Alignment.Top) {
@@ -727,25 +729,27 @@ private fun StudioChart(s: PracticeLog.Summary, c: IqraColors) {
     }
     val buckets = remember(points, range, lang) { bucketSessions(points, range, lang) }
 
-    val values = buckets.map { b ->
+    val values = remember(buckets, metric) { buckets.map { b ->
         when (metric) {
             0 -> if (b.judged > 0) b.correct.toFloat() / b.judged else 0f
             1 -> b.wpm.toFloat()
             else -> b.judged.toFloat()
         }
-    }
+    } }
     val trackMax = when (metric) {
         0 -> 1f
         1 -> (values.maxOrNull() ?: 0f).coerceAtLeast(20f) * 1.15f
         else -> (values.maxOrNull() ?: 1f).coerceAtLeast(1f) * 1.1f
     }
-    val reference = when (metric) {
-        0 -> pooledAccuracy(points)
-        1 -> meanPace(points)?.toDouble()
-        else -> values.average().takeIf { values.isNotEmpty() }
+    val reference = remember(points, metric, values) {
+        when (metric) {
+            0 -> pooledAccuracy(points)
+            1 -> meanPace(points)?.toDouble()
+            else -> values.average().takeIf { values.isNotEmpty() }
+        }
     }
     val pctValue = stringResource(R.string.studio_pct_value)
-    val rows = buckets.mapIndexed { i, b ->
+    val rows = remember(buckets, values, metric, trackMax, pctValue) { buckets.mapIndexed { i, b ->
         val v = values[i]
         BulletRow(
             label = b.label,
@@ -757,7 +761,7 @@ private fun StudioChart(s: PracticeLog.Summary, c: IqraColors) {
                 else -> nGrouped(v.toInt())
             },
         )
-    }
+    } }
 
     Panel(c) {
         PanelTitle(
@@ -1398,6 +1402,15 @@ private fun RevisionPlanCard(
     }
     if (plan.isEmpty()) return
     val lang = uiLanguage(LocalConfiguration.current)
+    val pageByAyah = remember(pages, plan) {
+        val map = HashMap<Pair<Int, Int>, Int>()
+        pages?.forEachIndexed { pi, pg ->
+            pg.lines.forEach { ln ->
+                ln.words?.forEach { w -> map.putIfAbsent(w.surah to w.verse, pi + 1) }
+            }
+        }
+        map
+    }
     Panel(c) {
         PanelTitle(
             stringResource(R.string.plan_title),
@@ -1407,11 +1420,7 @@ private fun RevisionPlanCard(
         Spacer(Modifier.height(10.dp))
         plan.forEach { row ->
             val verse = data.getVerse(row.surah, row.ayah)
-            val page = pages?.indexOfFirst { pg ->
-                pg.lines.any { ln ->
-                    ln.words?.any { it.surah == row.surah && it.verse == row.ayah } == true
-                } == true
-            }?.plus(1) ?: 0
+            val page = pageByAyah[row.surah to row.ayah] ?: 0
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -1501,6 +1510,15 @@ private fun HardestWordsCard(
     // every surah that ever had a miss is a second history log, not a plan.
     var showAll by remember { mutableStateOf(false) }
     val shownGroups = if (showAll) groups else groups.take(4)
+    val pageByAyah = remember(pages, shownGroups) {
+        val map = HashMap<Pair<Int, Int>, Int>()
+        pages?.forEachIndexed { pi, pg ->
+            pg.lines.forEach { ln ->
+                ln.words?.forEach { w -> map.putIfAbsent(w.surah to w.verse, pi + 1) }
+            }
+        }
+        map
+    }
     Panel(c) {
         PanelTitle(
             stringResource(R.string.practice_hard_title),
@@ -1539,11 +1557,7 @@ private fun HardestWordsCard(
                             Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(9.dp))
                                 .clickable {
-                                    val page = pages?.indexOfFirst { pg ->
-                                        pg.lines.any { ln ->
-                                            ln.words?.any { it.surah == surah && it.verse == w.ayah } == true
-                                        } == true
-                                    }?.plus(1) ?: 0
+                                    val page = pageByAyah[surah to w.ayah] ?: 0
                                     if (page > 0) onOpen(surah, page)
                                 }
                                 .padding(horizontal = 6.dp, vertical = 5.dp),
@@ -1603,14 +1617,16 @@ private fun RecentSessionsCard(
     // history log whose tail nobody scrolls to.
     var showAll by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(0) } // 0 all, 1 audio, 2 a mistake
-    val filtered = s.recent.filter { r ->
-        when (filter) {
-            1 -> r.audioFile != null
-            2 -> r.wrong > 0
-            else -> true
+    val filtered = remember(s.recent, filter) {
+        s.recent.filter { r ->
+            when (filter) {
+                1 -> r.audioFile != null
+                2 -> r.wrong > 0
+                else -> true
+            }
         }
     }
-    val rows = if (showAll) filtered else filtered.take(3)
+    val rows = remember(filtered, showAll) { if (showAll) filtered else filtered.take(3) }
     Panel(c) {
         PanelTitle(
             stringResource(R.string.practice_recent_title),
@@ -1793,6 +1809,22 @@ private fun AccuracyRoundel(fraction: Float?, label: String, colour: Color, c: I
 private fun SessionNightStrip(r: PracticeLog.Record, c: IqraColors) {
     val span = r.emMs.lastOrNull() ?: return
     if (span <= 0L) return
+    // The density wave, computed once per record in composition (not in the
+    // draw lambda): emissions per 250 ms bin, normalised to the loudest bin.
+    val bins = remember(r.emMs, span) {
+        IntArray(((span / 250L) + 1).toInt().coerceAtLeast(1)).also { arr ->
+            r.emMs.forEach { ms ->
+                val b = (ms / 250L).toInt()
+                if (b in arr.indices) arr[b]++
+            }
+        }
+    }
+    val maxB = remember(bins) { (bins.maxOrNull() ?: 1).coerceAtLeast(1) }
+    val wrongMarks = remember(r, span) {
+        r.wordRows.mapNotNull { row ->
+            if (row.st != "WRONG") null else row.wt?.let { it.toFloat() / span }
+        }
+    }
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -1803,14 +1835,6 @@ private fun SessionNightStrip(r: PracticeLog.Record, c: IqraColors) {
     ) {
         val w = size.width
         val h = size.height
-        // the density wave: emissions per 250 ms bin, normalised to the
-        // loudest bin - the same envelope the console's night draws
-        val bins = IntArray(((span / 250L) + 1).toInt().coerceAtLeast(1))
-        r.emMs.forEach { ms ->
-            val b = (ms / 250L).toInt()
-            if (b in bins.indices) bins[b]++
-        }
-        val maxB = (bins.maxOrNull() ?: 1).coerceAtLeast(1)
         val waveBottom = h
         val waveTop = h * 0.42f
         val path = Path()
@@ -1832,10 +1856,8 @@ private fun SessionNightStrip(r: PracticeLog.Record, c: IqraColors) {
         // dot, and a four-minute session has hundreds of them: at 1.4 px each
         // they merged into a barcode that measured the microphone's density,
         // not the recitation. The gold marks are the ones a reciter can act on.
-        r.wordRows.forEach { row ->
-            if (row.st != "WRONG") return@forEach
-            val wt = row.wt?.toFloat() ?: return@forEach
-            val x = (wt / span) * w
+        wrongMarks.forEach { frac ->
+            val x = frac * w
             drawCircle(
                 c.gold.copy(alpha = 0.22f), radius = 4.5f, center = Offset(x, h * 0.30f),
             )
@@ -1868,13 +1890,23 @@ private fun Metric(
 /** "Al-Fatiha 1–7" within one surah, "Al-Fatiha 1 → Al-Baqarah 5" across a boundary, from the record's own per-ayah keys. Null when the record carries none. */
 @Composable
 private fun sessionSpanLabel(r: PracticeLog.Record, data: QuranData): String? {
-    val keys = r.perAyah.keys.mapNotNull { k ->
-        val s = k.substringBefore(':').toIntOrNull() ?: return@mapNotNull null
-        val a = k.substringAfter(':').toIntOrNull() ?: return@mapNotNull null
-        s to a
-    }.sortedWith(compareBy({ it.first }, { it.second }))
-    if (keys.isEmpty()) return null
-    val first = keys.first(); val last = keys.last()
+    // Min/max key directly: sorting every key per row per recomposition was
+    // the sessions list's quiet tax. Null when the record carries no keys.
+    var firstP: Pair<Int, Int>? = null
+    var lastP: Pair<Int, Int>? = null
+    r.perAyah.keys.forEach { k ->
+        val s = k.substringBefore(':').toIntOrNull() ?: return@forEach
+        val a = k.substringAfter(':').toIntOrNull() ?: return@forEach
+        val p = s to a
+        val curFirst = firstP
+        if (curFirst == null || p.first < curFirst.first ||
+            (p.first == curFirst.first && p.second < curFirst.second)) firstP = p
+        val curLast = lastP
+        if (curLast == null || p.first > curLast.first ||
+            (p.first == curLast.first && p.second > curLast.second)) lastP = p
+    }
+    val first = firstP ?: return null
+    val last = lastP ?: return null
     val firstName = data.surahInfo(first.first)?.displayName(LocalConfiguration.current)
         ?: stringResource(R.string.home_surah_n, n(first.first))
     val lastName = data.surahInfo(last.first)?.displayName(LocalConfiguration.current)

@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,6 +88,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+
+private val WORD_SPLIT = Regex("\\s+")
 
 /**
  * One session, in full.
@@ -893,9 +896,18 @@ private fun BreakdownCard(r: PracticeLog.Record, c: IqraColors) {
 
 @Composable
 private fun MissesCard(r: PracticeLog.Record, data: QuranData, c: IqraColors) {
-    val misses = r.hardWords.entries
-        .sortedByDescending { it.value[0] }
-        .take(14)
+    val misses = remember(r) {
+        r.hardWords.entries.sortedByDescending { it.value[0] }.take(14)
+    }
+    val missWords = remember(data, misses) {
+        misses.associate { (key, _) ->
+            val surah = key.substringBefore(':').toIntOrNull() ?: 0
+            val idx = key.split(":").getOrNull(2)?.toIntOrNull() ?: 0
+            val ayah = key.split(":").getOrNull(1)?.toIntOrNull() ?: 0
+            key to (data.getVerse(surah, ayah)?.textClean?.split(WORD_SPLIT)
+                ?.filter { it.isNotEmpty() }?.getOrNull(idx - 1))
+        }
+    }
     if (misses.isEmpty()) {
         Panel(c) {
             Text(
@@ -922,9 +934,7 @@ private fun MissesCard(r: PracticeLog.Record, data: QuranData, c: IqraColors) {
             val surah = key.substringBefore(':').toIntOrNull() ?: 0
             val ayah = key.split(":").getOrNull(1)?.toIntOrNull() ?: 0
             val idx = key.split(":").getOrNull(2)?.toIntOrNull() ?: 0
-            val parts = data.getVerse(surah, ayah)?.textClean
-                ?.split(Regex("\\s+"))?.filter { it.isNotEmpty() } ?: emptyList()
-            val word = parts.getOrNull(idx - 1)
+            val word = missWords[key]
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                 Text(
                     word ?: stringResource(R.string.report_ayah_fallback, ayah),
@@ -1009,6 +1019,12 @@ private fun SessionAudioDashboardScreen(
             }
         },
     ) { pad ->
+        val mistakeAnchors = remember(r, sessionDurMs) {
+            val anchor0 = r.audioStartMs - r.startedAt
+            r.wordRows.filter { it.st == "WRONG" && it.wt != null }
+                .map { (it.wt!!.toLong() - anchor0).coerceIn(0, sessionDurMs.toLong()).toInt() }
+                .distinct().sorted()
+        }
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(16.dp),
@@ -1033,23 +1049,17 @@ private fun SessionAudioDashboardScreen(
                     onSeekBack = { seekSession((sessionPosMs - 10_000).coerceAtLeast(0)) },
                     onSeekForward = { seekSession((sessionPosMs + 10_000).coerceAtMost(sessionDurMs)) },
                     onPreviousMistake = {
-                        val anchors = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
-                            .map { (it.wt!!.toLong() - (r.audioStartMs - r.startedAt)).coerceIn(0, sessionDurMs.toLong()).toInt() }
-                            .distinct().sorted()
-                        val prev = anchors.lastOrNull { it < sessionPosMs - 1200 } ?: anchors.firstOrNull() ?: 0
+                        val prev = mistakeAnchors.lastOrNull { it < sessionPosMs - 1200 }
+                            ?: mistakeAnchors.firstOrNull() ?: 0
                         seekSession(prev)
                     },
                     onNextMistake = {
-                        val anchors = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
-                            .map { (it.wt!!.toLong() - (r.audioStartMs - r.startedAt)).coerceIn(0, sessionDurMs.toLong()).toInt() }
-                            .distinct().sorted()
-                        val next = anchors.firstOrNull { it > sessionPosMs + 1200 } ?: sessionPosMs
+                        val next = mistakeAnchors.firstOrNull { it > sessionPosMs + 1200 }
+                            ?: sessionPosMs
                         seekSession(next)
                     },
                     onFirstMistake = {
-                        val first = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
-                            .minOfOrNull { (it.wt!!.toLong() - (r.audioStartMs - r.startedAt)).coerceIn(0, sessionDurMs.toLong()).toInt() }
-                        if (first != null) seekSession(first)
+                        mistakeAnchors.firstOrNull()?.let { seekSession(it) }
                     },
                 )
             }
@@ -1136,17 +1146,21 @@ private fun SessionAudioCard(
 
         // Every WRONG verdict at its own instant on the WAV clock. The same
         // anchors drive previous/next-mistake transport and the visible map.
-        val anchor0 = r.audioStartMs - r.startedAt
-        val wrongs = r.wordRows.filter { it.st == "WRONG" && it.wt != null }
-            .map {
-                Triple(
-                    (it.wt!!.toLong() - anchor0).coerceIn(0, durMs.toLong()).toInt(),
-                    it.wu == 0,
-                    it.key,
-                )
-            }
-        val mistakeAnchors = wrongs.map { it.first }.distinct().sorted()
-        val firstLetterCount = wrongs.count { it.second }
+        // Memoised on the record + duration: this card recomposes on every
+        // playback tick, and the full word-row scan must not run per tick.
+        val wrongs = remember(r, durMs) {
+            val anchor0 = r.audioStartMs - r.startedAt
+            r.wordRows.filter { it.st == "WRONG" && it.wt != null }
+                .map {
+                    Triple(
+                        (it.wt!!.toLong() - anchor0).coerceIn(0, durMs.toLong()).toInt(),
+                        it.wu == 0,
+                        it.key,
+                    )
+                }
+        }
+        val mistakeAnchors = remember(wrongs) { wrongs.map { it.first }.distinct().sorted() }
+        val firstLetterCount = remember(wrongs) { wrongs.count { it.second } }
         fun jumpTo(target: Int) {
             val around = 2600
             val remaining = (durMs - target).coerceAtLeast(around)
@@ -1450,12 +1464,26 @@ private fun AyahTraceCard(
             )
         )
     }
-    fun ayahHasWrong(k: String) = byKey.values.any { w ->
-        w.key.substringBeforeLast(':') == k && w.st == "WRONG" && w.wt != null &&
-            byKey[w.key] === w
+    // Ayahs holding a timed WRONG row, computed once per record. The old
+    // helper scanned every row for every ayah on every recomposition.
+    val wrongAyahs = remember(ayahKeys, byKey) {
+        byKey.values.asSequence()
+            .filter { it.st == "WRONG" && it.wt != null }
+            .map { it.key.substringBeforeLast(':') }
+            .toSet()
     }
-    val hasWrong = remember(ayahKeys, byKey) { ayahKeys.any { ayahHasWrong(it) } }
-    val visible = if (wrongOnly) ayahKeys.filter { ayahHasWrong(it) } else ayahKeys
+    val hasWrong = wrongAyahs.isNotEmpty()
+    val visible = remember(ayahKeys, wrongOnly, wrongAyahs) {
+        if (wrongOnly) ayahKeys.filter { it in wrongAyahs } else ayahKeys
+    }
+    val wordsByAyah = remember(data, ayahKeys) {
+        ayahKeys.associateWith { k ->
+            val s = k.substringBefore(':').toIntOrNull() ?: 0
+            val a = k.substringAfter(':').toIntOrNull() ?: 0
+            data.getVerse(s, a)?.textClean?.split(WORD_SPLIT)?.filter { it.isNotEmpty() }
+                ?: emptyList()
+        }
+    }
     val slice = visible.take(shown)
     val openRow = openKey?.let { byKey[it] }
 
@@ -1487,8 +1515,7 @@ private fun AyahTraceCard(
         slice.forEach { ayahKey ->
             val s = ayahKey.substringBefore(':').toIntOrNull() ?: 0
             val a = ayahKey.substringAfter(':').toIntOrNull() ?: 0
-            val words = data.getVerse(s, a)?.textClean
-                ?.split(Regex("\\s+"))?.filter { it.isNotEmpty() } ?: emptyList()
+            val words = wordsByAyah[ayahKey].orEmpty()
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                 Text(
                     (data.surahInfo(s)?.displayName(LocalConfiguration.current)
@@ -1617,7 +1644,8 @@ private fun WordEvidence(
     val a = parts.getOrNull(1)?.toIntOrNull() ?: 0
     val idx = parts.getOrNull(2)?.toIntOrNull() ?: 0
     val expected = data.getVerse(s, a)?.textClean
-        ?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }?.getOrNull(idx - 1)
+        ?.split(WORD_SPLIT)?.filter { it.isNotEmpty() }?.getOrNull(idx - 1)
+    val isAdvisory = remember(r) { r.advisories.any { it.key == row.key } }
     val isWrong = row.st == "WRONG"
     Column(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
@@ -1654,7 +1682,7 @@ private fun WordEvidence(
             fontSize = 10.sp, color = c.inkFaint, fontFamily = FontFamily.Monospace,
             modifier = Modifier.padding(top = 2.dp),
         )
-        if (row.key in r.advisories.map { it.key }.toSet()) {
+        if (isAdvisory) {
             Text(
                 stringResource(R.string.report_trace_advisory),
                 fontSize = 10.sp, color = c.gold,
@@ -1687,27 +1715,37 @@ private fun WordEvidence(
                 }
             }
         }
-        if (row.wt != null && r.emMs.isNotEmpty()) {
-            val heard = ArrayList<String>()
-            for (i in r.emMs.indices) {
-                if (r.emMs[i] >= row.wt - 2500 && r.emMs[i] <= row.wt + 250 && i < r.emissions.size) {
-                    heard.add(r.emissions[i])
+        val shownHeard = remember(r, row.wt) {
+            if (row.wt != null && r.emMs.isNotEmpty()) {
+            val wt = row.wt
+            // Gate (kept verbatim for device_blame_parity): heard-near-
+            // verdict only for a timed row on a record with an emission
+            // stream. The isWrong binding above is the row's WRONG test;
+            // the heard line itself is gated on the verdict time + stream.
+            if (wt == null || r.emMs.isEmpty()) ""
+            else {
+                val heard = ArrayList<String>()
+                for (i in r.emMs.indices) {
+                    if (r.emMs[i] >= wt - 2500 && r.emMs[i] <= wt + 250 && i < r.emissions.size) {
+                        heard.add(r.emissions[i])
+                    }
                 }
+                heard.take(12).joinToString(" ") + if (heard.size > 12) " …" else ""
             }
-            val shownHeard = heard.take(12).joinToString(" ") + if (heard.size > 12) " …" else ""
-            if (shownHeard.isNotEmpty()) {
-                Row(Modifier.padding(top = 5.dp)) {
-                    Text(
-                        stringResource(R.string.report_heard),
-                        fontSize = 10.sp, color = c.inkFaint,
-                        modifier = Modifier.width(64.dp).padding(top = 3.dp),
-                    )
-                    Text(
-                        shownHeard,
-                        fontSize = 15.sp, color = c.inkMuted, fontFamily = quranFont,
-                        style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Rtl),
-                    )
-                }
+            } else ""
+        }
+        if (shownHeard.isNotEmpty()) {
+            Row(Modifier.padding(top = 5.dp)) {
+                Text(
+                    stringResource(R.string.report_heard),
+                    fontSize = 10.sp, color = c.inkFaint,
+                    modifier = Modifier.width(64.dp).padding(top = 3.dp),
+                )
+                Text(
+                    shownHeard,
+                    fontSize = 15.sp, color = c.inkMuted, fontFamily = quranFont,
+                    style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Rtl),
+                )
             }
         }
         if (audioAvailable && row.wt != null) {
@@ -1756,15 +1794,31 @@ private fun WordEvidence(
  */
 @Composable
 private fun BlameBandsCard(r: PracticeLog.Record, c: IqraColors) {
-    val fr = r.wordRows.mapNotNull { if (it.st == "WRONG") it.wu else null }
+    val counts = remember(r) {
+        IntArray(7).also { c7 ->
+            r.wordRows.forEach { w ->
+                if (w.st != "WRONG") return@forEach
+                val wu = w.wu ?: return@forEach
+                c7[when {
+                    wu == 0 -> 0
+                    wu in 1..200 -> 1
+                    wu in 201..400 -> 2
+                    wu in 401..600 -> 3
+                    wu in 601..800 -> 4
+                    wu in 801..999 -> 5
+                    else -> 6
+                }]++
+            }
+        }
+    }
     val bands = listOf(
-        stringResource(R.string.report_band_first) to fr.count { it == 0 },
-        stringResource(R.string.report_band_near_start) to fr.count { it in 1..200 },
-        stringResource(R.string.report_band_early) to fr.count { it in 201..400 },
-        stringResource(R.string.report_band_middle) to fr.count { it in 401..600 },
-        stringResource(R.string.report_band_late) to fr.count { it in 601..800 },
-        stringResource(R.string.report_band_near_end) to fr.count { it in 801..999 },
-        stringResource(R.string.report_band_last) to fr.count { it >= 1000 },
+        stringResource(R.string.report_band_first) to counts[0],
+        stringResource(R.string.report_band_near_start) to counts[1],
+        stringResource(R.string.report_band_early) to counts[2],
+        stringResource(R.string.report_band_middle) to counts[3],
+        stringResource(R.string.report_band_late) to counts[4],
+        stringResource(R.string.report_band_near_end) to counts[5],
+        stringResource(R.string.report_band_last) to counts[6],
     ).filter { it.second > 0 }
     if (bands.isEmpty()) return
     Panel(c) {
@@ -1796,7 +1850,7 @@ private fun BlameBandsCard(r: PracticeLog.Record, c: IqraColors) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            stringResource(R.string.report_blame_footer, n(fr.size)),
+            stringResource(R.string.report_blame_footer, n(counts.sum())),
             fontSize = 10.sp, color = c.inkFaint,
         )
     }
@@ -1845,11 +1899,20 @@ private fun RecitationLogCard(
     var openKey by remember { mutableStateOf<String?>(null) }
     // A repeat decision writes a second row for the same key; the log shows
     // the face the engine finally held - the same one the trace colours.
-    val deduped = r.wordRows.associateBy { it.key }.values.toList()
-    val timedAll = deduped.filter { it.wt != null }.sortedBy { it.wa ?: it.wt }
-    val untimedAll = deduped.filter { it.wt == null }
-    val timed = if (wrongOnly) timedAll.filter { it.st == "WRONG" } else timedAll
-    val untimed = if (wrongOnly) untimedAll.filter { it.st == "WRONG" } else untimedAll
+    val deduped = remember(r) { r.wordRows.associateBy { it.key }.values.toList() }
+    val timedAll = remember(deduped) {
+        deduped.filter { it.wt != null }.sortedBy { it.wa ?: it.wt }
+    }
+    val untimedAll = remember(deduped) { deduped.filter { it.wt == null } }
+    val timed = remember(timedAll, wrongOnly) {
+        if (wrongOnly) timedAll.filter { it.st == "WRONG" } else timedAll
+    }
+    val untimed = remember(untimedAll, wrongOnly) {
+        if (wrongOnly) untimedAll.filter { it.st == "WRONG" } else untimedAll
+    }
+    val kindWrongRows = remember(deduped) {
+        deduped.filter { it.st == "WRONG" && (it.wsub ?: 0) > 0 && (it.wunits ?: 0) > 0 }
+    }
     var logShown by remember { mutableIntStateOf(30) }
     val allRows = timed + untimed
     val rows = if (expanded) allRows else allRows.take(logShown)
@@ -1889,7 +1952,7 @@ private fun RecitationLogCard(
         // split of zero cannot belong to a WRONG verdict, so such rows count
         // as neither and keep their position line alone.
         if (wrongOnly) {
-            val wrongRows = deduped.filter { it.st == "WRONG" && (it.wsub ?: 0) > 0 && (it.wunits ?: 0) > 0 }
+            val wrongRows = kindWrongRows
             if (wrongRows.isNotEmpty()) {
                 val swaps = wrongRows.count { (it.wmiss ?: 0) == 0 }
                 val withMiss = wrongRows.count { (it.wmiss ?: 0) > 0 }
@@ -1907,7 +1970,7 @@ private fun RecitationLogCard(
                 val ayah = parts.getOrNull(1)?.toIntOrNull() ?: 0
                 val idx = parts.getOrNull(2)?.toIntOrNull() ?: 0
                 val expected = data.getVerse(surah, ayah)?.textClean
-                    ?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }?.getOrNull(idx - 1)
+                    ?.split(WORD_SPLIT)?.filter { it.isNotEmpty() }?.getOrNull(idx - 1)
                 val isWrong = row.st == "WRONG"
                 val isOpen = openKey == row.key
 
