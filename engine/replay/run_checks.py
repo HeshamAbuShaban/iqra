@@ -120,6 +120,9 @@ CHECKS = [
      "a word-final consonant cannot decide a verdict, and the rule stays narrow"),
     ("madd_free_parity", "none",
      "a free-choice madd cannot decide a verdict; a real consonant charge still accuses"),
+    ("waw_conj_parity", "none",
+     "the table's two conjunction spellings match; the 2-run geminate still "
+     "mismatches and the 3-run form can only demote"),
     ("qalqalah_form_parity", "none",
      "a marked qalqalah answered by its plain self cannot accuse; a different body still accuses"),
     ("selection_parity", "none",

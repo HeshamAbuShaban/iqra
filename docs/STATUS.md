@@ -34,6 +34,7 @@ and none of them was reachable by a token corpus.
 | Surah-end page advance vs handoff deadlock | `PracticeViewModel.kt` handoff + page | `handoff_boundary`, both directions |
 | Page flapping at a surah end | latch on `handoffPageShown` | symptom reported, cause measured |
 | False WRONG colouring | `WRONG_MIN_HEARD = 0.80` | 1454 → 876 WRONG on 20 Al-Baqarah surahs |
+| Conjunction waw accused at the table's other length | `PhonemeMapper.align` post-pass / `word_verdicts.align` | corpus 37 short surahs: WRONG 21→13, CORRECT 2,214→2,224; phone windows: 10 WRONG→CORRECT, 17 UNKNOWN→CORRECT, 0 new WRONG; `waw_conj_parity` |
 | 66% of the Quran silently uncoloured | word-aligned table, flat-identical units | `word_alignment_parity`, 31/6236 |
 | Stall invisible in every metric | `trailing_stall_sec`, `TraceResult.stuck` | surah 55's 99 s was scored "no stalls" |
 | Handoff never executed by any test | `handoff_boundary.py` | `lock_trace.py:61` said so for months |

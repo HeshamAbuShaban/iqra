@@ -251,6 +251,8 @@ def align(query, ref, unit_word):
             i -= 1
         else:
             j -= 1
+    hits += upgrade_conjunction_only(query, ref, matched, wrong, ref_to_query,
+                                     unit_word, nwords)
     return matched, wrong, ref_to_query, emit_word, hits, nwords
 
 
@@ -343,6 +345,11 @@ _YAA = {"يي","ييي","ييَ","ييُ","ييِ","يييَ","يييُ","ييي
 _WAW_DAG = {"ۥ","ۥۥ","ۥۥۥ","ۥۥۥۥ","ۥۥۥۥۥ","ۥۥۥۥۥۥ"}
 _YAA_DAG = {"ۦ","ۦۦ","ۦۦۦ","ۦۦۦۦ","ۦۦۦۦۦ","ۦۦۦۦۦۦ"}
 
+# The conjunction waw at the two lengths the shipped table itself uses.
+# `وووَ` stays in `_WAW`, so it remains advisory; the class below is only for
+# the post-traceback verdict upgrade, never for the matcher.
+_WAW_CONJ = {"وَ", "وووَ"}
+
 
 def _madd_class(u):
     if u in _ALEF: return "ALEF"
@@ -355,6 +362,70 @@ def madd_equivalent(a, b):
     """True when a and b are the same kind of madd, of any legal length."""
     ca = _madd_class(a)
     return ca is not None and ca == _madd_class(b)
+
+
+def waw_conj_equivalent(a, b):
+    """True when a and b are the conjunction waw at different lengths.
+
+    Both are units of the recogniser's own alphabet, and the table asserts
+    both spellings of the same word. Charging one against the other is a
+    false accusation by construction. The 2-run `ووَ` is deliberately NOT
+    included: `بِقُووَتِ`, `عَدُووَ` and `تَطَووَعَ` use it for a geminate
+    waw, and matching it to the short form would hide that length.
+    """
+    return a in _WAW_CONJ and b in _WAW_CONJ
+
+
+def upgrade_conjunction_only(query, ref, matched, wrong, ref_to_query,
+                             unit_word, nwords):
+    """Upgrade a word whose ONLY charges are the table's conjunction spellings.
+
+    The DP stays strict, so its path is unchanged and the shipped cost model is
+    untouched. After the traceback, a word is upgraded to CORRECT only when all
+    three hold:
+
+      * every charged unit is the FIRST unit of its word;
+      * every charge is `وَ` against `وووَ` (or the reverse) - the two spellings
+        the table itself uses for the same conjunction (18:52 vs 18:32, 2:4 vs
+        6:114);
+      * every unit of the word was paired - nothing was left unheard.
+
+    This is deliberately not a matcher rule. Letting the pair match inside the
+    DP removed the same corpus accusations but shifted the traceback: on the
+    phone's own judged windows it produced 5 NEW WRONGs in words that contain no
+    conjunction (18:19:22, 18:44:2, 67:9:6, 18:28:8), because the freed token
+    was charged to a neighbouring word's first unit. A post-pass can only turn a
+    charge into a match, and only for the word that holds it. Blame removed,
+    never added.
+
+    Returns the number of units flipped, so `hits` stays consistent.
+    """
+    first = set()
+    seen = set()
+    for k, owner in enumerate(unit_word):
+        if owner not in seen:
+            seen.add(owner)
+            first.add(k)
+    flipped = 0
+    for wi in range(nwords):
+        charges = [k for k, owner in enumerate(unit_word)
+                   if owner == wi and wrong[k]]
+        if not charges:
+            continue
+        if any(owner == wi and not wrong[k] and ref_to_query[k] < 0
+               for k, owner in enumerate(unit_word)):
+            continue
+        if not all(k in first and ref_to_query[k] >= 0
+                   and ref_to_query[k] < len(query)
+                   and ref[k] != query[ref_to_query[k]]
+                   and waw_conj_equivalent(ref[k], query[ref_to_query[k]])
+                   for k in charges):
+            continue
+        for k in charges:
+            wrong[k] = False
+            matched[k] = True
+            flipped += 1
+    return flipped
 
 
 def is_advisory(u):
@@ -440,6 +511,12 @@ def _canon(u):
     All lengths of one madd bearer intern to a single key, so two madd phones of
     the same bearer compare equal under an integer-id DP - the form the Kotlin
     and the optimised harness both use. Non-madd units keep their own key.
+
+    The conjunction waw is deliberately NOT interned here. Making `وَ` and
+    `وووَ` equal inside the DP shifts the traceback: measured on the phone's own
+    judged windows it produced 5 new WRONGs in words with no conjunction in them
+    (18:19:22, 18:44:2, 67:9:6, 18:28:8). The equivalence is applied after the
+    traceback, as a verdict upgrade only - see `upgrade_conjunction_only`.
     """
     cls = _madd_class(u)
     return ("<madd-" + cls.lower() + ">") if cls is not None else u

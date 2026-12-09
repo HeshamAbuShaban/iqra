@@ -44,6 +44,16 @@ private val WAW_MADD = setOf(
     "وو", "ووو", "ووَ", "ووُ", "ووِ", "وووَ", "وووُ", "وووِ",
     "ۥ", "ۥۥ", "ۥۥۥ", "ۥۥۥۥ", "ۥۥۥۥۥ", "ۥۥۥۥۥۥ",
 )
+// The conjunction waw as the shipped table itself writes it: 18:52 is
+// `وَجَعَلْنَا`, 18:32 is `وووَجَعَلْنَا`; 2:4 is `وَللَذِينَ`, 6:114 is
+// `وووَللَذِينَ`. Both spellings are units of the recogniser's own alphabet.
+// This is NOT a matcher class: letting the pair match inside the DP shifts the
+// traceback, and on the phone's own judged windows that produced 5 new WRONGs
+// in words with no conjunction. It is used only by the post-traceback verdict
+// upgrade below. `وووَ` stays in WAW_MADD for isMaddUnit (advisory).
+// The 2-run `ووَ` is deliberately absent - it is the geminate in
+// `بِقُووَتِ`, `عَدُووَ` and `تَطَووَعَ`, and must stay a mismatch.
+private val WAW_CONJ = setOf("وَ", "وووَ")
 private val YAA_MADD = setOf(
     "يي", "ييي", "ييَ", "ييُ", "ييِ", "يييَ", "يييُ", "ييييي",
     "ۦ", "ۦۦ", "ۦۦۦ", "ۦۦۦۦ", "ۦۦۦۦۦ", "ۦۦۦۦۦۦ",
@@ -61,6 +71,9 @@ private val YAA_MADD = setOf(
  */
 private fun isMaddUnit(u: String): Boolean =
     u in ALEF_MADD || u in WAW_MADD || u in YAA_MADD
+
+private fun isConjunctionPair(a: String, b: String): Boolean =
+    a != b && a in WAW_CONJ && b in WAW_CONJ
 
 // ---- advisory units: never the reason for a WRONG --------------------------
 //
@@ -668,6 +681,42 @@ object PhonemeMapper {
                 wordSubstituted[wordOf[j]]++
             }
             emitWord[qi] = wordOf[j]
+        }
+
+        // The table's own conjunction spellings: 18:52 `وَجَعَلْنَا` vs 18:32
+        // `وووَجَعَلْنَا`; 2:4 `وَللَذِينَ` vs 6:114 `وووَللَذِينَ`. A word
+        // whose ONLY charge is that length, on its FIRST unit, is upgraded
+        // here - after the traceback, never inside it. Letting the pair match
+        // in the DP removed the same corpus accusations but shifted the
+        // traceback: 5 new WRONGs on the phone's own judged windows, in words
+        // with no conjunction, because the freed token was charged to a
+        // neighbour. This can only turn a charge into a match. Blame removed,
+        // never added.
+        for (wi in 0 until m) {
+            var charges = 0
+            var eligible = true
+            var missing = false
+            for (k in flat.indices) {
+                if (wordOf[k] != wi) continue
+                if (!wrong[k] && refToQuery[k] < 0) missing = true
+                if (!wrong[k]) continue
+                charges++
+                val qi = refToQuery[k]
+                val first = k == 0 || wordOf[k - 1] != wi
+                if (!first || qi < 0 || qi >= emitted.size ||
+                    !isConjunctionPair(flat[k], emitted[qi])
+                ) {
+                    eligible = false
+                }
+            }
+            if (charges == 0 || missing || !eligible) continue
+            for (k in flat.indices) {
+                if (wordOf[k] != wi || !wrong[k]) continue
+                wrong[k] = false
+                matched[k] = true
+                wordSubstituted[wi]--
+                unitsMatched++
+            }
         }
 
         val wordHeard = FloatArray(m) { -1f }

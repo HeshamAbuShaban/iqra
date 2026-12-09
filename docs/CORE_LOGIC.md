@@ -184,6 +184,24 @@ accusation. When a word's FIRST contradiction sits on a free-choice madd bearer,
 the app removes the blame and writes a `MADD_FREE` note. Same shape as the
 optional-final guard: blame removed, never added.
 
+**2b. A conjunction waw is the same word at either length.**
+The table writes the conjunction at two lengths for the same word: 18:52 is
+`وَجَعَلْنَا`, 18:32 is `وووَجَعَلْنَا`; 2:4 is `وَللَذِينَ`, 6:114 is
+`وووَللَذِينَ`. Both spellings are units of the recogniser's own alphabet. The
+equivalence is applied AFTER the traceback, not inside it: a word is upgraded to
+`CORRECT` only when every charge it has is that conjunction length, on the
+word's first unit, and every other unit was heard. Letting the pair match inside
+the DP removed the same corpus accusations but shifted the path and produced
+**5 new WRONGs** on the phone's own judged windows in words with no conjunction
+(18:19:22, 18:44:2, 67:9:6, 18:28:8). Measured on the reference corpus: WRONG
+21 -> 13, CORRECT 2,214 -> 2,224, no new WRONG. On the phone's judged windows:
+10 WRONG -> CORRECT, 17 UNKNOWN -> CORRECT, no new WRONG, no lost CORRECT. The
+2-run `ووَ` is deliberately NOT in that class - it is the geminate in
+`بِقُووَتِ`, `عَدُووَ` and `تَطَووَعَ`, and equating it to the short form would
+hide a real length error. The 3-run form is still advisory, so a contradiction
+on it demotes to `UNKNOWN` and can never accuse. Checked by
+`waw_conj_parity`.
+
 **Qalqalah form is not an accusation.**
 The table asserts the MARKED qalqalah unit (a letter carrying U+0687, e.g.
 `قڇ`/`بڇ`/`جڇ`/`دڇ`/`طڇ`). The recogniser often answers with the SAME letter's
@@ -680,7 +698,7 @@ Run the gate:
 python3 engine/replay/run_checks.py
 ```
 
-It runs 48 checks. Every check must be shown able to fail. Break the thing that
+It runs 49 checks. Every check must be shown able to fail. Break the thing that
 a check measures, and see the check go red. A check that cannot fail measures
 nothing.
 
@@ -711,6 +729,7 @@ nothing.
 | `doc_check_count` | This document claiming a number of checks that the gate does not run |
 | `final_vowel_parity` | A word-final consonant deciding a verdict, or the rule leaking inside a word |
 | `madd_free_parity` | A free-choice madd deciding a verdict, a real consonant charge hidden, or the guard wired inert |
+| `waw_conj_parity` | A sole word-initial conjunction charge not upgraded, another charge hidden by it, or the 2-run geminate joined to the class |
 | `qalqalah_form_parity` | A marked qalqalah answered by its plain self accusing, a real body hidden, or the guard wired inert |
 | `selection_parity` | A long-press range that cannot open, or a reversed one |
 | `paint_scope_parity` | A verdict that dies when the lock moves on, or hide revealing on the layer |
