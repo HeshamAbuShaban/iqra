@@ -11,17 +11,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -49,11 +49,14 @@ import com.iqra.quran.data.PracticeLog
 import com.iqra.quran.data.QuranData
 import com.iqra.quran.ui.theme.AyahStrip
 import com.iqra.quran.ui.theme.IqraColors
+import com.iqra.quran.ui.theme.IqraShape
 import com.iqra.quran.ui.theme.LocalIqraColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+
+private val OBS_WORD_SPLIT = Regex("\\s+")
 
 /**
  * The observer seat, on the phone.
@@ -178,18 +181,57 @@ private fun ObserverBody(
     val ayatIndex = remember(d) { d.ayat.withIndex().associate { (i, a) -> a.key to i } }
     val currentIndex = cur?.let { ayatIndex["${it.surah}:${it.lock}"] } ?: -1
     // Word text is looked up once per record, not once per tick: during
-    // playback this composition runs every 60 ms.
+    // playback this composition runs every 60 ms. One split per ayah, not one
+    // per word row (and the pattern is compiled once, at file scope).
     val wordText = remember(d, data) {
+        val partsByAyah = d.words
+            .distinctBy { "${it.surah}:${it.ayah}" }
+            .associate { w ->
+                "${w.surah}:${w.ayah}" to data.getVerse(w.surah, w.ayah)?.textClean
+                    ?.split(OBS_WORD_SPLIT)?.filter { it.isNotEmpty() }
+            }
         d.words.associate { w ->
-            val parts = data.getVerse(w.surah, w.ayah)?.textClean
-                ?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }
-            w.key to parts?.getOrNull(w.idx - 1)
+            w.key to partsByAyah["${w.surah}:${w.ayah}"]?.getOrNull(w.idx - 1)
         }
     }
-    val heard = remember(d, t) { d.units.filter { it.second <= t } }
-    val events = remember(d, t) { d.feedAt(t) }
-    val decisions = events.count { it.kind == "word" }
-    val movesSoFar = events.count { it.kind == "move" }
+    // The heard count up to t, by binary search over the arrival times: the
+    // emission times are appended in poll order, hence non-decreasing, so a
+    // filter over the whole stream per 60 ms tick is needless allocation.
+    val heardCount = remember(d, t) {
+        var lo = 0
+        var hi = d.units.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (d.units[mid].second <= t) lo = mid + 1 else hi = mid
+        }
+        lo
+    }
+    // Every event the record carries, built once; per tick is a filter, not a
+    // rebuild + sort.
+    val allEvents = remember(d) { d.feedAt(Long.MAX_VALUE) }
+    val events = remember(d, t, allEvents) { allEvents.filter { it.t <= t } }
+    var decisions = 0
+    var movesSoFar = 0
+    events.forEach { if (it.kind == "word") decisions++ else if (it.kind == "move") movesSoFar++ }
+    // Per-ayah as-of-t outcomes in one grouping pass (was a full word scan per
+    // ayah per tick), and their counts in the same pass over the result.
+    val outcomes = remember(d, t) {
+        val byAyah = d.words.filter { it.wt <= t }
+            .groupBy { "${it.surah}:${it.ayah}" }
+        d.ayat.map { a ->
+            val ws = byAyah["${a.surah}:${a.ayah}"].orEmpty()
+            when {
+                ws.any { it.st == "WRONG" } -> 1
+                ws.any { it.st == "CORRECT" } -> 0
+                else -> 2
+            }
+        }
+    }
+    val outcomeCounts = remember(outcomes) {
+        val counts = IntArray(3)
+        outcomes.forEach { counts[it]++ }
+        counts
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -265,14 +307,6 @@ private fun ObserverBody(
                 }
                 Spacer(Modifier.height(12.dp))
                 if (d.ayat.isNotEmpty()) {
-                    val outcomes = d.ayat.map { a ->
-                        val ws = d.words.filter { it.ayah == a.ayah && it.surah == a.surah && it.wt <= t }
-                        when {
-                            ws.any { it.st == "WRONG" } -> 1
-                            ws.any { it.st == "CORRECT" } -> 0
-                            else -> 2
-                        }
-                    }
                     AyahStrip(
                         outcomes = outcomes,
                         good = c.wordGood,
@@ -287,9 +321,9 @@ private fun ObserverBody(
                     // report's final outcomes, so they are named rather than
                     // assumed: a reader who has seen the report's strip would
                     // otherwise read "grey" as "unjudged at all".
-                    LegendRow(c, c.wordGood, stringResource(R.string.obs_legend_clean), outcomes.count { it == 0 })
-                    LegendRow(c, c.chartBad, stringResource(R.string.obs_legend_wrong), outcomes.count { it == 1 })
-                    LegendRow(c, c.wordUnknown, stringResource(R.string.obs_legend_pending), outcomes.count { it == 2 })
+                    LegendRow(c, c.wordGood, stringResource(R.string.obs_legend_clean), outcomeCounts[0])
+                    LegendRow(c, c.chartBad, stringResource(R.string.obs_legend_wrong), outcomeCounts[1])
+                    LegendRow(c, c.wordUnknown, stringResource(R.string.obs_legend_pending), outcomeCounts[2])
                 }
             }
         }
@@ -307,8 +341,13 @@ private fun ObserverBody(
                     Text(stringResource(R.string.obs_nothing_decided), fontSize = 12.sp,
                         color = c.inkMuted)
                 } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                        itemsIndexed(events.take(200)) { _, e ->
+                    // A plain Column, capped at the same 200 rows the nested
+                    // list showed: a LazyColumn inside this LazyColumn's panel
+                    // was a scroll trap - a swipe starting on the feed scrolled
+                    // the 320dp inner list and never reached the rest of the
+                    // screen. The outer list scrolls; the feed is just rows.
+                    Column(Modifier.fillMaxWidth()) {
+                        events.take(200).forEach { e ->
                             if (e.kind == "move") {
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                     Text("→", fontSize = 12.sp, color = c.accent,
@@ -372,17 +411,18 @@ private fun ObserverBody(
                         stringResource(R.string.obs_no_em_times, d.units.size),
                         fontSize = 12.sp, lineHeight = 17.sp, color = c.inkMuted,
                     )
-                } else if (heard.isEmpty()) {
+                } else if (heardCount == 0) {
                     Text(stringResource(R.string.obs_nothing_heard), fontSize = 12.sp, color = c.inkMuted)
                 } else {
                     Text(
-                        heard.takeLast(48).joinToString(" ") { it.first },
+                        d.units.subList(maxOf(0, heardCount - 48), heardCount)
+                            .joinToString(" ") { it.first },
                         fontSize = 20.sp, lineHeight = 34.sp, fontFamily = quranFont,
                         color = c.inkMuted,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        stringResource(R.string.obs_units_heard, heard.size, d.units.size),
+                        stringResource(R.string.obs_units_heard, heardCount, d.units.size),
                         fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
                     )
                 }
@@ -427,10 +467,14 @@ private fun LegendRow(c: IqraColors, colour: androidx.compose.ui.graphics.Color,
 
 @Composable
 private fun Panel(c: IqraColors, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(c.surface).padding(16.dp),
-    ) { content() }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = IqraShape.card,
+        colors = CardDefaults.cardColors(containerColor = c.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) { content() }
+    }
 }
 
 // ---- the record, read for the walk ----------------------------------------
@@ -464,7 +508,17 @@ private class ObsRecord(
     val advisoryCount: Int,
 ) {
     /** The last frame at or before [t]; null before the first frame. */
-    fun frameAt(t: Long): ObsFrame? = frames.lastOrNull { it.t <= t }
+    fun frameAt(t: Long): ObsFrame? {
+        // Frames are appended in poll order, hence time-ordered: binary search
+        // for the last frame at or before t instead of a scan per tick.
+        var lo = 0
+        var hi = frames.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (frames[mid].t <= t) lo = mid + 1 else hi = mid
+        }
+        return if (lo == 0) null else frames[lo - 1]
+    }
 
     /**
      * Everything with a time at or before [t], newest first: word verdicts

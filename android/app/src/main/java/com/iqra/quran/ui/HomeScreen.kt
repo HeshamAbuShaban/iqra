@@ -955,13 +955,18 @@ fun JuzList(
 ) {
     val juz = remember { data.juzList() }
     val surahs = remember { data.surahList() }
+    // Juz number -> the surah it starts in, once each (was a 114-entry scan per
+    // row per recomposition).
+    val surahByJuzStart = remember(juz, surahs) {
+        juz.associate { j -> j.number to surahs.firstOrNull { j.startPage in it.startPage..it.endPage } }
+    }
     val c = LocalIqraColors.current
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 12.dp),
         contentPadding = PaddingValues(bottom = 24.dp, top = 8.dp),
     ) {
         itemsIndexed(juz, key = { _, j -> j.number }) { idx, j ->
-            val surah = surahs.firstOrNull { j.startPage in it.startPage..it.endPage }
+            val surah = surahByJuzStart[j.number]
             val endPage = juz.getOrNull(idx + 1)?.startPage?.minus(1) ?: 604
             // The same index line as the surah list: a roundel, the name, the
             // meta - not a third kind of bordered card on the same screen.
@@ -1010,10 +1015,17 @@ fun BookmarkList(
     onOpenAyah: (Int, Int, Int) -> Unit = { _, _, _ -> },
 ) {
     val pages by vm.bookmarks.collectAsStateWithLifecycle()
-    val sorted = pages.sorted()
+    val sorted = remember(pages) { pages.sorted() }
     val surahs = remember { data.surahList() }
     val juzList = remember { data.juzList() }
     val byNumber = remember(surahs) { surahs.associateBy { it.number } }
+    // Page -> containing surah, built once per surah list (was a 114-entry
+    // scan per bookmark row per recomposition).
+    fun surahForPage(page: Int): com.iqra.quran.data.SurahInfo? =
+        surahs.firstOrNull { page in it.startPage..it.endPage }
+    val juzOfPage: (Int) -> Int? = remember(juzList) {
+        { page -> juzList.lastOrNull { it.startPage <= page }?.number }
+    }
     val cfg = LocalConfiguration.current
     val c = LocalIqraColors.current
     val ctx = LocalContext.current
@@ -1133,14 +1145,14 @@ fun BookmarkList(
                 }
                 if (pageOpen) {
                     itemsIndexed(sorted, key = { _, p -> p }) { i, page ->
-                        val info = surahs.firstOrNull { page in it.startPage..it.endPage }
+                        val info = surahForPage(page)
                         PageBookmarkRow(
                             page = page,
                             surahName = info?.displayName(cfg) ?: "",
                             // The juz of the PAGE, not of the surah's first page:
                             // a surah can start in one juz and the saved page be
                             // three juz later (النساء starts in 4, page 98 is 5).
-                            juz = juzList.lastOrNull { it.startPage <= page }?.number,
+                            juz = juzOfPage(page),
                             c = c,
                             showDivider = i != sorted.lastIndex,
                             onOpen = { onOpen(info?.number ?: 1, page) },

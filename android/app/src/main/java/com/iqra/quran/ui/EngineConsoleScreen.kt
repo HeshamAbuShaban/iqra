@@ -119,6 +119,10 @@ fun EngineConsoleScreen(
     val advisoryMapR = remember(rec) {
         rec?.advisories?.associate { it.key to it } ?: emptyMap()
     }
+    // Word rows by key, once per record: the hero and the transcript both look
+    // rows up by key, and a firstOrNull scan per composition re-walked the
+    // whole standings list on every recomposition.
+    val wordRowByKey = remember(rec) { rec?.wordRows?.associateBy { it.key } ?: emptyMap() }
 
     val recording by vm.recording.collectAsStateWithLifecycle()
     val sessionSound by vm.sessionSound.collectAsStateWithLifecycle()
@@ -410,7 +414,7 @@ fun EngineConsoleScreen(
                             // RECORD: the window is the stream as of the word's
                             // own decision instant; the stitch is the console's
                             // light prefix walk, labelled as such.
-                            val row = rec.wordRows.firstOrNull { it.key == sel }
+                            val row = wordRowByKey[sel]
                             val alR = remember(sel) {
                                 runCatching {
                                     // The table loads with the engine's first
@@ -518,11 +522,14 @@ fun EngineConsoleScreen(
             item {
                 ConsoleBand(lcG, stringResource(R.string.console_breath_title), "heard units") {
                     Row(
+                        // Capped at the newest 48 units: this Row composed the
+                        // whole retained emission stream on every recomposition.
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        heard.units.forEachIndexed { i, u ->
-                            val newest = i == heard.units.lastIndex
+                        val tail = heard.units.takeLast(48)
+                        tail.forEachIndexed { i, u ->
+                            val newest = i == tail.lastIndex
                             Text(
                                 u,
                                 fontFamily = quranFont,
@@ -560,11 +567,14 @@ fun EngineConsoleScreen(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            rec.wordRows.forEach { r ->
+                            // The tail only: the whole standings list in one
+                            // unwindowed Row recomposed every word on every
+                            // tick, whether or not it was on screen.
+                            rec.wordRows.takeLast(48).forEach { r ->
                                 val st = runCatching { WordStatus.valueOf(r.st) }.getOrDefault(WordStatus.UNKNOWN)
                                 Text(
                                     // the expected word, from the table when it can be
-                                    vmTextOf(vm, r.key, st),
+                                    vmTextOf(vm, r.key, st, wordsByAyah),
                                     fontFamily = quranFont,
                                     fontSize = 22.sp,
                                     color = when (st) {
@@ -629,7 +639,33 @@ fun EngineConsoleScreen(
                     }
                     // The scrub-to-inspect loop: the verdict nearest the
                     // cursor, one tap from its own alignment.
-                    night.stars.minByOrNull { kotlin.math.abs(it.first - viewT) }?.let { near ->
+                    // The stars nearest the cursor, by binary search over their
+                    // decision instants (the timeline is appended in order, so
+                    // the times are non-decreasing) instead of a full scan on
+                    // every scrub tick.
+                    val nearStar = remember(night.stars, viewT) {
+                        val stars = night.stars
+                        if (stars.isEmpty()) null else {
+                            var lo = 0
+                            var hi = stars.size
+                            while (lo < hi) {
+                                val mid = (lo + hi) ushr 1
+                                if (stars[mid].first <= viewT) lo = mid + 1 else hi = mid
+                            }
+                            val after = lo.takeIf { it < stars.size }
+                            val before = (lo - 1).takeIf { it >= 0 }
+                            when {
+                                before == null -> stars[after!!]
+                                after == null -> stars[before]
+                                else -> {
+                                    val b = stars[before]
+                                    val a = stars[after]
+                                    if (viewT - b.first <= a.first - viewT) b else a
+                                }
+                            }
+                        }
+                    }
+                    nearStar?.let { near ->
                         Spacer(Modifier.height(4.dp))
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
@@ -899,14 +935,20 @@ private fun JudgementHeroRecord(
 }
 
 @Composable
-private fun vmTextOf(vm: PracticeViewModel, key: String, st: WordStatus): String {
+private fun vmTextOf(vm: PracticeViewModel, key: String, st: WordStatus, wordsByAyahForRec: Map<Int, List<com.iqra.quran.data.MushafWord>>? = null): String {
     val p = key.split(":")
     val surah = p.getOrNull(0)?.toIntOrNull() ?: return "…"
     val ayah = p.getOrNull(1)?.toIntOrNull() ?: return "…"
     val wiv = p.getOrNull(2)?.toIntOrNull() ?: return "…"
-    val w = remember(key) { runCatching { vm.standWordsFor(ayah) }.getOrNull() }
-    return w?.firstOrNull { it.wordInVerse == wiv && it.surah == surah }?.text
-        ?: st.let { "…" }
+    // Record mode supplies the already-grouped mushaf words (wordsByAyah); the
+    // fallback loads the engine's list for the ayah, remembered per key.
+    val text = if (wordsByAyahForRec != null) {
+        wordsByAyahForRec[ayah]?.firstOrNull { it.wordInVerse == wiv && it.surah == surah }?.text
+    } else {
+        val w = remember(key) { runCatching { vm.standWordsFor(ayah) }.getOrNull() }
+        w?.firstOrNull { it.wordInVerse == wiv && it.surah == surah }?.text
+    }
+    return text ?: st.let { "…" }
 }
 
 // ---- transcript ----

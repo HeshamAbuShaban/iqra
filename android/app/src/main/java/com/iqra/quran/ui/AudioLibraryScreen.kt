@@ -304,8 +304,8 @@ fun AudioLibraryScreen(
     }
     if (confirmKeepReciter != null) {
         val keep = confirmKeepReciter!!
-        val doomed = entries.filter { it.reciterId != keep }
-        val doomedBytes = doomed.sumOf { it.bytes }
+        val doomed = remember(entries, keep) { entries.filter { it.reciterId != keep } }
+        val doomedBytes = remember(doomed) { doomed.sumOf { it.bytes } }
         AlertDialog(
             onDismissRequest = { confirmKeepReciter = null },
             title = { Text(stringResource(R.string.audio_keep_only_title, Reciters.byId(keep).name)) },

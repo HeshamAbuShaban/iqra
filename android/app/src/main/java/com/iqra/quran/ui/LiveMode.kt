@@ -294,7 +294,7 @@ private fun LiveModeContent(
     // are used as the pre-session figure: the same words from the same source,
     // counted once the engine catches up.
     val mushafPages by vm.mushaf.collectAsStateWithLifecycle()
-    val liveScopeWords = remember(scopeAyahs, vm.wordsVersion.collectAsStateWithLifecycle().value) {
+    val liveScopeWords = remember(scopeAyahs, wordsVersion) {
         scopeAyahs.sumOf { a ->
             vm.standWordsFor(a).count { it.surah == surah }
         }
@@ -580,7 +580,7 @@ private fun LiveModeContent(
                             }
                             return@forEach
                         }
-                        val parts = remember(ayah, vm.wordsVersion.collectAsStateWithLifecycle().value) {
+                        val parts = remember(ayah, wordsVersion) {
                             vm.standWordsFor(ayah).map { it.text }
                         }
                         Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
@@ -642,8 +642,10 @@ private fun LiveModeContent(
                 // Filtered to the chosen ayat AND the active surah, so a handoff or
                 // a lock that walked past the range cannot inflate the count past
                 // its own denominator.
-                val inScope = scopeProgress.filter { it.ayah in scopeAyahs }
-                val judged = minOf(inScope.sumOf { it.decided }, totalWords)
+                val judged = remember(scopeProgress, scopeAyahs, totalWords) {
+                    val inScope = scopeProgress.filter { it.ayah in scopeAyahs }
+                    minOf(inScope.sumOf { it.decided }, totalWords)
+                }
                 Text(ltr(stringResource(R.string.live_heard_count, judged, totalWords)), fontSize = 12.sp, color = lcG.inkMuted)
                 Spacer(Modifier.height(16.dp))
 

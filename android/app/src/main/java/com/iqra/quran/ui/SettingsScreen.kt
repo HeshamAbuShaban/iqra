@@ -471,6 +471,7 @@ SwitchRow(
                 )
                 SettingDivider()
                 val downloads = remember(audioTick) { AudioStore.list(ctx) }
+                val downloadBytes = remember(downloads) { downloads.sumOf { it.bytes } }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.settings_downloaded_audio), fontSize = 15.sp)
@@ -479,12 +480,12 @@ SwitchRow(
                                 0 -> stringResource(R.string.settings_nothing_saved)
                                 1 -> stringResource(
                                     R.string.settings_one_surah_size,
-                                    fmtMb(downloads.sumOf { it.bytes }),
+                                    fmtMb(downloadBytes),
                                 )
                                 else -> stringResource(
                                     R.string.settings_n_surahs_size,
                                     downloads.size,
-                                    fmtMb(downloads.sumOf { it.bytes }),
+                                    fmtMb(downloadBytes),
                                 )
                             },
                             fontSize = 12.sp,

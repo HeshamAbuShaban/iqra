@@ -364,12 +364,16 @@ private fun ChooseContent(
                             Spacer(Modifier.height(10.dp))
                             // The preview is the point of this panel. Choosing a
                             // range with nothing to read is how you recite the wrong
-                            // passage and blame the accuracy.
+                            // passage and blame the accuracy. Remembered per range:
+                            // it re-read the Quran data on every recomposition.
+                            val preview = remember(surahNo, startAyah, endAyah) {
+                                (startAyah..endAyah).take(4).mapNotNull {
+                                    data.getVerse(surahNo, it)
+                                }
+                            }
                             Box(Modifier.fillMaxWidth().weight(1f)) {
                                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                                    (startAyah..endAyah).take(4).mapNotNull {
-                                        data.getVerse(surahNo, it)
-                                    }.forEachIndexed { i, v ->
+                                    preview.forEachIndexed { i, v ->
                                         Text(
                                             text = v.textUthmani,
                                             fontFamily = quranFont, fontSize = 21.sp,
