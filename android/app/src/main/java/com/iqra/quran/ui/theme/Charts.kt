@@ -1,264 +1,125 @@
 package com.iqra.quran.ui.theme
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Charts, drawn rather than imported.
-//
-// The surface this app reports on had no charts at all. Accuracy was an integer
-// percentage, activity was fourteen identical boxes filled or not, and the only
-// visualisation of a surah was a bar whose formula happened to be
-// accuracy x ln(ayahs) - which means it was mostly accuracy, presented as though
-// it were coverage. A chart is an argument about what matters, so it is not a
-// detail to be added at the end; these exist because the numbers were unreadable.
-//
-// All of it is on a Canvas. A charting dependency would have cost several hundred
-// kilobytes for the privilege of not owning the drawing, and these need to follow
-// the theme, which a library would have to be taught separately.
-
 /**
- * One point on a trend line.
+ * A ranked bar chart: one row per bucket of time.
  *
- * [label] is only used on the first and last, because a label under every point is
- * the standard way charts are made unreadable.
+ * WHY THIS REPLACED A LINE CHART
+ * ------------------------------
+ * The polyline that used to live here plotted every session in range - 49
+ * points across 320 dp - on a y-axis fitted to the data's own min and max.
+ * Two consequences were visible on the device. A truncated axis turned 86% to
+ * 100% into a mountain range, so ordinary session-to-session variation looked
+ * like collapse and recovery; and the axis moved whenever a session was added,
+ * so the same week could be drawn as a different shape on a different day. The
+ * faint volume columns behind it read as part of the fill, which made a
+ * two-series chart that claimed to be one.
+ *
+ * A bar per bucket holds the axis still (accuracy is always 0-100%), prints the
+ * value beside the shape, and fills from the reading edge of the row, so it
+ * behaves in Arabic and English alike. [reference] is a measured number - the
+ * pooled mean of the same window - never a target the app invented.
  */
-data class TrendPoint(val x: Float, val y: Float, val label: String)
+data class BulletRow(
+    val label: String,
+    val value: Float,
+    /** The full-track value for this metric. Must be > 0. */
+    val max: Float,
+    /** The value as it is printed at the end of the row. */
+    val display: String,
+)
 
-/**
- * Evenly spaced x for point [i] of [n].
- *
- * `i / (n - 1)` is NaN when n == 1, and a NaN coordinate draws as a one-pixel
- * stub at the left edge with a label under it - which looks like a chart of
- * nothing rather than a chart of one. A single point belongs in the middle.
- */
-fun trendX(i: Int, n: Int): Float = if (n < 2) 0.5f else i / (n - 1f)
-
-/**
- * A line chart with a gradient under it.
- *
- * The line is smoothed with a Catmull-Rom spline converted to cubic segments. That
- * is a real choice with a real cost: smoothing implies continuity that the data
- * does not have, so with one session per day it will draw a graceful curve through
- * two points that are simply unrelated. It is on because accuracy does not teleport
- * between sessions - it moves because you got better - and a jagged polyline makes
- * ordinary improvement look like noise. With very few points the spline is
- * effectively a straight line anyway, so the lie is smallest exactly where the data
- * is thinnest.
- */
 @Composable
-fun TrendLine(
-    points: List<TrendPoint>,
-    line: Color,
-    fill: Color,
+fun BulletBars(
+    rows: List<BulletRow>,
+    colour: Color,
+    track: Color,
+    /** A hairline at this value on every row. Null draws none. */
+    reference: Float?,
+    referenceColour: Color,
+    labelColour: Color,
+    valueColour: Color,
     modifier: Modifier = Modifier,
-    yMin: Float = 0f,
-    yMax: Float = 1f,
-    /** Gridlines and their labels. Null hides them. */
-    gridLines: Int = 3,
-    /** Unit appended to every grid label. "%" fits a fraction; a count has none. */
-    gridSuffix: String = "%",
-    gridColor: Color = Color(0x14FFFFFF),
-    labelColor: Color = Color(0xFF93A8A0),
-    /** Drawn under each x position, e.g. a session count. */
-    bars: List<Float> = emptyList(),
-    barColor: Color = Color(0x1AFFFFFF),
-    strokeWidth: Float = 2.5f,
-    /** Sweeps in on first composition. */
-    animate: Boolean = true,
-    /**
-     * Touch scrub: when non-null, dragging across the chart reports the nearest
-     * point's index and draws its value. A chart that can only be read at its
-     * two ends hides the sessions in between, which is where a reciter's worst
-     * day sits.
-     */
-    scrub: ((Int) -> String?)? = null,
 ) {
-    val measurer = rememberTextMeasurer()
-    var scrubX by remember(points) { mutableStateOf<Float?>(null) }
-    val scrubMod = if (scrub == null) Modifier else Modifier.pointerInput(points) {
-        detectHorizontalDragGestures(
-            onDragStart = { scrubX = it.x },
-            onHorizontalDrag = { change, _ -> scrubX = change.position.x },
-            // The readout stays after the finger lifts. A value that vanishes
-            // on release cannot be read: the point of scrubbing is to stop on
-            // the session you meant, then look at its number.
-        )
-    }
-    // Sweep in from the left edge on first composition, so the line reads as
-    // being drawn rather than simply appearing.
-    var drawn by remember { mutableStateOf(0f) }
-    LaunchedEffect(Unit) { drawn = 1f }
-    val sweep by animateFloatAsState(drawn, tween(900), label = "sweep")
-    val grid = gridLines.coerceAtLeast(0)
-    val gridStyle = TextStyle(fontSize = 9.sp, color = labelColor)
-
-    Canvas(modifier.then(scrubMod)) {
-        if (points.isEmpty() || yMax <= yMin) return@Canvas
-        // A 16 px strip under the plot belongs to the date labels, so they do
-        // not sit on the bars or the axis minimum.
-        val plotH = (size.height - 16f).coerceAtLeast(1f)
-        fun mapY(v: Float): Float {
-            val t = ((v - yMin) / (yMax - yMin)).coerceIn(0f, 1f)
-            return plotH - t * plotH
-        }
-
-        if (grid > 0) {
-            repeat(grid) { i ->
-                val t = i / (grid - 1f).coerceAtLeast(1f)
-                val y = plotH * t
-                drawLine(
-                    gridColor, Offset(0f, y), Offset(size.width, y),
-                    strokeWidth = 1f,
-                    pathEffect = if (i == grid - 1) null
-                    else PathEffect.dashPathEffect(floatArrayOf(3f, 5f)),
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        rows.forEach { row ->
+            val target = if (row.max > 0f) (row.value / row.max).coerceIn(0f, 1f) else 0f
+            val fill by animateFloatAsState(
+                target, tween(620, easing = FastOutSlowInEasing), label = "bar",
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    row.label, Modifier.width(58.dp),
+                    fontSize = 10.5.sp, lineHeight = 13.sp, color = labelColour, maxLines = 2,
                 )
-                val gv = yMax - (yMax - yMin) * t
-                val txt = measurer.measure(
-                    if (gridSuffix == "%") (gv * 100).toInt().toString() + "%"
-                    else gv.toInt().toString() + gridSuffix,
-                    gridStyle,
-                )
-                drawText(
-                    txt,
-                    topLeft = Offset(size.width - txt.size.width - 9f, y - txt.size.height - 1f),
-                )
-            }
-        }
-
-        if (bars.isNotEmpty() && bars.size > 1) {
-            val maxB = bars.max().coerceAtLeast(1f)
-            val w = size.width / bars.size
-            bars.forEachIndexed { i, v ->
-                val h = (v / maxB) * plotH * 0.28f
-                if (h > 0.5f) {
-                    drawRoundRect(
-                        barColor,
-                        topLeft = Offset(i * w + w * 0.22f, plotH - h),
-                        size = Size(w * 0.56f, h),
-                        cornerRadius = CornerRadius(w * 0.2f),
+                BoxWithConstraints(Modifier.weight(1f).height(10.dp)) {
+                    Box(
+                        Modifier.fillMaxWidth().height(10.dp)
+                            .clip(RoundedCornerShape(5.dp)).background(track),
                     )
+                    Box(
+                        Modifier.fillMaxWidth(fill).height(10.dp)
+                            .clip(RoundedCornerShape(5.dp)).background(colour),
+                    )
+                    if (reference != null && row.max > 0f) {
+                        val rf = (reference / row.max).coerceIn(0f, 1f)
+                        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                        Box(
+                            Modifier
+                                .offset(x = if (rtl) maxWidth * (1f - rf) else maxWidth * rf)
+                                .width(2.dp)
+                                .height(14.dp)
+                                .background(referenceColour),
+                        )
+                    }
                 }
-            }
-        }
-
-        // trendX hands us 0..1; the canvas wants pixels. Raw, the whole line
-        // lived inside the leftmost pixel - "the charts look broken" since the
-        // day they shipped, and the complaint was right.
-        // Six px of right inset keep the end ring inside the canvas instead
-        // of half-clipped by its edge.
-        val plotW = (size.width - 6f).coerceAtLeast(1f)
-        val pts = points.map { Offset(it.x * plotW, mapY(it.y) * sweep + plotH * (1f - sweep)) }
-        if (pts.size == 1) {
-            drawCircle(line, 5f, pts[0])
-            return@Canvas
-        }
-
-        val line_ = smoothPath(pts)
-        val area = Path().apply {
-            addPath(line_)
-            lineTo(pts.last().x, plotH)
-            lineTo(pts.first().x, plotH)
-            close()
-        }
-        drawPath(
-            area,
-            Brush.verticalGradient(
-                listOf(fill.copy(alpha = fill.alpha * 0.45f), fill.copy(alpha = 0f)),
-            ),
-        )
-        drawPath(line_, line, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
-        pts.forEachIndexed { i, p ->
-            val last = i == pts.size - 1
-            if (last) {
-                // A ring, drawn as a stroke. The old marker was a filled dot
-                // with a ground-coloured hole punched through its middle, which
-                // wore the night theme's ground as a literal - on every other
-                // theme the "hole" was a mismatched dot inside the end marker.
-                drawCircle(line, 3.85f, p, style = Stroke(width = 3.3f))
-            } else {
-                drawCircle(line.copy(alpha = 0.55f), 3f, p)
-            }
-        }
-
-        // Only the ends are labelled. A label per point is how a five-session chart
-        // becomes a stripe of text.
-        listOf(0, pts.size - 1).distinct().forEach { i ->
-            val lbl = points[i].label
-            if (lbl.isEmpty()) return@forEach
-            val txt = measurer.measure(lbl, gridStyle)
-            // pts[i].x is already a pixel. Multiplying by the width again put
-            // both end labels hard against the canvas edges.
-            val x = (pts[i].x - txt.size.width / 2f)
-                .coerceIn(0f, (size.width - txt.size.width).coerceAtLeast(0f))
-            // Dates sit under the plot. At the top they collided with the
-            // axis maximum, which is drawn in the same corner.
-            drawText(txt, topLeft = Offset(x, plotH + 2f))
-        }
-
-        val at = scrubX
-        if (scrub != null && at != null && pts.size > 1) {
-            val i = ((at / size.width) * (pts.size - 1))
-                .toInt().coerceIn(0, pts.size - 1)
-            val p = pts[i]
-            drawLine(gridColor, Offset(p.x, 0f), Offset(p.x, plotH), 1.2f)
-            drawCircle(line, 4.5f, p)
-            scrub(i)?.let { value ->
-                val t = measurer.measure(value, gridStyle)
-                val tx = (p.x - t.size.width / 2f)
-                    .coerceIn(0f, (size.width - t.size.width).coerceAtLeast(0f))
-                drawText(t, topLeft = Offset(tx, 2f))
+                Text(
+                    row.display, Modifier.width(58.dp),
+                    fontSize = 11.sp, color = valueColour,
+                    textAlign = TextAlign.Start, maxLines = 1,
+                )
             }
         }
     }
-}
-
-/** Catmull-Rom through the points, as cubic segments. */
-private fun smoothPath(pts: List<Offset>): Path {
-    val p = Path()
-    if (pts.isEmpty()) return p
-    p.moveTo(pts[0].x, pts[0].y)
-    if (pts.size == 1) return p
-    for (i in 0 until pts.size - 1) {
-        val p0 = pts[if (i == 0) 0 else i - 1]
-        val p1 = pts[i]
-        val p2 = pts[i + 1]
-        val p3 = pts[if (i + 2 > pts.size - 1) pts.size - 1 else i + 2]
-        p.cubicTo(
-            p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f,
-            p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f,
-            p2.x, p2.y,
-        )
-    }
-    return p
 }
 
 /**
@@ -363,7 +224,7 @@ fun ActivityHeatmap(
             val weekW = cs + gp
             val totalW = weeks * weekW - gp
             val x0 = size.width - totalW
-            val top = 11.dp.toPx()
+            val top = 16.dp.toPx()
             if (at.x < x0 || at.y < top) return@detectTapGestures
             val w = ((at.x - x0) / weekW).toInt()
             val d = ((at.y - top) / weekW).toInt()
@@ -386,7 +247,7 @@ fun ActivityHeatmap(
         val x0 = size.width - totalW
         // Month names sit above the first row. They used to be drawn at y=-10
         // and were clipped away by the canvas, so the labels never appeared.
-        val top = 11.dp.toPx()
+        val top = 16.dp.toPx()
         val maxV = volume.values.maxOrNull()?.coerceAtLeast(1) ?: 1
 
         fun dayAt(week: Int, weekday: Int): Long? {

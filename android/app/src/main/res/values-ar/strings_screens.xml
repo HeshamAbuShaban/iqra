@@ -106,6 +106,16 @@
     <string name="practice_show_less">أقل</string>
     <string name="studio_clarity">الوضوح</string>
     <string name="studio_clarity_sub">من الكلمات المحسومة صحيحة</string>
+    <string name="studio_active_days">أيام نشطة</string>
+    <string name="studio_words_judged">كلمات محسومة</string>
+    <string name="studio_hint_week">%1$s هذا الأسبوع</string>
+    <string name="studio_hint_streak">%1$s متتالية الآن</string>
+    <string name="studio_percent" formatted="false">٪</string>
+    <string name="studio_points">نقطة</string>
+    <string name="studio_pct_value" formatted="false">%1$s٪</string>
+    <string name="studio_chart_mean">الخط الذهبي هو معدلك في هذا المدى: %1$s.</string>
+    <string name="studio_chart_hint_accuracy">كل عمود هو وضوح يومه أو أسبوعه مجمَّعاً: كل كلمة محسومة فيه، لا متوسط جلساته.</string>
+    <string name="studio_chart_hint_volume">طول العمود كلمات حُكم عليها في تلك الفترة. العمود القصير جلسة قصيرة، لا جلسة سيئة.</string>
     <string name="studio_ayat_done">آيات مكتملة</string>
     <string name="studio_ayat_done_sub">كل كلمة فيها محسومة</string>
     <string name="studio_chart_title">السير</string>
@@ -137,6 +147,8 @@
     <string name="practice_panel_accuracy">الدقة عبر الوقت</string>
     <string name="practice_needs_two">تحتاج جلستين على الأقل</string>
     <string name="practice_n_sessions">%1$s جلسات</string>
+    <string name="practice_one_session">جلسة واحدة</string>
+    <string name="practice_row_notes_one">ملاحظة على كلمة واحدة</string>
     <string name="practice_accuracy_chart_hint">الارتفاع هو الدقة. الأعمدة الباهتة كلمات محسومة، فالخط المار بكلمة واحدة يبدو رفيعاً بوضوح.</string>
     <string name="practice_panel_pace">السرعة</string>
     <string name="studio_metric_pace">السرعة</string>

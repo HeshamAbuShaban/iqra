@@ -1,6 +1,7 @@
 package com.iqra.quran.ui
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,17 +23,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,13 +74,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iqra.quran.R
@@ -71,11 +95,11 @@ import com.iqra.quran.data.MushafWord
 import com.iqra.quran.data.PracticeLog
 import com.iqra.quran.data.QuranData
 import com.iqra.quran.ui.theme.ActivityHeatmap
+import com.iqra.quran.ui.theme.BulletBars
+import com.iqra.quran.ui.theme.BulletRow
 import com.iqra.quran.ui.theme.IqraColors
+import com.iqra.quran.ui.theme.IqraShape
 import com.iqra.quran.ui.theme.LocalIqraColors
-import com.iqra.quran.ui.theme.TrendLine
-import com.iqra.quran.ui.theme.TrendPoint
-import com.iqra.quran.ui.theme.trendX
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -107,7 +131,7 @@ import kotlinx.coroutines.withContext
  * measured against is a number you cannot act on, which is the whole reason to
  * collect it.
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PracticeScreen(
     data: QuranData,
@@ -124,35 +148,54 @@ fun PracticeScreen(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pages = rememberMushafPages(ctx)
 
+    // A collapsing medium app bar, which is Material's own pattern for a
+    // screen whose title and one-line summary should give way to the content
+    // as it scrolls. The header this replaces was a hand-built Row that
+    // occupied the same height whether the list was at rest or halfway down.
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         containerColor = c.ground,
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp, end = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = c.inkMuted)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.practice_title),
-                        fontSize = 19.sp,
-                        color = c.ink,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    summary?.let { st ->
+            MediumTopAppBar(
+                title = {
+                    Column {
                         Text(
-                            stringResource(
-                                R.string.practice_header_sub,
-                                n(st.sessions), nGrouped(st.judgedWords),
-                            ),
-                            fontSize = 10.5.sp, color = c.inkFaint,
-                            modifier = Modifier.padding(top = 1.dp),
+                            stringResource(R.string.practice_title),
+                            fontSize = 21.sp,
+                            color = c.ink,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        summary?.let { st ->
+                            Text(
+                                stringResource(
+                                    R.string.practice_header_sub,
+                                    n(st.sessions), nGrouped(st.judgedWords),
+                                ),
+                                fontSize = 11.sp, lineHeight = 14.sp, color = c.inkFaint,
+                                maxLines = 1,
+                                modifier = Modifier.padding(top = 1.dp),
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            stringResource(R.string.action_back),
                         )
                     }
-                }
-            }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = c.ground,
+                    scrolledContainerColor = c.ground,
+                    titleContentColor = c.ink,
+                    navigationIconContentColor = c.inkMuted,
+                ),
+                scrollBehavior = scrollBehavior,
+            )
         },
     ) { pad ->
         when {
@@ -190,44 +233,47 @@ fun PracticeScreen(
                 // three questions the data answers: how am I doing, when have
                 // I practised, and which parts of the Qur'an have I touched.
                 var tab by rememberSaveable { mutableIntStateOf(0) }
-                val listState = rememberLazyListState()
-                LazyColumn(
-                    Modifier.fillMaxSize().padding(pad),
-                    state = listState,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item("tabs") {
-                        StudioTabs(tab, c) { next ->
-                            if (next != tab) {
-                                tab = next
-                                scope.launch { listState.scrollToItem(0) }
+                Column(Modifier.fillMaxSize().padding(pad)) {
+                    // The tabs are Material's secondary tab row: an indicator
+                    // and a selected content colour, not three hand-cut pills
+                    // in a rounded box. They sit outside the scrolling column
+                    // so switching views never scrolls the control away.
+                    StudioTabs(tab, c) { tab = it }
+                    Crossfade(
+                        targetState = tab,
+                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                        label = "studio",
+                    ) { view ->
+                        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            when (view) {
+                                0 -> {
+                                    item("kpis") { StudioKpis(s, c) }
+                                    item("plan") { RevisionPlanCard(s, data, pages, c, onOpen) }
+                                    if (s.recent.isNotEmpty()) item("recent") {
+                                        RecentSessionsCard(s, data, c, onOpenSession, onManage = { manageFor = it })
+                                    }
+                                }
+                                1 -> {
+                                    item("chart") { StudioChart(s, c) }
+                                    item("calendar") { PracticeCalendarCard(s, c) }
+                                }
+                                else -> {
+                                    item("coverage") { SurahCoverageCard(s, data, c, onOpen) }
+                                    if (s.hardest.isNotEmpty()) item("hard") {
+                                        HardestWordsCard(s, data, c, hardWords, pages, onOpen)
+                                    }
+                                    item("lab") { EngineLabCard(s, c, onOpenSession) }
+                                    item("foot") { Text(
+                                        stringResource(R.string.practice_footnote),
+                                        fontSize = 11.sp, lineHeight = 16.sp, color = c.inkFaint,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                    ) }
+                                }
                             }
-                        }
-                    }
-                    when (tab) {
-                        0 -> {
-                            item("kpis") { StudioKpis(s, c) }
-                            item("plan") { RevisionPlanCard(s, data, pages, c, onOpen) }
-                            if (s.recent.isNotEmpty()) item("recent") {
-                                RecentSessionsCard(s, data, c, onOpenSession, onManage = { manageFor = it })
-                            }
-                        }
-                        1 -> {
-                            item("chart") { StudioChart(s, c) }
-                            item("calendar") { PracticeCalendarCard(s, c) }
-                        }
-                        else -> {
-                            item("coverage") { SurahCoverageCard(s, data, c, onOpen) }
-                            if (s.hardest.isNotEmpty()) item("hard") {
-                                HardestWordsCard(s, data, c, hardWords, pages, onOpen)
-                            }
-                            item("lab") { EngineLabCard(s, c, onOpenSession) }
-                            item("foot") { Text(
-                                stringResource(R.string.practice_footnote),
-                                fontSize = 11.sp, lineHeight = 16.sp, color = c.inkFaint,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                            ) }
                         }
                     }
                 }
@@ -235,7 +281,7 @@ fun PracticeScreen(
                     // The friendly title, from the same summary the row read -
                     // a raw file name told the reciter nothing about which
                     // recitation they were holding.
-                    val held = summary?.recent?.firstOrNull { it.name == name }
+                    val held = summary.recent.firstOrNull { it.name == name }
                     val lang = uiLanguage(LocalConfiguration.current)
                     val heldTitle = held?.let { r ->
                         r.safePosition?.let { (sn, _) ->
@@ -347,28 +393,78 @@ private fun EmptyPractice(c: IqraColors) {
 
 // ---- cards ---------------------------------------------------------------
 
+/**
+ * A panel is a Material card, not a rectangle with a line drawn round it.
+ *
+ * Every card on this screen used to carry a 1 dp outline. Forty outlines on one
+ * page is a wireframe: the eye reads each box before it reads any content, and
+ * the borders double up wherever a row sat inside a card. A tonal card and a
+ * single surface step do the same job with nothing drawn, which is why the
+ * reference apps people compare this to look calm at the same density.
+ */
 @Composable
 private fun Panel(c: IqraColors, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(c.surface)
-            .padding(16.dp),
-    ) { content() }
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = IqraShape.card,
+        colors = CardDefaults.cardColors(containerColor = c.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) { content() }
+    }
 }
 
 @Composable
 private fun PanelTitle(title: String, sub: String?, c: IqraColors) {
     Text(
         title,
-        fontSize = 11.sp, color = c.inkMuted,
-        letterSpacing = 1.1.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        fontSize = 13.sp, lineHeight = 17.sp, color = c.ink,
+        fontWeight = FontWeight.SemiBold,
     )
     if (sub != null) {
         Spacer(Modifier.height(3.dp))
         Text(sub, fontSize = 11.sp, lineHeight = 15.sp, color = c.inkFaint)
+    }
+}
+
+/**
+ * The three views, as a Material secondary tab row.
+ *
+ * The pill-in-a-box this replaces was a segmented control imitated by hand:
+ * a background, a moving fill, two animated colours and a clickable per
+ * segment. Material has that pattern, and its version carries the selection
+ * semantics a hand-rolled Box does not - the row reports itself as a tab list,
+ * and each tab is announced as selected.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StudioTabs(tab: Int, c: IqraColors, onPick: (Int) -> Unit) {
+    val labels = listOf(
+        R.string.studio_tab_now to Icons.Outlined.Bolt,
+        R.string.studio_tab_trends to Icons.Outlined.Insights,
+        R.string.studio_tab_quran to Icons.AutoMirrored.Outlined.MenuBook,
+    )
+    SecondaryTabRow(
+        selectedTabIndex = tab,
+        containerColor = c.ground,
+        contentColor = c.accent,
+    ) {
+        labels.forEachIndexed { i, (label, icon) ->
+            Tab(
+                selected = tab == i,
+                onClick = { onPick(i) },
+                selectedContentColor = c.accent,
+                unselectedContentColor = c.inkMuted,
+                text = {
+                    Text(
+                        stringResource(label), fontSize = 12.sp,
+                        fontWeight = if (tab == i) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
+                },
+                icon = { Icon(icon, null, Modifier.size(18.dp)) },
+            )
+        }
     }
 }
 
@@ -386,60 +482,14 @@ private fun PanelTitle(title: String, sub: String?, c: IqraColors) {
  * not exist.
  */
 /**
- * The tab rail. Three equal segments, one accent, no icons: the labels are the
- * whole navigation and an icon would only repeat them.
- */
-@Composable
-private fun StudioTabs(tab: Int, c: IqraColors, onPick: (Int) -> Unit) {
-    val labels = listOf(
-        stringResource(R.string.studio_tab_now),
-        stringResource(R.string.studio_tab_trends),
-        stringResource(R.string.studio_tab_quran),
-    )
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surface)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        labels.forEachIndexed { i, label ->
-            val selected = tab == i
-            val bg by animateColorAsState(
-                if (selected) c.accent.copy(alpha = 0.14f) else Color.Transparent,
-                tween(180), label = "tabbg",
-            )
-            val fg by animateColorAsState(
-                if (selected) c.accent else c.inkMuted, tween(180), label = "tabfg",
-            )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(bg)
-                    .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onPick(i) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label, fontSize = 11.5.sp, color = fg,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-/**
- * The four numbers the studio opens on.
+ * The opening figure, and the three that qualify it.
  *
- * The old surface put an accuracy ring, an accuracy trend and a pace trend in
- * three separate panels, so one week appeared three times in three shapes and
- * none of them could be compared with another. These are the same numbers, in
- * one row of figures with their comparison attached.
+ * This was four equal tiles, each with its own sparkline. Equal weight is a
+ * claim: it says a 74-day streak, a weekly word count and a clarity score all
+ * matter the same, and four 20 dp charts side by side are noise where a single
+ * number should carry the answer. Clarity is the figure a reciter opens this
+ * screen for, so it gets the size; the other three are one row of plain
+ * figures beneath it, each with the comparison that makes it mean something.
  *
  * A delta is only drawn when BOTH the current seven days and the seven before
  * them carry a decided word. With one week there is no baseline, and the old
@@ -457,77 +507,88 @@ private fun StudioKpis(s: PracticeLog.Summary, c: IqraColors) {
 
     val accNow = pooledAccuracy(current)
     val accPrev = pooledAccuracy(prior)
-    val paceNow = meanPace(current)
-    val pacePrev = meanPace(prior)
     val accDelta = if (accNow != null && accPrev != null) (accNow - accPrev) * 100f else null
-    val paceDelta = if (paceNow != null && pacePrev != null) paceNow - pacePrev else null
 
     val wordsNow = current.sumOf { it.judged }
-    val wordsPrev = prior.sumOf { it.judged }
-    val volDelta = if (wordsPrev > 0) (wordsNow - wordsPrev) * 100f / wordsPrev else null
-    val weekPace = meanPace(current)
 
     // One point per calendar day, so a gap is a gap and not a compression. The
     // sparkline draws shape only; every figure it sits under is printed.
     val sparkDays = (13 downTo 0).map { PracticeLog.shiftDay(today, -it) }
     val byDay = s.series.groupBy { it.dayKey }
     val accSpark = sparkDays.map { k -> byDay[k]?.let { pooledAccuracy(it) }?.times(100f) }
-    val volSpark = sparkDays.map { k -> byDay[k]?.sumOf { it.judged }?.toFloat() ?: 0f }
-    val paceSpark = sparkDays.map { k -> byDay[k]?.let { meanPace(it) } }
 
-    val specs = listOf(
-        KpiSpec(
-            stringResource(R.string.studio_clarity),
-            s.accuracy?.let { pct1(it) } ?: "—",
-            if (s.accuracy != null) "%" else null,
-            stringResource(R.string.studio_clarity_sub),
-            accDelta, "", accSpark, c.series1,
-        ),
-        KpiSpec(
-            stringResource(R.string.studio_week_words),
-            nGrouped(wordsNow),
-            null,
-            stringResource(R.string.studio_week_words_sub),
-            volDelta, "%", volSpark, c.gold,
-        ),
-        KpiSpec(
-            stringResource(R.string.practice_streak_days),
-            n(s.currentStreak),
-            null,
-            stringResource(R.string.practice_streak_best, n(s.longestStreak)),
-            null, "", null, c.accent,
-            // Seven ticks, oldest to today: the streak tile carries the same
-            // shape the other three do, and the shape is the consistency the
-            // number claims.
-            ticks = (6 downTo 0).map { PracticeLog.shiftDay(today, -it) in s.days },
-        ),
-        KpiSpec(
-            stringResource(R.string.studio_metric_pace),
-            weekPace?.let { java.lang.String.format(java.util.Locale.US, "%.0f", it) } ?: "—",
-            null,
-            stringResource(R.string.practice_wpm),
-            paceDelta, "", paceSpark, c.series2,
-        ),
-    )
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoxWithConstraints {
-            // Four across once there is room for four readable figures; two
-            // rows of two on a phone. The old fixed 2x2 used the same tile
-            // height on a tablet where a single row would have fitted.
-            if (maxWidth >= 600.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    specs.forEach { KpiTile(it, c, Modifier.weight(1f)) }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    specs.chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            pair.forEach { KpiTile(it, c, Modifier.weight(1f)) }
-                        }
-                    }
-                }
+    Panel(c) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.studio_clarity),
+                    fontSize = 11.sp, letterSpacing = 0.4.sp, color = c.inkMuted,
+                )
+                // One text run, with the sign at its own size. Two Texts in a
+                // Row put the sign on the baseline of the smaller one, which
+                // left it floating a line below the figure and - in Arabic -
+                // a column away from the digits it belongs to.
+                Text(
+                    buildAnnotatedString {
+                        append(s.accuracy?.let { pct1(it) } ?: "—")
+                        if (s.accuracy != null) withStyle(
+                            SpanStyle(fontSize = 20.sp, color = c.inkMuted),
+                        ) { append(stringResource(R.string.studio_percent)) }
+                    },
+                    fontSize = 46.sp, lineHeight = 50.sp, color = c.ink,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    stringResource(R.string.studio_clarity_sub),
+                    fontSize = 11.sp, lineHeight = 15.sp, color = c.inkFaint,
+                )
             }
+            accDelta?.let { DeltaPill(it, c, stringResource(R.string.studio_points)) }
+        }
+        if (accSpark.count { it != null } >= 2) {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                MiniBars(
+                    values = accSpark,
+                    colour = c.series1,
+                    empty = c.chartEmpty.copy(alpha = 0.05f),
+                    modifier = Modifier.fillMaxWidth().height(30.dp),
+                )
+                // A baseline, so fourteen days read as fourteen days even when
+                // nine of them hold no session. Without it the strip looked
+                // like a chart that had been cut off after the fifth bar.
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+            }
+        }
+        HorizontalDivider(
+            color = c.hairline,
+            modifier = Modifier.padding(vertical = 14.dp),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // All-time figures, because the opening screen should not read
+            // three zeros after a week off. "This week" is still printed, as
+            // the hint under the total, where a zero is information rather
+            // than the whole first impression.
+            StatCell(
+                stringResource(R.string.studio_words_judged),
+                nGrouped(s.judgedWords),
+                stringResource(R.string.studio_hint_week, nGrouped(wordsNow)),
+                c, Modifier.weight(1f),
+            )
+            VerticalDivider(Modifier.height(36.dp), color = c.hairline)
+            StatCell(
+                stringResource(R.string.studio_active_days),
+                n(s.activeDays),
+                stringResource(R.string.studio_hint_streak, n(s.currentStreak)),
+                c, Modifier.weight(1f),
+            )
+            VerticalDivider(Modifier.height(36.dp), color = c.hairline)
+            StatCell(
+                stringResource(R.string.studio_metric_pace),
+                meanPace(s.series)?.let { f("%.0f", it) } ?: "—",
+                stringResource(R.string.practice_wpm),
+                c, Modifier.weight(1f),
+            )
         }
 
         // The accounting the headline needs. Accuracy drops UNKNOWN from both
@@ -542,101 +603,78 @@ private fun StudioKpis(s: PracticeLog.Summary, c: IqraColors) {
                     n(100 - (full * 100).toInt()), pct1(full),
                 ),
                 fontSize = 11.sp, lineHeight = 16.sp, color = c.inkMuted,
-                modifier = Modifier.padding(start = 4.dp),
+                modifier = Modifier.padding(top = 12.dp),
             )
         }
     }
 }
 
-private data class KpiSpec(
-    val label: String,
-    val value: String,
-    val unit: String?,
-    val hint: String,
-    val delta: Float?,
-    val deltaSuffix: String,
-    val spark: List<Float?>?,
-    val sparkColour: Color,
-    val ticks: List<Boolean>? = null,
-)
-
-/** A figure, its label, and a comparison that names what it compares against. */
+/** One of the three qualifying figures under the hero. */
 @Composable
-private fun KpiTile(spec: KpiSpec, c: IqraColors, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(c.surface)
-            .border(1.dp, c.hairline, RoundedCornerShape(16.dp))
-            .padding(13.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                spec.label, Modifier.weight(1f),
-                fontSize = 10.sp, lineHeight = 13.sp, color = c.inkMuted,
-            )
-            if (spec.delta != null) DeltaPill(spec.delta, c, spec.deltaSuffix)
-        }
-        Spacer(Modifier.height(7.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                spec.value, fontSize = 26.sp, lineHeight = 28.sp, color = c.ink,
-                fontWeight = FontWeight.Medium,
-            )
-            if (spec.unit != null) Text(
-                spec.unit, fontSize = 12.sp, color = c.inkMuted,
-                modifier = Modifier.padding(start = 1.dp, bottom = 4.dp),
-            )
-        }
-        if (spec.spark != null) {
-            MiniSpark(
-                values = spec.spark,
-                colour = spec.sparkColour,
-                modifier = Modifier.fillMaxWidth().height(20.dp).padding(top = 5.dp),
-            )
-        } else if (spec.ticks != null) {
-            Row(
-                Modifier.fillMaxWidth().height(20.dp).padding(top = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                spec.ticks.forEach { on ->
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(if (on) spec.sparkColour else c.chartEmpty),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(spec.hint, fontSize = 10.sp, lineHeight = 13.sp, color = c.inkFaint, maxLines = 2)
+private fun StatCell(
+    label: String,
+    value: String,
+    hint: String?,
+    c: IqraColors,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.padding(horizontal = 12.dp)) {
+        Text(label, fontSize = 10.5.sp, color = c.inkFaint, maxLines = 1)
+        Text(
+            value, fontSize = 19.sp, lineHeight = 23.sp, color = c.ink,
+            fontWeight = FontWeight.Medium, maxLines = 1,
+            modifier = Modifier.padding(top = 3.dp),
+        )
+        if (hint != null) Text(
+            hint, fontSize = 9.5.sp, lineHeight = 13.sp, color = c.inkFaint, maxLines = 2,
+        )
     }
 }
 
-/** Fourteen days of shape. Null is a day with nothing decided, not a zero. */
+/**
+ * Fourteen days of clarity, one mark a day. Null is a day with nothing
+ * decided, not a zero.
+ *
+ * A line could not do this honestly. With sessions on four of fourteen days it
+ * broke into fragments that read as a drawing error, and joining two unrelated
+ * days with a stroke invents a continuity the record does not have. A column per
+ * day shows the gaps as gaps, and a day with nothing judged keeps a stub at the
+ * baseline so the row still reads as fourteen days.
+ */
 @Composable
-private fun MiniSpark(values: List<Float?>, colour: Color, modifier: Modifier = Modifier) {
+private fun MiniBars(
+    values: List<Float?>,
+    colour: Color,
+    empty: Color,
+    modifier: Modifier = Modifier,
+) {
     val pts = values.filterNotNull()
     if (pts.size < 2) return
     val lo = pts.minOrNull() ?: 0f
     val hi = pts.maxOrNull() ?: 1f
-    val span = (hi - lo).takeIf { it > 0.0001f } ?: 1f
-    Canvas(modifier) {
-        val step = size.width / (values.size - 1).coerceAtLeast(1)
-        var prev: Offset? = null
-        values.forEachIndexed { i, v ->
-            if (v == null) { prev = null; return@forEachIndexed }
-            val x = i * step
-            val y = size.height - ((v - lo) / span) * (size.height - 3f) - 1.5f
-            prev?.let {
-                drawLine(
-                    colour.copy(alpha = 0.75f), it, Offset(x, y),
-                    strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round,
-                )
+    val span = (hi - lo).takeIf { it > 0.01f } ?: 1f
+    // Forced left-to-right: time runs left to right on every chart in this app,
+    // including the calendar below, and a sparkline that mirrored with the
+    // interface direction made the newest day appear on the wrong end.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            values.forEach { v ->
+                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.BottomCenter) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(
+                                v?.let { (((it - lo) / span) * 0.7f + 0.3f).coerceIn(0f, 1f) } ?: 0.06f
+                            )
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (v == null) empty else colour.copy(alpha = 0.7f)),
+                    )
+                }
             }
-            prev = Offset(x, y)
         }
     }
 }
@@ -660,13 +698,18 @@ private fun DeltaPill(delta: Float, c: IqraColors, suffix: String = "") {
  *
  * Range and measure are separate controls because they answer different
  * questions: "the last month" is a slice, "pace" is a measure. Drawing every
- * measure at once on one axis was the alternative and it is a lie - accuracy is
- * a fraction, pace is a rate, and a shared axis invents a relationship.
+ * measure on one axis was the alternative and it is a lie - accuracy is a
+ * fraction, pace is a rate, and a shared axis invents a relationship.
+ *
+ * The rows are buckets, not sessions: a day at seven days, a week at thirty, a
+ * month over the whole history. Forty sessions drawn as forty marks is a
+ * texture, not a trend, and the axis had to move to hold them.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StudioChart(s: PracticeLog.Summary, c: IqraColors) {
-    var range by remember { mutableStateOf(1) }
-    var metric by remember { mutableStateOf(0) }
+    var range by rememberSaveable { mutableIntStateOf(1) }
+    var metric by rememberSaveable { mutableIntStateOf(0) }
     val days = when (range) {
         0 -> 7
         1 -> 30
@@ -674,36 +717,49 @@ private fun StudioChart(s: PracticeLog.Summary, c: IqraColors) {
     }
     val cutoff = days?.let { PracticeLog.shiftDay(todayKey(), -(it - 1)) } ?: 0L
     val scoped = s.series.filter { it.dayKey >= cutoff }
-    val points = when (metric) {
-        0 -> scoped.filter { it.accuracy != null && it.judged > 0 }
-        1 -> scoped.filter { it.wpm > 1.0 && it.judged > 0 }
-        else -> scoped.filter { it.judged > 0 }
-    }
+    val points = scoped.filter { it.judged > 0 && (metric != 1 || it.wpm > 1.0) }
+    val lang = uiLanguage(LocalConfiguration.current)
     val colour = when (metric) {
         0 -> c.series1
         1 -> c.series2
         else -> c.accent
     }
-    val wpmUnit = stringResource(R.string.practice_wpm)
-    val lang = uiLanguage(LocalConfiguration.current)
-    // A date followed by a number reorders under an RTL paragraph: "29 Nov ·
-    // 96.8%" came out as "Nov · 96.8% 29". The isolate keeps the readout in
-    // the order it was built, whatever the interface direction.
-    val scrubLabels = points.map { p ->
-        "\u202D" + shortDateLocalized(p.dayKey, lang) + " · " + when (metric) {
-            0 -> pct1(p.accuracy ?: 0f) + "%"
-            1 -> java.lang.String.format(java.util.Locale.US, "%.0f", p.wpm) + " " + wpmUnit
-            else -> stringResource(R.string.practice_row_words, n(p.judged))
-        } + "\u202C"
+    val buckets = remember(points, range, lang) { bucketSessions(points, range, lang) }
+
+    val values = buckets.map { b ->
+        when (metric) {
+            0 -> if (b.judged > 0) b.correct.toFloat() / b.judged else 0f
+            1 -> b.wpm.toFloat()
+            else -> b.judged.toFloat()
+        }
     }
-    val yOf: (PracticeLog.SessionPoint) -> Float = when (metric) {
-        0 -> { p -> p.accuracy ?: 0f }
-        1 -> { p -> p.wpm.toFloat() }
-        else -> { p -> p.judged.toFloat() }
+    val trackMax = when (metric) {
+        0 -> 1f
+        1 -> (values.maxOrNull() ?: 0f).coerceAtLeast(20f) * 1.15f
+        else -> (values.maxOrNull() ?: 1f).coerceAtLeast(1f) * 1.1f
+    }
+    val reference = when (metric) {
+        0 -> pooledAccuracy(points)
+        1 -> meanPace(points)?.toDouble()
+        else -> values.average().takeIf { values.isNotEmpty() }
+    }
+    val pctValue = stringResource(R.string.studio_pct_value)
+    val rows = buckets.mapIndexed { i, b ->
+        val v = values[i]
+        BulletRow(
+            label = b.label,
+            value = v,
+            max = trackMax,
+            display = when (metric) {
+                0 -> java.lang.String.format(pctValue, pct1(v))
+                1 -> f("%.0f", v)
+                else -> nGrouped(v.toInt())
+            },
+        )
     }
 
     Panel(c) {
-                        PanelTitle(
+        PanelTitle(
             stringResource(
                 when (metric) {
                     0 -> R.string.practice_panel_accuracy
@@ -711,24 +767,58 @@ private fun StudioChart(s: PracticeLog.Summary, c: IqraColors) {
                     else -> R.string.studio_metric_volume
                 }
             ),
-            stringResource(R.string.studio_chart_sub, n(scoped.size)),
+            stringResource(R.string.studio_chart_sub, n(points.size)),
             c,
         )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StudioChip(stringResource(R.string.studio_range_7d), range == 0, c) { range = 0 }
-            StudioChip(stringResource(R.string.studio_range_30d), range == 1, c) { range = 1 }
-            StudioChip(stringResource(R.string.studio_range_all), range == 2, c) { range = 2 }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StudioChip(stringResource(R.string.studio_metric_accuracy), metric == 0, c) { metric = 0 }
-            StudioChip(stringResource(R.string.studio_metric_pace), metric == 1, c) { metric = 1 }
-            StudioChip(stringResource(R.string.studio_metric_volume), metric == 2, c) { metric = 2 }
-        }
         Spacer(Modifier.height(14.dp))
 
-        if (points.isEmpty()) {
+        // Range is a one-of-three choice, which is exactly Material's
+        // segmented button; the metric is a filter over what is shown, which is
+        // its chip. They were six hand-cut pills in two rows, each with its own
+        // border - the busiest control cluster on the screen.
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(
+                R.string.studio_range_7d,
+                R.string.studio_range_30d,
+                R.string.studio_range_all,
+            ).forEachIndexed { i, label ->
+                SegmentedButton(
+                    selected = range == i,
+                    onClick = { range = i },
+                    shape = SegmentedButtonDefaults.itemShape(i, 3),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = c.accent.copy(alpha = 0.16f),
+                        activeContentColor = c.accent,
+                        activeBorderColor = c.accent.copy(alpha = 0.45f),
+                        inactiveContainerColor = Color.Transparent,
+                        inactiveContentColor = c.inkMuted,
+                        inactiveBorderColor = c.hairline,
+                    ),
+                    label = {
+                        Text(stringResource(label), fontSize = 11.sp, maxLines = 1)
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                R.string.studio_metric_accuracy,
+                R.string.studio_metric_pace,
+                R.string.studio_metric_volume,
+            ).forEachIndexed { i, label ->
+                FilterChip(
+                    selected = metric == i,
+                    onClick = { metric = i },
+                    label = {
+                        Text(stringResource(label), fontSize = 11.sp, maxLines = 1)
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+
+        if (rows.isEmpty()) {
             Text(
                 stringResource(R.string.studio_chart_empty),
                 fontSize = 11.sp, lineHeight = 16.sp, color = c.inkFaint,
@@ -736,76 +826,85 @@ private fun StudioChart(s: PracticeLog.Summary, c: IqraColors) {
             return@Panel
         }
 
-        val ys = points.map(yOf)
-        val yMin: Float
-        val yMax: Float
-        when (metric) {
-            0 -> {
-                val mn = ys.minOrNull() ?: 0f
-                val mx = ys.maxOrNull() ?: 1f
-                yMin = (mn - 0.04f).coerceAtLeast(0f)
-                yMax = (mx + 0.04f).coerceAtMost(1f).let {
-                    if (it <= yMin) (yMin + 0.1f).coerceAtMost(1f) else it
-                }
-            }
-            1 -> {
-                val mn = ys.minOrNull() ?: 0f
-                val mx = ys.maxOrNull() ?: 20f
-                yMin = (mn - 10f).coerceAtLeast(0f)
-                yMax = (mx + 10f).let { if (it <= yMin) yMin + 20f else it }
-            }
-            else -> {
-                yMin = 0f
-                yMax = ((ys.maxOrNull() ?: 1f) * 1.15f).coerceAtLeast(1f)
-            }
-        }
-
-        TrendLine(
-            points = points.mapIndexed { i, p ->
-                TrendPoint(trendX(i, points.size), yOf(p), shortDateLocalized(p.dayKey, lang))
-            },
-            line = colour,
-            fill = colour,
-            yMin = yMin,
-            yMax = yMax,
-            gridLines = 3,
-            gridSuffix = if (metric == 0) "%" else "",
-            gridColor = c.hairline,
-            labelColor = c.inkFaint,
-            bars = if (metric == 0) points.map { it.judged.toFloat() } else emptyList(),
-            barColor = colour.copy(alpha = 0.12f),
-            modifier = Modifier.fillMaxWidth().height(152.dp),
-            scrub = if (points.size > 1) { i -> scrubLabels.getOrNull(i) } else null,
+        BulletBars(
+            rows = rows,
+            colour = colour,
+            track = c.chartEmpty,
+            reference = reference?.toFloat(),
+            referenceColour = c.gold.copy(alpha = 0.75f),
+            labelColour = c.inkMuted,
+            valueColour = c.ink,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(14.dp))
+        if (reference != null) {
+            Text(
+                stringResource(
+                    R.string.studio_chart_mean,
+                    if (metric == 0) java.lang.String.format(pctValue, pct1(reference.toFloat()))
+                    else f("%.0f", reference),
+                ),
+                fontSize = 10.sp, lineHeight = 14.sp, color = c.gold,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
         Text(
-            when (metric) {
-                0 -> stringResource(R.string.practice_accuracy_chart_hint)
-                1 -> stringResource(R.string.practice_pace_hint)
-                else -> stringResource(R.string.studio_chart_scrub)
-            },
+            stringResource(
+                when (metric) {
+                    0 -> R.string.studio_chart_hint_accuracy
+                    1 -> R.string.practice_pace_hint
+                    else -> R.string.studio_chart_hint_volume
+                }
+            ),
             fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
         )
     }
 }
 
-@Composable
-private fun StudioChip(label: String, selected: Boolean, c: IqraColors, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) c.accent.copy(alpha = 0.14f) else Color.Transparent)
-            .border(
-                1.dp,
-                if (selected) c.accent.copy(alpha = 0.36f) else c.hairline,
-                RoundedCornerShape(9.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        Text(
-            label, fontSize = 11.sp,
-            color = if (selected) c.accent else c.inkMuted,
+/** One time bucket: a day, a week, or a month, pooled from the sessions in it. */
+private data class MetricBucket(
+    val label: String,
+    val correct: Int,
+    val judged: Int,
+    val wpm: Double,
+)
+
+/**
+ * Group sessions into the buckets the range control asks for.
+ *
+ * Accuracy is pooled over the bucket's words - sum of correct over sum of
+ * judged - not averaged over its sessions. A twelve-word session and a
+ * four-hundred-word session are not equal evidence, and the mean of their
+ * percentages says they are.
+ */
+private fun bucketSessions(
+    points: List<PracticeLog.SessionPoint>,
+    range: Int,
+    lang: String,
+): List<MetricBucket> {
+    if (points.isEmpty()) return emptyList()
+    val sym = java.text.DateFormatSymbols(java.util.Locale.forLanguageTag(lang))
+    val groups = points.groupBy { p ->
+        when (range) {
+            0 -> p.dayKey
+            1 -> PracticeLog.shiftDay(p.dayKey, -weekdayIndex(p.dayKey))
+            else -> p.dayKey / 100L
+        }
+    }.toSortedMap()
+    return groups.map { (key, rows) ->
+        val judged = rows.sumOf { it.judged }
+        val paced = rows.filter { it.wpm > 1.0 }
+        MetricBucket(
+            label = when (range) {
+                0 -> sym.shortWeekdays.getOrNull(weekdayIndex(key) + 1) ?: ""
+                // A numeric week start, isolated so Arabic does not reorder the
+                // two numbers around the slash.
+                1 -> ltr(f("%d/%d", (key % 100).toInt(), ((key / 100) % 100).toInt()))
+                else -> sym.shortMonths.getOrNull((key % 100).toInt() - 1) ?: ""
+            },
+            correct = rows.sumOf { ((it.accuracy ?: 0f) * it.judged).toInt() },
+            judged = judged,
+            wpm = if (paced.isEmpty()) 0.0 else paced.sumOf { it.wpm } / paced.size,
         )
     }
 }
@@ -1005,7 +1104,7 @@ private fun PracticeCalendarCard(s: PracticeLog.Summary, c: IqraColors) {
                         val acc = d.accuracy
                         buildString {
                             if (acc != null) append(stringResource(R.string.studio_day_clarity, pct1(acc)) + " · ")
-                            append(stringResource(R.string.practice_n_sessions, n(d.sessions)))
+                            append(sessionsLabel(d.sessions))
                             if (d.seconds > 0) append(" · " + formatSecs(d.seconds))
                         }
                     } else {
@@ -1027,7 +1126,7 @@ private fun PracticeCalendarCard(s: PracticeLog.Summary, c: IqraColors) {
                     gap = gap,
                     selected = shown,
                     onPick = { picked = it },
-                    modifier = Modifier.fillMaxWidth().height(weekStep * 7 + 12.dp),
+                    modifier = Modifier.fillMaxWidth().height(weekStep * 7 + 16.dp),
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1122,7 +1221,7 @@ private fun SurahCoverageCard(
             ) {
                 val cs = cell.toPx()
                 val gp = gap.toPx()
-                val numStyle = TextStyle(fontSize = 7.5.sp)
+                val numStyle = TextStyle(fontSize = 8.sp)
                 for (n in 1..114) {
                     val row = (n - 1) / cols
                     // The mushaf is read right to left. A canvas does not
@@ -1132,9 +1231,14 @@ private fun SurahCoverageCard(
                     val heat = if (p != null && heaviest > 0)
                         (kotlin.math.ln(1f + p.judged) / kotlin.math.ln(1f + heaviest))
                             .coerceIn(0f, 1f) else 0f
+                    // Untouched squares recede to a fifth of a step. The map
+                    // should read as the surahs you have recited - the rest
+                    // still locatable by number - rather than as 114 equal keys
+                    // on a keypad, which is what a filled box per surah with a
+                    // border drawn round every letter looked like.
                     val fill = when {
-                        p == null -> c.chartEmpty
-                        else -> c.accent.copy(alpha = 0.16f + 0.72f * heat)
+                        p == null -> c.chartEmpty.copy(alpha = 0.12f)
+                        else -> c.accent.copy(alpha = 0.20f + 0.70f * heat)
                     }
                     drawRoundRect(
                         fill,
@@ -1142,26 +1246,24 @@ private fun SurahCoverageCard(
                         Size(cs, cs),
                         CornerRadius(cs * 0.24f),
                     )
-                    // The number makes the map locatable. Without it a reader
-                    // can only count squares from the right corner to find a
-                    // surah they already know by name.
-                    val label = measurer.measure(
-                        n.toString(),
-                        numStyle.copy(
-                            color = when {
-                                heat > 0.5f -> c.ground
-                                p == null -> c.inkFaint.copy(alpha = 0.55f)
-                                else -> c.inkMuted
-                            },
-                        ),
-                    )
-                    drawText(
-                        label,
-                        topLeft = Offset(
-                            col * (cs + gp) + (cs - label.size.width) / 2f,
-                            row * (cs + gp) + (cs - label.size.height) / 2f,
-                        ),
-                    )
+                    // Only a started surah carries its number. A number on
+                    // all 114 turned the map into a keypad: 107 grey keys with
+                    // an unreadable digit each, competing with the seven that
+                    // hold the actual information. An unstarted square is
+                    // still tappable and still names its surah below.
+                    if (p != null) {
+                        val label = measurer.measure(
+                            n.toString(),
+                            numStyle.copy(color = if (heat > 0.5f) c.ground else c.ink),
+                        )
+                        drawText(
+                            label,
+                            topLeft = Offset(
+                                col * (cs + gp) + (cs - label.size.width) / 2f,
+                                row * (cs + gp) + (cs - label.size.height) / 2f,
+                            ),
+                        )
+                    }
                     if (n == picked) {
                         drawRoundRect(
                             c.gold,
@@ -1177,25 +1279,29 @@ private fun SurahCoverageCard(
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(R.string.studio_coverage_legend_started),
+                stringResource(R.string.studio_less),
                 fontSize = 9.5.sp, color = c.inkFaint,
             )
-            Spacer(Modifier.width(6.dp))
-            Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(c.accent))
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(5.dp))
+            listOf(0.18f, 0.42f, 0.68f, 0.92f).forEach { a ->
+                Box(
+                    Modifier.size(8.dp).clip(RoundedCornerShape(2.dp))
+                        .background(c.accent.copy(alpha = a)),
+                )
+                Spacer(Modifier.width(3.dp))
+            }
             Text(
-                stringResource(R.string.studio_coverage_legend_unopened),
+                stringResource(R.string.studio_more),
                 fontSize = 9.5.sp, color = c.inkFaint,
             )
-            Spacer(Modifier.width(6.dp))
-            Box(Modifier.size(9.dp).clip(RoundedCornerShape(2.dp)).background(c.chartEmpty))
             Spacer(Modifier.weight(1f))
             Text(
                 stringResource(R.string.studio_tap_surah),
                 fontSize = 9.5.sp, color = c.inkFaint,
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
+        HorizontalDivider(color = c.hairline)
         if (picked <= 0) {
             Text(
                 stringResource(R.string.studio_coverage_none),
@@ -1206,10 +1312,8 @@ private fun SurahCoverageCard(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.ground)
                 .clickable(enabled = info != null) { onOpen(picked, info?.startPage ?: 1) }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1234,7 +1338,7 @@ private fun SurahCoverageCard(
                             append(stringResource(R.string.studio_clarity_short, pct1(it)))
                         }
                         if (detail != null && detail.sessions > 0) {
-                            append(" · " + stringResource(R.string.practice_n_sessions, n(detail.sessions)))
+                            append(" · " + sessionsLabel(detail.sessions))
                         }
                     },
                     fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
@@ -1310,10 +1414,8 @@ private fun RevisionPlanCard(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(c.ground)
                     .clickable(enabled = page > 0) { onOpen(row.surah, page) }
-                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                    .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -1335,9 +1437,8 @@ private fun RevisionPlanCard(
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
-                Text("←", fontSize = 14.sp, color = c.accent)
             }
-            Spacer(Modifier.height(6.dp))
+            HorizontalDivider(color = c.hairline.copy(alpha = 0.6f))
         }
         Text(
             stringResource(R.string.plan_hint),
@@ -1412,10 +1513,8 @@ private fun HardestWordsCard(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(c.ground)
                     .clickable { openGroup = if (isOpen) null else surah }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(vertical = 10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1472,7 +1571,7 @@ private fun HardestWordsCard(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            HorizontalDivider(color = c.hairline.copy(alpha = 0.6f))
         }
         if (groups.size > 4) {
             TextButton(
@@ -1520,8 +1619,6 @@ private fun RecentSessionsCard(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(c.ground)
                     .combinedClickable(
                         onClick = { onOpen(r.name) },
                         // The management gesture: a held session names itself
@@ -1584,7 +1681,8 @@ private fun RecentSessionsCard(
                                     ?: stringResource(R.string.practice_row_dur_unknown)))
                                 append(if (r.ended) " · " + stringResource(R.string.practice_row_finished)
                                        else " · " + stringResource(R.string.practice_row_ended_early))
-                                if (notedWords > 0) append(" · " + stringResource(R.string.practice_row_notes, n(notedWords)))
+                                if (notedWords == 1) append(" · " + stringResource(R.string.practice_row_notes_one))
+                                else if (notedWords > 1) append(" · " + stringResource(R.string.practice_row_notes, n(notedWords)))
                             },
                             fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
                         )
@@ -1592,7 +1690,7 @@ private fun RecentSessionsCard(
                 }
                 SessionNightStrip(r, c)
             }
-            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = c.hairline.copy(alpha = 0.6f))
         }
         if (s.recent.size > 3) {
             TextButton(
@@ -1685,24 +1783,18 @@ private fun SessionNightStrip(r: PracticeLog.Record, c: IqraColors) {
             c.hairline, Offset(0f, h * 0.52f), Offset(w, h * 0.52f),
             strokeWidth = 1f,
         )
-        // every decided word at its own instant
+        // Only the wrong words are marked. Every decided word used to get a
+        // dot, and a four-minute session has hundreds of them: at 1.4 px each
+        // they merged into a barcode that measured the microphone's density,
+        // not the recitation. The gold marks are the ones a reciter can act on.
         r.wordRows.forEach { row ->
+            if (row.st != "WRONG") return@forEach
             val wt = row.wt?.toFloat() ?: return@forEach
             val x = (wt / span) * w
-            when (row.st) {
-                "WRONG" -> {
-                    drawCircle(
-                        c.gold.copy(alpha = 0.28f), radius = 4.5f, center = Offset(x, h * 0.30f),
-                    )
-                    drawCircle(c.gold, radius = 2.2f, center = Offset(x, h * 0.30f))
-                }
-                "CORRECT" -> drawCircle(
-                    c.accent.copy(alpha = 0.62f), radius = 1.4f, center = Offset(x, h * 0.36f),
-                )
-                else -> drawCircle(
-                    c.inkMuted.copy(alpha = 0.28f), radius = 1.2f, center = Offset(x, h * 0.42f),
-                )
-            }
+            drawCircle(
+                c.gold.copy(alpha = 0.22f), radius = 4.5f, center = Offset(x, h * 0.30f),
+            )
+            drawCircle(c.gold, radius = 2.2f, center = Offset(x, h * 0.30f))
         }
     }
 }
@@ -1727,6 +1819,12 @@ private fun Metric(
             color = colour.copy(alpha = 0.42f))
     }
 }
+
+/** "1 session", not "1 sessions". Arabic and English both inflect here. */
+@Composable
+fun sessionsLabel(count: Int): String =
+    if (count == 1) stringResource(R.string.practice_one_session)
+    else stringResource(R.string.practice_n_sessions, n(count))
 
 /** 12996 -> 12,996. A five-figure count is read as digits, not as a number. */
 fun nGrouped(v: Int): String = java.lang.String.format(java.util.Locale.US, "%,d", v)

@@ -107,6 +107,16 @@
     <string name="practice_show_less">Show less</string>
     <string name="studio_clarity">Clarity</string>
     <string name="studio_clarity_sub">of decided words correct</string>
+    <string name="studio_active_days">Active days</string>
+    <string name="studio_words_judged">Words judged</string>
+    <string name="studio_hint_week">%1$s this week</string>
+    <string name="studio_hint_streak">%1$s in a row now</string>
+    <string name="studio_percent" formatted="false">%</string>
+    <string name="studio_points">pt</string>
+    <string name="studio_pct_value" formatted="false">%1$s%%</string>
+    <string name="studio_chart_mean">The gold hairline is your pooled mean for this window: %1$s.</string>
+    <string name="studio_chart_hint_accuracy">Each bar is the pooled clarity of its day or week: every judged word in it, not the mean of its sessions.</string>
+    <string name="studio_chart_hint_volume">Bar length is words judged in the bucket. A short bar is a short sitting, not a bad one.</string>
     <string name="studio_ayat_done">Ayat completed</string>
     <string name="studio_ayat_done_sub">every word decided</string>
     <string name="studio_chart_title">Progress</string>
@@ -138,6 +148,8 @@
     <string name="practice_panel_accuracy">Accuracy over time</string>
     <string name="practice_needs_two">Needs at least two sessions</string>
     <string name="practice_n_sessions">%1$s sessions</string>
+    <string name="practice_one_session">1 session</string>
+    <string name="practice_row_notes_one">a note on 1 word</string>
     <string name="practice_accuracy_chart_hint">Height is accuracy. The faint columns are words judged, so a line drawn through one word is visibly thin.</string>
     <string name="practice_panel_pace">Pace</string>
     <string name="studio_metric_pace">Pace</string>
