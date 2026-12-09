@@ -2703,3 +2703,13 @@ the new stream and counted it in `fedTotal` again. The base now advances by
 `fedTotal - refed`, so `heardAtOf` no longer drifts forward by a tail per lock
 move. The unreachable `al == null -> "no-align"` diagnostic branch is gone:
 `align` is non-null, and a null `al` already means the window is null or empty.
+
+**Four tautologies and two why values the record could never carry.** The word
+loop's `al == null` arm `continue`s, so every later `al != null` inside it is
+always true: the `else 0` / `else -1f` arms of the UNKNOWN shape could not run,
+and the compiler printed each as "Condition is always 'true'" on every build.
+The same structure made `no-window` and `no-audio-window` unreachable as `why`
+values - the words they describe are written UNKNOWN by the null path, which
+stores no shape at all. The tests and the two values were removed rather than
+writing a shape from a branch that cannot reach the write. The null path still
+records no `uwhy`; that is an acknowledged gap, not a claimed diagnosis.

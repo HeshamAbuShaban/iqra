@@ -204,7 +204,7 @@ def main() -> int:
         bad.append("a repeat pass is not measured on the target's CURRENT "
                    "slice at the lock's own coverage bar")
     if not re.search(
-        r"val reachedEnd = onTarget && hereAl != null && hereExp != null &&\s*"
+        r"val reachedEnd = onTarget && hereExp != null && hereAl != null &&\s*"
         r"hereAl\.emitWord\.lastOrNull \{ it >= 0 \} == hereExp\.wordCount - 1",
         src):
         bad.append("a pass can complete at 0.60 coverage mid-ayah; the reset "

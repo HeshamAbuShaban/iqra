@@ -3965,7 +3965,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 ) {
                     repeatAwaitingPass = false
                 }
-                val reachedEnd = onTarget && hereAl != null && hereExp != null &&
+                val reachedEnd = onTarget && hereExp != null && hereAl != null &&
                     hereAl.emitWord.lastOrNull { it >= 0 } == hereExp.wordCount - 1
                 val coveredTarget = reachedEnd && !repeatAwaitingPass &&
                     hereCov >= ADVANCE_COVERAGE
@@ -4359,15 +4359,11 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     sessionStatuses.remove(key)
                 }
                 if (s == WordStatus.UNKNOWN) {
-                    val total = if (al != null) al.wordUnitsTotal.getOrElse(i) { 0 } else 0
-                    val substituted = if (al != null) al.wordSubstituted.getOrElse(i) { 0 } else 0
-                    val missed = if (al != null) al.wordMissed.getOrElse(i) { 0 } else 0
-                    val cov = if (al != null) al.wordCoverage.getOrElse(i) { -1f } else -1f
-                    val noWindow = aObs == null
-                    val noAudio = aObs != null && aObs.isEmpty()
+                    val total = al.wordUnitsTotal.getOrElse(i) { 0 }
+                    val substituted = al.wordSubstituted.getOrElse(i) { 0 }
+                    val missed = al.wordMissed.getOrElse(i) { 0 }
+                    val cov = al.wordCoverage.getOrElse(i) { -1f }
                     val why = when {
-                        noWindow -> "no-window"
-                        noAudio -> "no-audio-window"
                         substituted > 0 && cov < 1f -> "not-enough-heard"
                         substituted > 0 -> "no-terminal"
                         missed > 0 -> "nothing-matched"
