@@ -342,16 +342,14 @@ fun SessionReportScreen(
                 // audio + recitation log move to their own page.
                 if (r.audioFile != null) {
                     item {
-                        Panel(c) {
+                        Panel(c, onClick = { showAudio = true }) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     stringResource(R.string.report_audio_title),
                                     fontSize = 13.sp, color = c.ink,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = { showAudio = true }) {
-                                    Text(stringResource(R.string.report_open), color = c.accent, fontSize = 14.sp)
-                                }
+                                Text(stringResource(R.string.report_open), color = c.accent, fontSize = 14.sp)
                             }
                         }
                     }
@@ -475,7 +473,7 @@ fun SessionReportScreen(
  */
 @Composable
 private fun ObserverCard(c: IqraColors, onOpen: () -> Unit) {
-    Panel(c) {
+    Panel(c, onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.report_watch_again), fontSize = 13.sp, color = c.ink,
@@ -485,9 +483,7 @@ private fun ObserverCard(c: IqraColors, onOpen: () -> Unit) {
                     fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
                 )
             }
-            TextButton(onClick = onOpen) {
-                Text(stringResource(R.string.report_open), color = c.accent, fontSize = 14.sp)
-            }
+            Text(stringResource(R.string.report_open), color = c.accent, fontSize = 14.sp)
         }
     }
 }
@@ -500,7 +496,7 @@ private fun ObserverCard(c: IqraColors, onOpen: () -> Unit) {
  */
 @Composable
 private fun ConsoleCard(c: IqraColors, onOpen: () -> Unit) {
-    Panel(c) {
+    Panel(c, onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.console_report_card), fontSize = 13.sp, color = c.ink,
@@ -510,9 +506,7 @@ private fun ConsoleCard(c: IqraColors, onOpen: () -> Unit) {
                     fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
                 )
             }
-            TextButton(onClick = onOpen) {
-                Text(stringResource(R.string.report_open), color = c.accent, fontSize = 14.sp)
-            }
+            Text(stringResource(R.string.report_open), color = c.accent, fontSize = 14.sp)
         }
     }
 }
@@ -526,14 +520,28 @@ private fun DetailLine(c: IqraColors, k: String, v: String) {
 }
 
 @Composable
-private fun Panel(c: IqraColors, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = IqraShape.card,
-        colors = CardDefaults.cardColors(containerColor = c.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(Modifier.padding(16.dp)) { content() }
+private fun Panel(c: IqraColors, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    // A non-door panel must look exactly as it did before doors existed, so
+    // the clickable overload is only taken when there is somewhere to go.
+    if (onClick == null) {
+        Card(
+            shape = IqraShape.card,
+            colors = CardDefaults.cardColors(containerColor = c.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp)) { content() }
+        }
+    } else {
+        Card(
+            onClick = onClick,
+            shape = IqraShape.card,
+            colors = CardDefaults.cardColors(containerColor = c.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp)) { content() }
+        }
     }
 }
 

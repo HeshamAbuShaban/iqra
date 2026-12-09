@@ -1005,8 +1005,8 @@ fun App(
             "library" -> screenName = "settings"
             "console" -> screenName = when {
                 vm.recording.value -> "live"
-                reportFrom != "picker" -> reportFrom
                 screenReport.isNotEmpty() -> "report"
+                reportFrom != "picker" -> reportFrom
                 else -> "picker"
             }
             else -> screenName = "picker"
@@ -1126,8 +1126,8 @@ fun App(
             // the report the session just became.
             screenName = when {
                 vm.recording.value -> "live"
-                reportFrom != "picker" -> reportFrom
                 screenReport.isNotEmpty() -> "report"
+                reportFrom != "picker" -> reportFrom
                 else -> "picker"
             }
         }
