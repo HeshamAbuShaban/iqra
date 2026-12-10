@@ -2144,7 +2144,9 @@ corpus false accusations and loses no `CORRECT` (it only turns a charge into a
 non-verdict). It is **not shipped**: on the device it would demote 27 WRONGs,
 and only labels can say how many were real. The whole-first-word version
 removes 12 but demotes 52. The final-vowel case needs its own class; one word
-is not enough to design it.
+is not enough to design it. On the device, only 2 of the 52 last-unit charges
+that reconstruct (73 in the record) are vowel-only; 50 change the consonant,
+so this is not yet a class to build on either.
 
 `twin.py --policy idgham_final` stays unshipped, now for a measured reason. It
 changes 8 words, all `UNKNOWN → CORRECT`. The merged token is not unobservable:
