@@ -2071,6 +2071,93 @@ negative is written down where the plan was. The remaining engine item is
 the app rule's scope (nineteen-letter collapse anywhere → word-final
 only), corpus-gated.
 
+## Measured, 10 December — the posterior ceiling, and why confidence cannot decide
+
+The 13 words the reference reciter is still accused on (37 short surahs, 555 of
+564 ayat judged) are now read against the recogniser's own posterior.
+`engine/replay/posterior_words.py` reproduces the sweep's window and DP, finds
+the emission each charged unit aligned to, and reads p(expected), p(heard) and
+the word's own matched units. The bridge is exact on all nine clips that hold
+the 13: **809/809** tokens on `078.raw` (four minutes), and identical streams
+on the other eight.
+
+| word | unit | expected → heard | p(expected) | log gap | p(heard) | matched units |
+|---|---|:--:|---:|---:|---:|---:|
+| `78:10:1` | 1/5 | `وَ`→`اا` | 2.4e-6 | −12.9 | 0.968 | 0.74–0.99 |
+| `78:23:1` | 1/6 | `لَ`→`بَ` | 1.8e-8 | −17.8 | 1.000 | 1.00 |
+| `79:27:1` | 1/5 | `ءَ`→`اا` | 6.9e-9 | −18.8 | 1.000 | 1.00 |
+| `79:38:1` | 4/5 | `ثَ`→`تَ` | 0.104 | −1.9 | 0.719 | 0.99–1.00 |
+| `80:42:1` | 1/5 | `ءُ`→`ه` | 3.3e-9 | −19.5 | 1.000 | 0.94–1.00 |
+| `81:16:1` | 1/6 | `ءَ`→`س` | 9.1e-10 | −20.8 | 1.000 | 1.00 |
+| `82:11:1` | 1/5 | `كِ`→`ن` | 1.7e-8 | −17.9 | 1.000 | 0.95–1.00 |
+| `83:2:1` | 1/5 | `ءَ`→`نَ` | 7.5e-6 | −11.7 | 0.935 | 1.00 |
+| `83:11:1` | 1/5 | `ءَ`→`ن` | 1.3e-4 | −8.4 | 0.572 | 1.00 |
+| `83:26:1` | 1/6 | `خِ`→`م` | 1.8e-9 | −20.1 | 1.000 | 0.99–1.00 |
+| `89:27:1` | 1/6 | `يَ`→`دڇ` | 1.0e-11 | −25.3 | 1.000 | 0.92–0.99 |
+| `98:5:9` | 5/5 | `ءَ`→`ءُ` | 0.222 | −1.2 | 0.767 | 0.99–1.00 |
+| `107:5:1` | 1/5 | `ءَ`→`نَ` | 3.7e-5 | −10.2 | 0.989 | 1.00 |
+
+The reading:
+
+- **11 of the 13 are the ayah's first word, first unit, and the model gives
+  the expected token almost no mass.** p(expected) is 1.3e-4 or less (log gap
+  −8.4 to −25.3 nats) while the same word's other units sit at 0.74–1.00.
+  Within ±4 steps (±160 ms) it stays below 1.3e-4 on 10 of the 11; `78:10`
+  reaches 0.1245 nearby, the one borderline onset. On ten of eleven the token
+  is effectively absent from the posterior, not lost by the path or window.
+- The 12th is the same first word's **fourth** unit (`79:38`, `ثَ`→`تَ`):
+  p(expected) 0.104, p(heard) 0.719, rank 2. A genuine near-miss.
+- The 13th is a **mid-ayah word's last unit** (`98:5:9`, `ءَ`→`ءُ`):
+  p(expected) 0.222, p(heard) 0.767, rank 2. A word-final vowel confusion, a
+  different class.
+- **A confidence threshold cannot separate a false accusation from a real
+  error.** A learner who substitutes a phoneme can produce the same posterior
+  shape: p(expected) ≈ 0, p(heard) ≈ 1. Demoting on low p(expected) demotes
+  true errors with false ones. The two near-misses are the only cases a
+  threshold could touch, and both have exactly the shape of a real vowel or
+  consonant substitution. No threshold has shipped.
+
+The device population is not the corpus population. All **400** device WRONGs
+are one substitution (`wsub=1`, `wmiss=0`) on a 5–9 unit word; position is the
+only field that varies:
+
+| class | n |
+|---|---:|
+| first unit, ayah's first word | 27 |
+| first unit, mid-ayah word | 104 |
+| charge starts later in the word | 269 |
+
+A boundary derived from the corpus would touch **27** of 400 (7%), not 131. A
+whole-first-word boundary would touch **52** (13%), because 25 more first-word
+charges sit later in the word. The 104 mid-ayah first-unit charges are outside
+the corpus evidence; they stay accused.
+
+The pause hypothesis is also dead. Of the 60 first-unit charges the record
+reconstructs, **40 fall in the same 250 ms poll** as the previous emission
+(median gap 0 ms; 7 at ≥500 ms), against 32 of 41 later charges. The onset is
+not after silence. (The reconstruction covers 60 of 131 first-unit charges; the
+rest do not re-align as charged under the harness DP, which is its own caveat.)
+
+The honest rule is positional, not acoustic: a charge on the first unit of the
+ayah's first word becomes `UNKNOWN`, never `CORRECT`. It removes 11 of 13
+corpus false accusations and loses no `CORRECT` (it only turns a charge into a
+non-verdict). It is **not shipped**: on the device it would demote 27 WRONGs,
+and only labels can say how many were real. The whole-first-word version
+removes 12 but demotes 52. The final-vowel case needs its own class; one word
+is not enough to design it.
+
+`twin.py --policy idgham_final` stays unshipped, now for a measured reason. It
+changes 8 words, all `UNKNOWN → CORRECT`. The merged token is not unobservable:
+the corpus emits `۾۾۾` **1,077** times against **1,058** occurrences in the
+shipped table. A bare nasal where the table asserts the merge is therefore
+evidence that the merge was not heard. Acquitting it would tell a learner who
+did not merge that they did. Held.
+
+What this changes: on this evidence, confidence cannot raise the decided-word
+count at zero false accusations. The next instrument is a declared-correct
+device take, which prices the first-unit class, then either a narrow positional
+boundary or none.
+
 ## What is open next
 (Reconciled 31 October against the measured negatives above; the stale
 entries are gone, not closed silently — each closed item's section is

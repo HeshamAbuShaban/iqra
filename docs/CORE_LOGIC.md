@@ -266,10 +266,22 @@ cursor, not a chunk length). `tokens.txt` is **not** sorted by id - `<blank>`
 is id 250 and line 1 - so the id-to-symbol map is built from the second column,
 never from line order.
 
-This is a measurement tool, not yet a verdict input. No decision-layer rule has
-shipped from it. `ctc_parity` is the guard: it demands the exact token stream
-sherpa produces on a real clip, and it fails if the map, the cursor or the frame
-grid drifts.
+This is a measurement tool, not a verdict input. It has now measured its own
+limit. On the 13 residual corpus accusations, the model gives the expected
+token 1.3e-4 or less at the heard token's peak on all 11 onset charges, while
+the same word's other units sit at 0.74-1.00. A learner's real substitution has
+the same shape, so a threshold on p(expected) would demote true errors with
+false ones. Confidence can describe the engine; it cannot decide between a
+false accusation and a true one, and no threshold has shipped.
+
+The residual is positional: 11 of the 13 are the first unit of the ayah's first
+word, where the expected token is absent or marginal. The honest candidate is
+an `UNKNOWN` boundary on that unit, never `CORRECT`; it is unshipped pending
+device labels, because it would demote every such device charge, real or not.
+See `STATUS.md`, 10 December.
+
+`ctc_parity` is the guard: it demands the exact token stream sherpa produces on
+a real clip, and it fails if the map, the cursor or the frame grid drifts.
 
 ### What can fail here
 
