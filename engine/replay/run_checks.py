@@ -29,6 +29,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
 
+WEIGHTS = HERE.parents[1] / "engine" / "shootout" / "weights" / "zipformer"
+POSTERIOR_RAW = HERE.parents[1] / "engine" / "corpus" / "raw" / "112.raw"
+
 # (name, needs, one-line description)
 CHECKS = [
     ("dp_source_parity", "none",
@@ -58,6 +61,8 @@ CHECKS = [
      "per-word status rule measured over 163 real word observations"),
     ("word_verdicts", "dumps",
      "per-word CORRECT/WRONG/SKIPPED on labelled mutations"),
+    ("ctc_parity", "model",
+     "the posterior bridge decodes the recogniser's exact token stream"),
     ("lock_trace", "dumps",
      "the app's own lock policy over the recorded surahs"),
     ("back_policy_sweep", "dumps",
@@ -165,10 +170,27 @@ def have_dumps() -> bool:
     return all((OUT / f"{c[0]}.json").is_file() for c in CLIPS)
 
 
+def have_posterior() -> bool:
+    """The posterior tool needs the gated model, a real clip and its runtimes.
+
+    Checked without importing numpy/sherpa/onnxruntime, so the gate itself still
+    costs one interpreter. A missing runtime is a SKIP, never a PASS.
+    """
+    if not (WEIGHTS / "model.int8.onnx").is_file():
+        return False
+    if not (WEIGHTS / "tokens.txt").is_file() or not POSTERIOR_RAW.is_file():
+        return False
+    import importlib.util
+    return all(importlib.util.find_spec(m) is not None
+               for m in ("numpy", "onnxruntime", "sherpa_onnx"))
+
+
 def run(name: str, needs: str) -> tuple:
     """-> (status, detail). status is PASS / FAIL / SKIP."""
     if needs == "dumps" and not have_dumps():
         return "SKIP", "no token dumps (needs the gated model)"
+    if needs == "model" and not have_posterior():
+        return "SKIP", "no posterior artifacts or runtime (needs the gated model)"
     script = HERE / f"{name}.py"
     if not script.is_file():
         return "SKIP", "not present"

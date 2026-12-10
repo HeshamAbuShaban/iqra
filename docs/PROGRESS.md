@@ -17,7 +17,7 @@ This page is the same numbers in a form GitHub can read.
 | Words decided (correct + wrong) | 10,490 |
 | Accuracy where decided | 94.7% |
 | Coverage of everything heard | 76.5% |
-| Gate checks | 49 |
+| Gate checks | 50 |
 | Gate failures | 0 |
 | Mutations across checks | 31 |
 | Kotlin lines | 25,659 |
@@ -44,7 +44,7 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 47 passed, 0 failed, 0 skipped in 134s on 5 December 2026.
 
-- 49 checks: 42 run anywhere, 7 need the gated dumps.
+- 50 checks: 42 run anywhere, 7 need the gated dumps, 1 needs the gated model and its runtimes.
 - 31 mutations across 4 checks.
 
 | Surface | Checks | Mutants |

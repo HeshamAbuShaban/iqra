@@ -250,6 +250,27 @@ Count advisories by their shape. A per-frame condition (a word with weak audio
 stays weak) counts one time per word. A per-event condition (a reset happens)
 counts each event. Count both shapes, and never count frames.
 
+### The confidence bridge
+
+Every verdict above is a hard symbol comparison: the engine knows which phonemes
+it heard, not how sure it was. `sherpa-onnx`'s streaming CTC binding cannot
+supply that certainty either - it returns an empty `ys_probs`, so
+`wordProb` is permanently `-1` and `conf < 0.5` was true for every word.
+
+The graph itself is not blind. `engine/replay/ctc_frames.py` runs the shipped
+ONNX model directly and reads its `log_probs`, using sherpa's own fbank frames
+from `OnlineStream.get_frames`. The streaming contract comes from the model
+metadata, not from a guess: `T = 61` frames per call, `decode_chunk_len = 48`
+advanced per call, with `processed_lens` carried as model state (it is a
+cursor, not a chunk length). `tokens.txt` is **not** sorted by id - `<blank>`
+is id 250 and line 1 - so the id-to-symbol map is built from the second column,
+never from line order.
+
+This is a measurement tool, not yet a verdict input. No decision-layer rule has
+shipped from it. `ctc_parity` is the guard: it demands the exact token stream
+sherpa produces on a real clip, and it fails if the map, the cursor or the frame
+grid drifts.
+
 ### What can fail here
 
 If the table is wrong, every reciter is accused. The app's own reference
@@ -698,7 +719,7 @@ Run the gate:
 python3 engine/replay/run_checks.py
 ```
 
-It runs 49 checks. Every check must be shown able to fail. Break the thing that
+It runs 50 checks. Every check must be shown able to fail. Break the thing that
 a check measures, and see the check go red. A check that cannot fail measures
 nothing.
 
@@ -710,6 +731,7 @@ nothing.
 | `evidence_window_parity` | A judged ayah against the wrong audio |
 | `jump_rejudge_parity` | A jump leaving a recited ayah unjudged for good |
 | `word_verdicts` (314 cases) | A substitute word read as `SKIPPED` |
+| `ctc_parity` | The posterior bridge decoding a different token stream than sherpa, or `tokens.txt` indexed by line rather than by id |
 | `lock_trace`, `back_policy_sweep`, `hesitation_policy`, `pinned_escape`, `handoff_boundary` | Lock defects |
 | `search_parity`, `ui_state_parity`, `ring_buffer`, `session_stream` | Navigation, search, and buffering |
 | `advisory_parity` | An advisory that accuses |
