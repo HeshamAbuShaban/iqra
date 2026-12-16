@@ -35,7 +35,7 @@ and none of them was reachable by a token corpus.
 | Page flapping at a surah end | latch on `handoffPageShown` | symptom reported, cause measured |
 | False WRONG colouring | `WRONG_MIN_HEARD = 0.80` | 1454 → 876 WRONG on 20 Al-Baqarah surahs |
 | Conjunction waw accused at the table's other length | `PhonemeMapper.align` post-pass / `word_verdicts.align` | corpus 37 short surahs: WRONG 21→13, CORRECT 2,214→2,224; phone windows: 10 WRONG→CORRECT, 17 UNKNOWN→CORRECT, 0 new WRONG; `waw_conj_parity` |
-| Recogniser confidence was unreadable | `engine/replay/ctc_frames.py` | exact token parity 44/44 on 112.raw; `ctc_parity` (measurement tool, not yet a verdict input) |
+| Recogniser confidence was unreadable | `engine/replay/ctc_frames.py` | exact token parity 44/44 on 112.raw and 67/67 on 103.raw; 1258/1260 symbols on a 212 s session, the 2 misses are near-ties; `ctc_parity` (measurement tool, not yet a verdict input) |
 | 66% of the Quran silently uncoloured | word-aligned table, flat-identical units | `word_alignment_parity`, 31/6236 |
 | Stall invisible in every metric | `trailing_stall_sec`, `TraceResult.stuck` | surah 55's 99 s was scored "no stalls" |
 | Handoff never executed by any test | `handoff_boundary.py` | `lock_trace.py:61` said so for months |
@@ -2804,3 +2804,44 @@ values - the words they describe are written UNKNOWN by the null path, which
 stores no shape at all. The tests and the two values were removed rather than
 writing a shape from a branch that cannot reach the write. The null path still
 records no `uwhy`; that is an acknowledged gap, not a claimed diagnosis.
+
+## The posterior bridge's window was not broken (16 December)
+
+A hypothesis was raised and killed. `ctc_frames.py` fed the graph 48 new frames
+followed by 13 frames of look-ahead; upstream sherpa's C++ does exactly that
+(`DecodeStream` reads `GetFrames(processed, ChunkLength())` and advances
+`ChunkShift()`, and `InitStates` fills every cache with zeros). On two device
+prefixes the forward window did fail: 10 s diverged at token 32 and 20 s inserted
+`وووَ` before `للَ`. Feeding 13 frames of left context instead matched both,
+which looked like a 13-frame window bug.
+
+It is not. The feature array is not shifted: a bulk `get_frames(0, n)` and
+per-chunk `get_frames(off, 61)` calls are byte-identical, so the forward window
+is the recogniser's own input. The device failure was one near-tie,
+`وووَ` p=0.437 against blank p=0.386, whose argmax our ONNX Runtime build
+resolves the other way. The left-context feed is decisively wrong on other
+audio:
+
+| clip | forward window | left-context window |
+|---|---|---|
+| `103.raw` (17.1 s) | **67/67** | 69 tokens, `ءِ` for `للَ` at token 19, p=0.899 |
+| `104.raw` (41.4 s) | **123/123** | first diff at token 14 |
+| `102.raw` (41.9 s) | **115/115** | first diff at token 34 |
+| `106`, `107`, `105`, `109` | **exact** | exact |
+| `095.raw` (36.5 s) | 143/144, `مَ`/`فَ` | first diff at token 8 |
+
+On the full 212.4 s device session (`s-1797095738003-67`, 1260 sherpa tokens):
+
+| window | tokens | matched | diffs | decisive? |
+|---|---|---|---|---|
+| forward | 1260 | **1258/1260** | 3 | no: `وووَ` 0.437/0.386; `نِ`/`نَ` 0.519/0.481; deleted `وَ` at `لَ`=0.767 |
+| left-context | 1262 | 1241/1262 | 22 | yes: `للِ`->`ننننَ` p=0.926, `بِ` 0.934, `م` 0.874, ... |
+
+So the bridge is faithful, and the residual disagreements are near-ties between
+ONNX Runtime builds, not a frame-grid error. One consequence is a limit that
+must be stated with any posterior: token-exact replay of the device's streaming
+state is not claimed on long audio. On this session 99.8% of symbols match; the
+three that do not are the close calls. `ctc_parity` now demands exact parity on
+**two** clips, `112.raw` (44 tokens) and `103.raw` (67 tokens). The left-context
+variant was fault-injected into `run_frames` and the check went red on 103 at
+`ءِ`, so the fixture is able to fail.

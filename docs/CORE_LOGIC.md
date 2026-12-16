@@ -281,7 +281,8 @@ device labels, because it would demote every such device charge, real or not.
 See `STATUS.md`, 10 December.
 
 `ctc_parity` is the guard: it demands the exact token stream sherpa produces on
-a real clip, and it fails if the map, the cursor or the frame grid drifts.
+two real clips (`112.raw` and `103.raw`), and it fails if the map, the cursor or
+the frame grid drifts.
 
 ### What can fail here
 
