@@ -112,6 +112,12 @@ The app recycles the model stream on each lock move. It keeps a tail of recent
 audio, and it replays that tail into the new stream. This bounds the list
 length, and it keeps the context across the move.
 
+The re-fed tail is decoded and discarded. Its symbols are not new evidence: the
+old stream already logged that audio, and re-logging a second, mangled decode of
+it put 273 duplicate symbols over 35 moves into a 212-second record. The next
+ayah's arrival is recorded after the append, so the re-decoded tail cannot head
+the next window. Gated in `evidence_window_parity.py`.
+
 The app uses one counter for the symbols it has consumed. That counter is
 cleared each time the stream resets. Do not compare a count from one stream
 with a count from another stream. Do not clear that counter in `endSession`:

@@ -42,6 +42,8 @@ WHAT IS ASSERTED
 5. A handoff cannot fire while the surah being left is unfinished - unless the
    reciter swiped onto the next surah, which is intent.
 6. Only a USER page turn arms the intent handoff, never a programmatic scroll.
+7. A lock move's re-fed tail is drained, and the next arrival is written after
+   the append - so the tail's re-decode cannot enter the log or head the window.
 """
 import json
 import os
@@ -374,6 +376,40 @@ def check_sources():
             "emissionBase + emissionLog.size - the end of the session log at that "
             "instant. emissionBase + sliceStart is per-stream and restarts near "
             "zero on every lock move.")
+    # The arrival must be written AFTER the first post-move decode is appended.
+    # A lock move re-feeds the last 1.5 s into a fresh stream to rebuild decoder
+    # state; that tail's re-decode is not new evidence. Written before the
+    # append, the arrival pointed at tokens the old stream had already logged
+    # and the next ayah's window began with a mangled copy of the previous
+    # ayah's last words (measured: 273 extra symbols over 35 moves in a 212 s
+    # record).
+    rb = vm.find("if (rebaseSlice) {")
+    if rb < 0:
+        failures.append("PracticeViewModel.kt: no rebaseSlice block found.")
+    else:
+        app = vm.find("appendEmissions(res.symbols)", rb)
+        arr = vm.find("ayahArrival[it] = emissionBase + emissionLog.size", rb)
+        if app < 0 or arr < 0 or arr < app:
+            failures.append(
+                "PracticeViewModel.kt: the arrival is recorded before the "
+                "post-move decode is appended, so the re-fed tail sits at the "
+                "front of the next ayah's window. It must follow appendEmissions.")
+    # And the tail must be drained before the move returns. The fresh stream
+    # re-decodes the tail; those tokens are only state, never evidence. If the
+    # drain is removed they are appended on the next poll and the log grows a
+    # duplicate fragment per move.
+    tail = vm.find("SherpaZipformer.accept(tailBuf)")
+    if tail < 0:
+        failures.append("PracticeViewModel.kt: the lock move no longer re-feeds "
+                        "the tail; the decoder loses context across a move.")
+    else:
+        end = vm.find("streamBaseSec +=", tail)
+        body = vm[tail:end if end >= 0 else tail + 2000]
+        if "decodeIfReady()" not in body or "streamConsumed = tail.symbols.size" not in body:
+            failures.append(
+                "PracticeViewModel.kt: the re-fed tail is not drained before the "
+                "move returns. Its re-decode is then appended as new emissions "
+                "and duplicates the previous ayah's last words in the log.")
     if ("val aObs = ayahObs(activeSurah, a)" not in vm
             and "var aObs = ayahObs(activeSurah, a)" not in vm):
         failures.append(

@@ -2389,6 +2389,19 @@ private fun computeWindow(): List<Int> {
         var refed = 0L
         if (tailBuf.isNotEmpty() && SherpaZipformer.accept(tailBuf)) {
             refed = tailBuf.size.toLong()
+            // Drain the re-fed tail so its re-decode never enters the session
+            // log. The old stream already logged this audio; the fresh stream
+            // re-decodes it only to rebuild decoder state, and those tokens are
+            // not new evidence. Logged, they put 273 duplicate symbols into a
+            // 212 s record - a fragment per move, each a mangled copy of the
+            // previous ayah's last words - and, because the arrival was
+            // recorded before the append, the next ayah's window began with
+            // them.
+            while (true) {
+                val tail = SherpaZipformer.decodeIfReady() ?: break
+                if (tail.symbols.isEmpty()) break
+                streamConsumed = tail.symbols.size
+            }
         }
         streamBaseSec += (fedBeforeMove - refed) / 16000f
         fedTotal = refed
@@ -3484,26 +3497,6 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // ayat's history. Kills cross-ayah ghost matches.
             if (rebaseSlice) {
                 sliceStart = res.symbols.size
-                // The lock arrived somewhere in the interval since the last
-                // poll, and this is the first frame where that arrival has a
-                // symbol index. Same instant as the old slice rebase, so the
-                // window boundary cannot drift from the lock boundary.
-                pendingArrivalKey?.let {
-                    // ABSOLUTE index in the SESSION log. Deliberately NOT
-                    // `emissionBase + sliceStart`: sliceStart is a per-stream
-                    // cursor that restarts near zero whenever the stream is reset,
-                    // so adding it to the trim offset does not give a position in
-                    // the log. The end of the log is the only true absolute
-                    // position at this instant, and measuring it that way is what
-                    // makes the yield survive the resets - reproduced in
-                    // word_window_yield.py, where the wrong form collapsed CORRECT
-                    // from 94.8% to 3.6%.
-                    // Absolute position in the session log. The log now keeps
-                    // growing across stream resets, so this advances properly
-                    // per ayah instead of stalling at the first reset.
-                    ayahArrival[it] = emissionBase + emissionLog.size
-                }
-                pendingArrivalKey = null
                 rebaseSlice = false
             }
             // Everything this stream has produced, logged ONCE against the
@@ -3511,6 +3504,28 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // (lower `base`) is recognised by appendEmissions and skipped rather
             // than re-appended or lost.
             appendEmissions(res.symbols)
+            // The lock arrived somewhere in the interval since the last poll,
+            // and this is the first frame where that arrival has a symbol
+            // index. Recorded AFTER the append: the first decode after a move
+            // also carries the re-fed tail, and an arrival written before it
+            // put the previous ayah's last words at the front of this ayah's
+            // judging window.
+            pendingArrivalKey?.let {
+                // ABSOLUTE index in the SESSION log. Deliberately NOT
+                // `emissionBase + sliceStart`: sliceStart is a per-stream
+                // cursor that restarts near zero whenever the stream is reset,
+                // so adding it to the trim offset does not give a position in
+                // the log. The end of the log is the only true absolute
+                // position at this instant, and measuring it that way is what
+                // makes the yield survive the resets - reproduced in
+                // word_window_yield.py, where the wrong form collapsed CORRECT
+                // from 94.8% to 3.6%.
+                // Absolute position in the session log. The log now keeps
+                // growing across stream resets, so this advances properly
+                // per ayah instead of stalling at the first reset.
+                ayahArrival[it] = emissionBase + emissionLog.size
+                pendingArrivalKey = null
+            }
             val base = sliceStart.coerceAtMost(res.symbols.size)
             val obs = res.symbols.drop(base)
             if (obs.isEmpty()) {

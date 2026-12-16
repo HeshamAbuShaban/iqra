@@ -2845,3 +2845,45 @@ three that do not are the close calls. `ctc_parity` now demands exact parity on
 **two** clips, `112.raw` (44 tokens) and `103.raw` (67 tokens). The left-context
 variant was fault-injected into `run_frames` and the check went red on 103 at
 `ءِ`, so the fixture is able to fail.
+
+## The stream recycle was re-logging the previous ayah (16 December)
+
+The 212.4 s device record `s-1797095738003-67` carries **1,528** emissions. The
+replay of its own audio decodes **1,260** tokens. `difflib` against the device
+stream finds 35 device-only fragments totalling **273 symbols**, four
+replay-only symbols, and 30 replacements. The first fragment is at the end of
+67:2:
+
+| stream | around the end of 67:2 |
+|---|---|
+| device | `... عَ مَ لَ ءَ ح سَ نُ ءَ لَ وووَ هُ وَ ...` |
+| replay | `... عَ مَ لَ وووَ هُ وَ ...` |
+
+The replay hears `أَحْسَنُ عَمَلًا` once. The device log records a second,
+mangled copy (`ءَ ح سَ نُ ءَ لَ`) immediately after it. That is not a recitation
+repeat; it is the re-fed tail.
+
+At every lock move `advanceLockTo` replays the last 1.5 s (`tailBuf`) into a
+fresh stream to rebuild decoder state, and the first decode returns that tail's
+re-decode. `streamConsumed` was zeroed, so `appendEmissions` logged the
+re-decode as new symbols. `sliceStart = res.symbols.size` kept it out of the
+current slice, but the next ayah's arrival was written **before** the append,
+so the new window began with the previous ayah's re-decoded last words. The
+count has the shape of the moves: 29 moves, 35 fragments, one or two per move.
+
+The fix has two parts, both in `PracticeViewModel.kt`: the re-fed tail is
+decoded and discarded (`decodeIfReady` until the stream is no longer ready, with
+`streamConsumed` carried to its size), and `ayahArrival` is recorded after
+`appendEmissions`, the same boundary `sliceStart` uses. `evidence_window_parity`
+now pins the order and the drain. Both were fault-injected: writing the arrival
+inside the rebase block before the append fails with "the re-fed tail sits at
+the front of the next ayah's window"; deleting the drain fails with "the
+re-fed tail is not drained before the move returns". Restored, the check passes
+and `:app:compileDebugKotlin` is clean.
+
+This is a source-and-record finding, not a device measurement. The phone is not
+visible to adb, so nothing is installed. The next session written by a build
+with this fix must show a log close to the replay's token count, and the
+per-move duplicate fragments must be absent. Until then the 212 s record's
+1,528-symbol log is known contaminated at each move, and any window that starts
+inside a re-decoded tail is suspect.
