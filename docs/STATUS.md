@@ -2846,6 +2846,45 @@ three that do not are the close calls. `ctc_parity` now demands exact parity on
 variant was fault-injected into `run_frames` and the check went red on 103 at
 `ءِ`, so the fixture is able to fail.
 
+## `67:15:9` is not the model failing to know `م` (16 December)
+
+`مَنَاكِبِهَا` is charged on its first unit in three of five surah-67 sessions,
+with three different heard tokens, and the other six units match every time:
+
+| session | verdict | heard at unit 1 |
+|---|---|---|
+| `s-1796923101837` | UNKNOWN (4/7 substituted) | — |
+| `s-1797008451244` | WRONG | `اا` |
+| `s-1797095738003` | WRONG | `هَ` |
+| `s-1797182768907` | UNKNOWN (3/7 substituted) | — |
+| `s-1797267596086` | WRONG | `وَ` |
+
+The posterior on the session audio, at the token before the six matched units:
+
+| audio | onset token | p(onset) | p(مَ) |
+|---|---|---:|---:|
+| `s-1797095738003` | `وَ` | 0.497 (`هَ` 0.330, `نَ` 0.130) | 0.024 |
+| `s-1797267596086` | `وَ` | **0.993** | 0.001 |
+| reference `067.raw` | **`مَ`** | **1.000** | 1.000 |
+
+The model is not incapable of this onset. On the reference reciter's own
+surah-67 clip it gives `مَ` p=1.000 at the same word. On the device it gives the
+onset almost no `م` mass and, in one session, is sure of `وَ`. The six units
+after the onset sit at p=0.98–1.00 on the device audio, so the word is not
+generally misaligned.
+
+Two explanations remain and the recogniser cannot separate them: the user's
+onset is acoustically `/w/`-like (a real articulation difference the app should
+teach), or the device chain removes the nasal cue. The app records from
+`MediaRecorder.AudioSource.VOICE_RECOGNITION`, which applies the platform's
+speech processing; the reference corpus is a clean recording. A controlled
+device experiment is owed: record the same word with `VOICE_RECOGNITION` and
+with `MIC`/`UNPROCESSED`, and compare p(مَ) at the same onset. Do not change the
+verdict rule or the audio source on this evidence. A 6.5 s clip around the
+onset is at `/tmp/opencode/67-15-9-context.wav` for the plain-language check:
+if the word was recited normally, the input chain is the suspect; if it was not,
+the charge is true.
+
 ## The stream recycle was re-logging the previous ayah (16 December)
 
 The 212.4 s device record `s-1797095738003-67` carries **1,528** emissions. The

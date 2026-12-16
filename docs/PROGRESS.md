@@ -1,6 +1,6 @@
 # The ledger — Iqra, measured
 
-_Generated 8 December 2026 from `main@9e5acff`._
+_Generated 16 December 2026 from `main@a914979`._
 
 The visual version is [`dashboard/index.html`](../dashboard/index.html).
 This page is the same numbers in a form GitHub can read.
@@ -9,9 +9,9 @@ This page is the same numbers in a form GitHub can read.
 
 | | |
 |---|---:|
-| Commits | 367 |
-| Tagged builds | 44 |
-| Days | 104 |
+| Commits | 391 |
+| Tagged builds | 3 |
+| Days | 112 |
 | Pulled sessions | 41 |
 | Words heard | 12,996 |
 | Words decided (correct + wrong) | 10,490 |
@@ -20,9 +20,9 @@ This page is the same numbers in a form GitHub can read.
 | Gate checks | 50 |
 | Gate failures | 0 |
 | Mutations across checks | 31 |
-| Kotlin lines | 25,659 |
-| Python lines | 22,384 |
-| Documentation | 114,066 words in 50 files |
+| Kotlin lines | 27,562 |
+| Python lines | 23,392 |
+| Documentation | 115,892 words in 50 files |
 
 Accuracy is correct ÷ (correct + wrong). Coverage is correct ÷ everything heard.
 A word the engine could not hear is counted as unheard, never as zero.
@@ -42,14 +42,14 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 ## The gate
 
-47 passed, 0 failed, 0 skipped in 134s on 5 December 2026.
+50 passed, 0 failed, 0 skipped in 234s on 16 December 2026.
 
-- 50 checks: 42 run anywhere, 7 need the gated dumps, 1 needs the gated model and its runtimes.
+- 50 checks: 42 run anywhere, 7 need the gated dumps.
 - 31 mutations across 4 checks.
 
 | Surface | Checks | Mutants |
 |---|---:|---:|
-| Engine | 20 | 6 |
+| Engine | 22 | 6 |
 | Record | 10 | 0 |
 | Reader | 12 | 25 |
 | Text | 2 | 0 |
@@ -59,16 +59,9 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 | Date | Build | Subject |
 |---|---|---|
-| 3 Dec | build 355 | The statistics screen no longer crashes when scrolled to the bottom |
-| 3 Dec | build 354 | Let the reader chrome follow the theme and end the page box |
-| 3 Dec | build 353 | Regenerate the ledger from main@c2cf02f |
-| 6 Nov | build 338 | Ayat completed, and the time it took - the same silent family |
-| 5 Nov | build 335 | The letters count, silent |
-| 5 Nov | build 334 | The pause is honest on the surface too: the dot stops pulsing and the bar says what happened |
-| 1 Nov | build 311 | The new kind-summary resource joins the Latin policy it was born into |
-| 1 Nov | build 310 | Settings in reasoned groups, and the gate read BEFORE the push this time |
-| 1 Nov | build 307 | The two re-pointings the drill-down owed: the pins follow the behaviour into its new shape |
-| 1 Nov | build 305 | Latin digits by standing policy, Arabic names to the last card, the session delete, and two live crashes buried |
+| 9 Dec | build 381 | fix(replay): treat the table's two conjunction spellings as one word |
+| 8 Dec | build 378 | reader: drop resumeLastRead, the dead half of the double resume jump |
+| 5 Dec | build 361 | Regenerate the ledger from main@5f24544 |
 
 ## Still open
 
@@ -83,14 +76,14 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 | Document | Words | Last touched |
 |---|---:|---|
-| [`README.md`](../README.md) | 2,487 | 1 Dec |
-| [`docs/STATUS.md`](../docs/STATUS.md) | 26,625 | 8 Dec |
-| [`docs/CORE_LOGIC.md`](../docs/CORE_LOGIC.md) | 7,769 | 8 Dec |
+| [`README.md`](../README.md) | 1,799 | 8 Dec |
+| [`docs/STATUS.md`](../docs/STATUS.md) | 28,494 | 16 Dec |
+| [`docs/CORE_LOGIC.md`](../docs/CORE_LOGIC.md) | 8,406 | 16 Dec |
 | [`docs/CORE_GAPS.md`](../docs/CORE_GAPS.md) | 1,351 | 1 Dec |
 | [`docs/TODO.md`](../docs/TODO.md) | 5,410 | 1 Dec |
 | [`docs/LESSONS.md`](../docs/LESSONS.md) | 2,677 | 31 Oct |
 | [`docs/DEFECTS_AND_METHOD.md`](../docs/DEFECTS_AND_METHOD.md) | 6,951 | 5 Oct |
-| [`docs/MAINTAINING.md`](../docs/MAINTAINING.md) | 1,537 | 5 Dec |
+| [`docs/MAINTAINING.md`](../docs/MAINTAINING.md) | 1,537 | 10 Dec |
 | [`docs/DEVICE_TESTS.md`](../docs/DEVICE_TESTS.md) | 547 | 1 Nov |
 | [`docs/REVERSE_ENGINEERING.md`](../docs/REVERSE_ENGINEERING.md) | 3,099 | 19 Oct |
 

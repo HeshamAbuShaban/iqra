@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-08T10:00:37+02:00",
+  "generated_at": "2026-12-16T04:22:52+02:00",
   "source": {
-    "commit": "9e5acfffd06262b1621e7f19c9c05222eac1f6df",
-    "commit_short": "9e5acff",
+    "commit": "a914979eaf37ea8a26eb79a2c3b491f23969e110",
+    "commit_short": "a914979",
     "branch": "main",
     "dirty": true,
-    "head_at": 1796702878,
-    "head_date": "2026-12-08",
-    "head_iso": "2026-12-08T06:07:58+02:00",
+    "head_at": 1797387531,
+    "head_date": "2026-12-16",
+    "head_iso": "2026-12-16T04:18:51+02:00",
     "repo": "HeshamAbuShaban/iqra"
   },
   "project": {
@@ -16,18 +16,18 @@
     "description": "A second pair of eyes for the hours you practise alone."
   },
   "git": {
-    "commits": 367,
+    "commits": 391,
     "first": {
       "at": 1787762380,
       "date": "2026-08-26",
       "iso": "2026-08-26T19:39:40+03:00"
     },
     "last": {
-      "at": 1796702878,
-      "date": "2026-12-08",
-      "iso": "2026-12-08T06:07:58+02:00"
+      "at": 1797387531,
+      "date": "2026-12-16",
+      "iso": "2026-12-16T04:18:51+02:00"
     },
-    "days": 104,
+    "days": 112,
     "weeks": [
       {
         "week": "2026-08-24",
@@ -361,440 +361,93 @@
       },
       {
         "week": "2026-12-07",
-        "commits": 5,
-        "add": 1455,
-        "del": 215,
+        "commits": 26,
+        "add": 9490,
+        "del": 3902,
         "areas": {
-          "app": 0,
-          "engine": 5,
+          "app": 13,
+          "engine": 8,
+          "docs": 1,
+          "tooling": 1,
+          "web": 0,
+          "other": 3
+        },
+        "cumulative": {
+          "app": 28280,
+          "engine": 24406,
+          "docs": 7801,
+          "tooling": 12476,
+          "web": 0,
+          "other": 7776
+        }
+      },
+      {
+        "week": "2026-12-14",
+        "commits": 3,
+        "add": 218,
+        "del": 58,
+        "areas": {
+          "app": 1,
+          "engine": 1,
           "docs": 0,
           "tooling": 0,
           "web": 0,
-          "other": 0
+          "other": 1
         },
         "cumulative": {
-          "app": 26308,
-          "engine": 23342,
-          "docs": 7799,
+          "app": 28379,
+          "engine": 24466,
+          "docs": 7801,
           "tooling": 12476,
           "web": 0,
-          "other": 6466
+          "other": 7777
         }
       }
     ],
-    "total_add": 90460,
-    "total_del": 14069
+    "total_add": 98713,
+    "total_del": 17814
   },
   "tags": [
     {
-      "tag": "v0.1.0",
-      "at": 1787785399,
-      "date": "2026-08-27",
-      "iso": "2026-08-27T02:03:19+03:00",
+      "tag": "v0.2.0-build361",
+      "at": 1796427950,
+      "date": "2026-12-05",
+      "iso": "2026-12-05T01:45:50+02:00",
       "type": "commit",
-      "subject": "Fix launch crash (manifest activity name); lazy model load w/ first-launch download; hide/peek + score summary; shrink CI artifact (skip model, arm64/armeabi-v7a)",
-      "build": 0
+      "subject": "Regenerate the ledger from main@5f24544",
+      "build": 361
     },
     {
-      "tag": "v0.2.0-build236",
-      "at": 1792300169,
-      "date": "2026-10-18",
-      "iso": "2026-10-18T08:09:29+03:00",
+      "tag": "v0.2.0-build378",
+      "at": 1796748857,
+      "date": "2026-12-08",
+      "iso": "2026-12-08T18:54:17+02:00",
       "type": "commit",
-      "subject": "CI: the red streak was device_blame.py needing the model's token table",
-      "build": 236
+      "subject": "reader: drop resumeLastRead, the dead half of the double resume jump",
+      "build": 378
     },
     {
-      "tag": "v0.2.0-build237",
-      "at": 1792301251,
-      "date": "2026-10-18",
-      "iso": "2026-10-18T08:27:31+03:00",
+      "tag": "v0.2.0-build381",
+      "at": 1796794143,
+      "date": "2026-12-09",
+      "iso": "2026-12-09T07:29:03+02:00",
       "type": "commit",
-      "subject": "The record times its emissions, so the latency floor splits into engine and paint",
-      "build": 237
-    },
-    {
-      "tag": "v0.2.0-build238",
-      "at": 1792303684,
-      "date": "2026-10-18",
-      "iso": "2026-10-18T09:08:04+03:00",
-      "type": "commit",
-      "subject": "The no-mark final-unit class, read to its letters: 17 endings, one table defect",
-      "build": 238
-    },
-    {
-      "tag": "v0.2.0-build239",
-      "at": 1792342983,
-      "date": "2026-10-18",
-      "iso": "2026-10-18T20:03:03+03:00",
-      "type": "commit",
-      "subject": "The ahead ayah's window is its own audio, and a dead poll cannot erase a verdict",
-      "build": 239
-    },
-    {
-      "tag": "v0.2.0-build242",
-      "at": 1792345943,
-      "date": "2026-10-18",
-      "iso": "2026-10-18T20:52:23+03:00",
-      "type": "commit",
-      "subject": "The observer written down, the latency floor measured, and the list's denominator",
-      "build": 242
-    },
-    {
-      "tag": "v0.2.0-build249",
-      "at": 1792377229,
-      "date": "2026-10-19",
-      "iso": "2026-10-19T05:33:49+03:00",
-      "type": "commit",
-      "subject": "The ayah seek writes what it resolved, and STATUS records the phone result",
-      "build": 249
-    },
-    {
-      "tag": "v0.2.0-build250",
-      "at": 1792380950,
-      "date": "2026-10-19",
-      "iso": "2026-10-19T06:35:50+03:00",
-      "type": "commit",
-      "subject": "A jump with no session ends nothing, and the log stops saying otherwise",
-      "build": 250
-    },
-    {
-      "tag": "v0.2.0-build252",
-      "at": 1792383194,
-      "date": "2026-10-19",
-      "iso": "2026-10-19T07:13:14+03:00",
-      "type": "commit",
-      "subject": "The library says \"1 surah\", and the emulator pass is written down",
-      "build": 252
-    },
-    {
-      "tag": "v0.2.0-build253",
-      "at": 1792385922,
-      "date": "2026-10-19",
-      "iso": "2026-10-19T07:58:42+03:00",
-      "type": "commit",
-      "subject": "The reference apps are leads the user names, and the REA MCP is not here yet",
-      "build": 253
-    },
-    {
-      "tag": "v0.2.0-build254",
-      "at": 1792441689,
-      "date": "2026-10-19",
-      "iso": "2026-10-19T23:28:09+03:00",
-      "type": "commit",
-      "subject": "A hidden word is a word the app does not print, and Tarteel's protocol is written down",
-      "build": 254
-    },
-    {
-      "tag": "v0.2.0-build256",
-      "at": 1792460780,
-      "date": "2026-10-20",
-      "iso": "2026-10-20T04:46:20+03:00",
-      "type": "commit",
-      "subject": "A hidden word's mask also takes the ink no glyph row describes",
-      "build": 256
-    },
-    {
-      "tag": "v0.2.0-build257",
-      "at": 1792469340,
-      "date": "2026-10-20",
-      "iso": "2026-10-20T07:09:00+03:00",
-      "type": "commit",
-      "subject": "The corpus has been reporting the harness's rule, not the phone's",
-      "build": 257
-    },
-    {
-      "tag": "v0.2.0-build258",
-      "at": 1792470077,
-      "date": "2026-10-20",
-      "iso": "2026-10-20T07:21:17+03:00",
-      "type": "commit",
-      "subject": "The blame tool judged a window the phone never saw",
-      "build": 258
-    },
-    {
-      "tag": "v0.2.0-build279",
-      "at": 1792865296,
-      "date": "2026-10-24",
-      "iso": "2026-10-24T21:08:16+03:00",
-      "type": "commit",
-      "subject": "The borrow test is closed by measurement at the honest boundary: 221 charges, zero borrowed",
-      "build": 279
-    },
-    {
-      "tag": "v0.2.0-build280",
-      "at": 1792931735,
-      "date": "2026-10-25",
-      "iso": "2026-10-25T15:35:35+03:00",
-      "type": "commit",
-      "subject": "The app speaks Arabic, and the pages load in every language",
-      "build": 280
-    },
-    {
-      "tag": "v0.2.0-build281",
-      "at": 1792935327,
-      "date": "2026-10-25",
-      "iso": "2026-10-25T16:35:27+03:00",
-      "type": "commit",
-      "subject": "Resume that remembers the act, sheets in the app's own clothes",
-      "build": 281
-    },
-    {
-      "tag": "v0.2.0-build285",
-      "at": 1792976452,
-      "date": "2026-10-26",
-      "iso": "2026-10-26T04:00:52+03:00",
-      "type": "commit",
-      "subject": "The lens passes its own gates: paused amplitude flat, Latin runs isolated, the wpm stand-in gone",
-      "build": 285
-    },
-    {
-      "tag": "v0.2.0-build286",
-      "at": 1793032421,
-      "date": "2026-10-26",
-      "iso": "2026-10-26T19:33:41+03:00",
-      "type": "commit",
-      "subject": "The engine console: what the model heard, live",
-      "build": 286
-    },
-    {
-      "tag": "v0.2.0-build287",
-      "at": 1793059434,
-      "date": "2026-10-27",
-      "iso": "2026-10-27T03:03:54+03:00",
-      "type": "commit",
-      "subject": "ICON_BRIEF: the professional brief and prompt kit for the icon reopening",
-      "build": 287
-    },
-    {
-      "tag": "v0.2.0-build288",
-      "at": 1793118395,
-      "date": "2026-10-27",
-      "iso": "2026-10-27T19:26:35+03:00",
-      "type": "commit",
-      "subject": "The console v2: the reciter's instrument, from the confirmed prototype",
-      "build": 288
-    },
-    {
-      "tag": "v0.2.0-build289",
-      "at": 1793123091,
-      "date": "2026-10-27",
-      "iso": "2026-10-27T20:44:51+03:00",
-      "type": "commit",
-      "subject": "The console lives where the watching happens",
-      "build": 289
-    },
-    {
-      "tag": "v0.2.0-build290",
-      "at": 1793127017,
-      "date": "2026-10-27",
-      "iso": "2026-10-27T21:50:17+03:00",
-      "type": "commit",
-      "subject": "The record night completed: the frames were always in the record",
-      "build": 290
-    },
-    {
-      "tag": "v0.2.0-build291",
-      "at": 1793456571,
-      "date": "2026-10-31",
-      "iso": "2026-10-31T16:22:51+02:00",
-      "type": "commit",
-      "subject": "The URL keeps its Latin digits, the video brief ships, and the open list matches the measurements again",
-      "build": 291
-    },
-    {
-      "tag": "v0.2.0-build292",
-      "at": 1793460134,
-      "date": "2026-10-31",
-      "iso": "2026-10-31T17:22:14+02:00",
-      "type": "commit",
-      "subject": "A wrong word can now say what kind of mistake it charged, and nothing in the verdict path moved",
-      "build": 292
-    },
-    {
-      "tag": "v0.2.0-build293",
-      "at": 1793465405,
-      "date": "2026-10-31",
-      "iso": "2026-10-31T18:50:05+02:00",
-      "type": "commit",
-      "subject": "The kind split follows the watching: the console hero and the desktop replay print it too",
-      "build": 293
-    },
-    {
-      "tag": "v0.2.0-build294",
-      "at": 1793480315,
-      "date": "2026-10-31",
-      "iso": "2026-10-31T22:58:35+02:00",
-      "type": "commit",
-      "subject": "The 68 charged qalqalah sites are named, and they are one shape: the mark versus its own plain letter",
-      "build": 294
-    },
-    {
-      "tag": "v0.2.0-build295",
-      "at": 1793485008,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T00:16:48+02:00",
-      "type": "commit",
-      "subject": "The idle console rests: the night's clock only ticks while a session records",
-      "build": 295
-    },
-    {
-      "tag": "v0.2.0-build296",
-      "at": 1793488591,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T01:16:31+02:00",
-      "type": "commit",
-      "subject": "The session row and the pasted summary say what the session found, in the units a plan is made of",
-      "build": 296
-    },
-    {
-      "tag": "v0.2.0-build298",
-      "at": 1793488916,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T01:21:56+02:00",
-      "type": "commit",
-      "subject": "The door a Muslim developer needs: contributors' entry in the README",
-      "build": 298
-    },
-    {
-      "tag": "v0.2.0-build299",
-      "at": 1793502272,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T05:04:32+02:00",
-      "type": "commit",
-      "subject": "The kind split verified in the field: session #298 wrote it on the phone",
-      "build": 299
-    },
-    {
-      "tag": "v0.2.0-build301",
-      "at": 1793503647,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T05:27:27+02:00",
-      "type": "commit",
-      "subject": "The language round documented, and the deeper direction awaits his eye",
-      "build": 301
-    },
-    {
-      "tag": "v0.2.0-build303",
-      "at": 1793506705,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T06:18:25+02:00",
-      "type": "commit",
-      "subject": "The prototype became the build, with his go",
-      "build": 303
-    },
-    {
-      "tag": "v0.2.0-build304",
-      "at": 1793512140,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T07:49:00+02:00",
-      "type": "commit",
-      "subject": "The launcher wears the user's own mark: the eight-point star, generated as a full adaptive set",
-      "build": 304
-    },
-    {
-      "tag": "v0.2.0-build305",
-      "at": 1793514013,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T08:20:13+02:00",
-      "type": "commit",
-      "subject": "Latin digits by standing policy, Arabic names to the last card, the session delete, and two live crashes buried",
-      "build": 305
-    },
-    {
-      "tag": "v0.2.0-build307",
-      "at": 1793516380,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T08:59:40+02:00",
-      "type": "commit",
-      "subject": "The two re-pointings the drill-down owed: the pins follow the behaviour into its new shape",
-      "build": 307
-    },
-    {
-      "tag": "v0.2.0-build310",
-      "at": 1793518767,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T09:39:27+02:00",
-      "type": "commit",
-      "subject": "Settings in reasoned groups, and the gate read BEFORE the push this time",
-      "build": 310
-    },
-    {
-      "tag": "v0.2.0-build311",
-      "at": 1793519232,
-      "date": "2026-11-01",
-      "iso": "2026-11-01T09:47:12+02:00",
-      "type": "commit",
-      "subject": "The new kind-summary resource joins the Latin policy it was born into",
-      "build": 311
-    },
-    {
-      "tag": "v0.2.0-build334",
-      "at": 1793910075,
-      "date": "2026-11-05",
-      "iso": "2026-11-05T22:21:15+02:00",
-      "type": "commit",
-      "subject": "The pause is honest on the surface too: the dot stops pulsing and the bar says what happened",
-      "build": 334
-    },
-    {
-      "tag": "v0.2.0-build335",
-      "at": 1793914889,
-      "date": "2026-11-05",
-      "iso": "2026-11-05T23:41:29+02:00",
-      "type": "commit",
-      "subject": "The letters count, silent",
-      "build": 335
-    },
-    {
-      "tag": "v0.2.0-build338",
-      "at": 1793987115,
-      "date": "2026-11-06",
-      "iso": "2026-11-06T19:45:15+02:00",
-      "type": "commit",
-      "subject": "Ayat completed, and the time it took - the same silent family",
-      "build": 338
-    },
-    {
-      "tag": "v0.2.0-build353",
-      "at": 1796261008,
-      "date": "2026-12-03",
-      "iso": "2026-12-03T03:23:28+02:00",
-      "type": "commit",
-      "subject": "Regenerate the ledger from main@c2cf02f",
-      "build": 353
-    },
-    {
-      "tag": "v0.2.0-build354",
-      "at": 1796261838,
-      "date": "2026-12-03",
-      "iso": "2026-12-03T03:37:18+02:00",
-      "type": "commit",
-      "subject": "Let the reader chrome follow the theme and end the page box",
-      "build": 354
-    },
-    {
-      "tag": "v0.2.0-build355",
-      "at": 1796272388,
-      "date": "2026-12-03",
-      "iso": "2026-12-03T06:33:08+02:00",
-      "type": "commit",
-      "subject": "The statistics screen no longer crashes when scrolled to the bottom",
-      "build": 355
+      "subject": "fix(replay): treat the table's two conjunction spellings as one word",
+      "build": 381
     }
   ],
   "latest_build": {
-    "tag": "v0.2.0-build355",
-    "at": 1796272388,
-    "date": "2026-12-03",
-    "iso": "2026-12-03T06:33:08+02:00",
+    "tag": "v0.2.0-build381",
+    "at": 1796794143,
+    "date": "2026-12-09",
+    "iso": "2026-12-09T07:29:03+02:00",
     "type": "commit",
-    "subject": "The statistics screen no longer crashes when scrolled to the bottom",
-    "build": 355
+    "subject": "fix(replay): treat the table's two conjunction spellings as one word",
+    "build": 381
   },
   "checks": {
-    "total": 48,
-    "model_free": 41,
+    "total": 50,
+    "model_free": 42,
     "dumps": 7,
     "with_mutants": 4,
     "mutants": 31,
@@ -802,7 +455,7 @@
       {
         "key": "engine",
         "label": "Engine",
-        "checks": 20,
+        "checks": 22,
         "mutants": 6,
         "dumps": 7
       },
@@ -883,7 +536,7 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 560,
+        "lines": 596,
         "file": "engine/replay/evidence_window_parity.py"
       },
       {
@@ -953,8 +606,18 @@
         "domain": "engine",
         "mutants": 0,
         "asserts": 0,
-        "lines": 925,
+        "lines": 1002,
         "file": "engine/replay/word_verdicts.py"
+      },
+      {
+        "name": "ctc_parity",
+        "needs": "model",
+        "about": "the posterior bridge decodes the recogniser's exact token stream",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 113,
+        "file": "engine/replay/ctc_parity.py"
       },
       {
         "name": "lock_trace",
@@ -1227,6 +890,16 @@
         "file": "engine/replay/madd_free_parity.py"
       },
       {
+        "name": "waw_conj_parity",
+        "needs": "none",
+        "about": "the table's two conjunction spellings match; the 2-run geminate still mismatches and the 3-run form can only demote",
+        "domain": "engine",
+        "mutants": 0,
+        "asserts": 0,
+        "lines": 176,
+        "file": "engine/replay/waw_conj_parity.py"
+      },
+      {
         "name": "qalqalah_form_parity",
         "needs": "none",
         "about": "a marked qalqalah answered by its plain self cannot accuse; a different body still accuses",
@@ -1319,14 +992,14 @@
     ]
   },
   "gate": {
-    "ran_at": "2026-12-05T01:45:48+02:00",
-    "ran_day": "2026-12-05",
-    "stale": true,
-    "total": 47,
-    "pass": 47,
+    "ran_at": "2026-12-16T04:22:51+02:00",
+    "ran_day": "2026-12-16",
+    "stale": false,
+    "total": 50,
+    "pass": 50,
     "fail": 0,
     "skip": 0,
-    "seconds": 134.0,
+    "seconds": 234.0,
     "items": {
       "dp_source_parity": {
         "status": "PASS",
@@ -1350,7 +1023,7 @@
       },
       "ui_state_parity": {
         "status": "PASS",
-        "detail": "PASS: 36 remember blocks inspected; every navigation value read in a body is keyed"
+        "detail": "PASS: 43 remember blocks inspected; every navigation value read in a body is keyed"
       },
       "word_alignment_parity": {
         "status": "PASS",
@@ -1375,6 +1048,10 @@
       "word_verdicts": {
         "status": "PASS",
         "detail": "314 cases across 6 clips, 0 failed"
+      },
+      "ctc_parity": {
+        "status": "PASS",
+        "detail": "PASS: 112.raw 44/44, 103.raw 67/67 tokens identical; token 250 is `<blank>`; T=61 shift=48"
       },
       "lock_trace": {
         "status": "PASS",
@@ -1484,6 +1161,10 @@
         "status": "PASS",
         "detail": "ok"
       },
+      "waw_conj_parity": {
+        "status": "PASS",
+        "detail": "ok"
+      },
       "qalqalah_form_parity": {
         "status": "PASS",
         "detail": "ok"
@@ -1499,6 +1180,10 @@
       "reader_ink_parity": {
         "status": "PASS",
         "detail": "PASS reader_ink_parity PASS: the glyph keeps the page ink, the two standing marks are outlined at 2d"
+      },
+      "reader_chrome_parity": {
+        "status": "PASS",
+        "detail": "PASS reader_chrome_parity PASS: the reader follows the picked theme, the system bars follow its pape"
       },
       "hide_mask_parity": {
         "status": "PASS",
@@ -1519,38 +1204,38 @@
     }
   },
   "code": {
-    "files": 294,
+    "files": 302,
     "loc": {
-      "Config": 161,
-      "Python": 22384,
-      "Kotlin": 25659,
-      "XML": 1363,
+      "Config": 193,
+      "Python": 23392,
+      "Kotlin": 27562,
+      "XML": 1568,
       "JavaScript": 444,
       "Shell": 158
     },
     "files_by_lang": {
       "Config": 3,
-      "Python": 93,
-      "Kotlin": 47,
-      "XML": 17,
+      "Python": 98,
+      "Kotlin": 48,
+      "XML": 19,
       "JavaScript": 2,
       "Shell": 2
     },
     "composition": [
       {
         "label": "Kotlin",
-        "lines": 25659,
-        "files": 47
+        "lines": 27562,
+        "files": 48
       },
       {
         "label": "Python",
-        "lines": 22384,
-        "files": 93
+        "lines": 23392,
+        "files": 98
       },
       {
         "label": "XML",
-        "lines": 1363,
-        "files": 17
+        "lines": 1568,
+        "files": 19
       },
       {
         "label": "JavaScript",
@@ -1559,7 +1244,7 @@
       },
       {
         "label": "Config",
-        "lines": 161,
+        "lines": 193,
         "files": 3
       },
       {
@@ -1572,27 +1257,27 @@
       {
         "key": "app",
         "label": "App",
-        "lines": 27034
+        "lines": 29142
       },
       {
         "key": "engine",
         "label": "Engine",
-        "lines": 17965
+        "lines": 18904
       },
       {
         "key": "tooling",
         "label": "Tooling",
-        "lines": 2911
+        "lines": 2943
       },
       {
         "key": "other",
         "label": "Other",
-        "lines": 2259
+        "lines": 2328
       }
     ],
     "markdown": {
       "files": 50,
-      "words": 114066
+      "words": 115892
     },
     "assets": {
       "files": 3,
@@ -3843,26 +3528,26 @@
       {
         "path": "README.md",
         "title": "README",
-        "words": 2487,
-        "lines": 331,
-        "at": 1796140483,
-        "date": "2026-12-01"
+        "words": 1799,
+        "lines": 170,
+        "at": 1796743329,
+        "date": "2026-12-08"
       },
       {
         "path": "docs/STATUS.md",
         "title": "STATUS",
-        "words": 26625,
-        "lines": 2706,
-        "at": 1796702878,
-        "date": "2026-12-08"
+        "words": 28494,
+        "lines": 2890,
+        "at": 1797387531,
+        "date": "2026-12-16"
       },
       {
         "path": "docs/CORE_LOGIC.md",
         "title": "CORE_LOGIC",
-        "words": 7769,
-        "lines": 757,
-        "at": 1796702878,
-        "date": "2026-12-08"
+        "words": 8406,
+        "lines": 817,
+        "at": 1797387531,
+        "date": "2026-12-16"
       },
       {
         "path": "docs/CORE_GAPS.md",
@@ -3901,8 +3586,8 @@
         "title": "MAINTAINING",
         "words": 1537,
         "lines": 221,
-        "at": 1796427724,
-        "date": "2026-12-05"
+        "at": 1796863795,
+        "date": "2026-12-10"
       },
       {
         "path": "docs/DEVICE_TESTS.md",
@@ -3949,17 +3634,17 @@
     ]
   },
   "headline": {
-    "commits": 367,
-    "builds": 44,
-    "days": 104,
+    "commits": 391,
+    "builds": 3,
+    "days": 112,
     "sessions": 41,
     "words": 12996,
     "accuracy": 94.7,
-    "checks": 48,
+    "checks": 50,
     "mutants": 31,
     "gate_failed": 0,
-    "kotlin": 25659,
-    "python": 22384,
+    "kotlin": 27562,
+    "python": 23392,
     "ayat_seen": 427
   }
 }

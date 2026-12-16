@@ -370,7 +370,11 @@ def check_sources():
     # per-stream cursor that restarts near zero on every reset, so it is not a
     # position in the log. Measuring the wrong form collapsed CORRECT from 94.8%
     # to 3.6% in word_window_yield.py, so this is pinned exactly.
-    if "ayahArrival[it] = emissionBase + emissionLog.size" not in vm:
+    absolute = re.search(
+        r"ayahArrival\[[^\]]+\]\s*=\s*"
+        r"(?:emissionBase\s*\+\s*emissionLog\.size"
+        r"|emissionLog\.size\s*\+\s*emissionBase)", vm)
+    if absolute is None:
         failures.append(
             "PracticeViewModel.kt: arrivals are not absolute. They must be "
             "emissionBase + emissionLog.size - the end of the session log at that "
@@ -388,12 +392,24 @@ def check_sources():
         failures.append("PracticeViewModel.kt: no rebaseSlice block found.")
     else:
         app = vm.find("appendEmissions(res.symbols)", rb)
-        arr = vm.find("ayahArrival[it] = emissionBase + emissionLog.size", rb)
-        if app < 0 or arr < 0 or arr < app:
+        if app < 0:
             failures.append(
-                "PracticeViewModel.kt: the arrival is recorded before the "
-                "post-move decode is appended, so the re-fed tail sits at the "
-                "front of the next ayah's window. It must follow appendEmissions.")
+                "PracticeViewModel.kt: no appendEmissions(res.symbols) after "
+                "the rebase; the session log cannot be the evidence source.")
+        else:
+            # Any assignment, not the exact operand order: `emissionLog.size +
+            # emissionBase` is the same index and puts the tail at the front of
+            # the window just as surely.
+            if re.search(r"ayahArrival\[[^\]]+\]\s*=", vm[rb:app]):
+                failures.append(
+                    "PracticeViewModel.kt: the arrival is recorded before the "
+                    "post-move decode is appended, so the re-fed tail sits at "
+                    "the front of the next ayah's window. It must follow "
+                    "appendEmissions.")
+            if re.search(r"ayahArrival\[[^\]]+\]\s*=", vm[app:]) is None:
+                failures.append(
+                    "PracticeViewModel.kt: no arrival assignment follows the "
+                    "append; the next ayah has no window boundary.")
     # And the tail must be drained before the move returns. The fresh stream
     # re-decodes the tail; those tokens are only state, never evidence. If the
     # drain is removed they are appended on the next poll and the log grows a
