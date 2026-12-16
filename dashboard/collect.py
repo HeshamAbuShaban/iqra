@@ -27,17 +27,18 @@ ROOT = Path(__file__).resolve().parents[1]
 DASH = ROOT / "dashboard"
 DEFAULT_RECORDS = [ROOT.parent / ".iqra-records", DASH / "records"]
 
-# The 48 checks, grouped by the surface they defend. A check may appear in
+# The gate's checks, grouped by the surface they defend. A check may appear in
 # exactly one group; the collector asserts that below, because a check that
 # falls out of the taxonomy would vanish from the ledger's inventory.
 DOMAINS = {
     "engine": [
         "dp_source_parity", "dp_equivalence", "word_rule_sweep", "word_verdicts",
-        "lock_trace", "back_policy_sweep", "hesitation_policy", "pinned_escape",
-        "handoff_boundary", "jump_rejudge_parity", "evidence_window_parity",
-        "arrival_retention_parity", "window_anchor_parity", "ahead_window_parity",
-        "standing_word", "page_turn_boundary", "final_vowel_parity",
-        "madd_free_parity", "qalqalah_form_parity", "mic_gate",
+        "ctc_parity", "lock_trace", "back_policy_sweep", "hesitation_policy",
+        "pinned_escape", "handoff_boundary", "jump_rejudge_parity",
+        "evidence_window_parity", "arrival_retention_parity",
+        "window_anchor_parity", "ahead_window_parity", "standing_word",
+        "page_turn_boundary", "final_vowel_parity", "madd_free_parity",
+        "waw_conj_parity", "qalqalah_form_parity", "mic_gate",
     ],
     "record": [
         "archive_parity", "emission_log_replay", "session_stream",
