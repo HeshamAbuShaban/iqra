@@ -3060,3 +3060,85 @@ only three `window WRONG -> alone CORRECT` cases (`18:19:2`, `18:61:6`,
 `67:26:6`) are not enough to justify one, and could be cut artefacts; a fresh
 isolated retake would be a different utterance and still must never change the
 original verdict or counter.
+
+## `#394`: the delayed tail is gone, two accusations remain (17 December)
+
+Build `#394` (`3425c8c`) is the first device session with the delayed-tail
+timestamp filter. Session `s-1797474329651-67-#394` recorded 169.4 s audio and
+333 evaluated words: **278 CORRECT / 52 UNKNOWN / 2 WRONG / 1 SKIPPED**, 29
+lock moves, 0 reversals, 6 gate-closed frames, 0 advisories.
+
+The device log holds **1,246** emissions against **1,244** tokens from a fresh
+continuous 250 ms replay of the same raw audio (ratio 1.0016); `#393` logged
+1,408 against 1,329. `difflib.SequenceMatcher` finds 74 changed regions (80
+device-only, 78 replay-only symbols) and the largest device-only fragment is
+4 symbols. The `#393` multi-word delayed-tail block
+(`عَذَابُ جَهَنَّمَ وَ`, indices 297-304) does not recur. That is one device
+record against a replay, not a general improvement claim: UNKNOWN rose from
+40 to 52.
+
+The ONSET_ONLY guard did not fire on either WRONG: both have `wu=600/800`
+(`wsub=1, wmiss=0`), not `wu=0`. Of the words the user had watched, `67:15:9`
+is UNKNOWN (`not-enough-heard`, coverage 0.714, 2/7 substituted), `67:11:4`
+CORRECT, `67:20:12` UNKNOWN (same shape, 0.714, 2/7) and `67:26:6` CORRECT.
+
+## Both `#394` WRONGs are reproduced by the lock-move stream reset (offline)
+
+The only two WRONGs in `#394` are `67:23:4` (`wu=600`, expected `ءَ`, heard
+`اا`) and `67:30:8` (`wu=800`, expected `كُ`, heard `هِ`), both `wsub=1,
+wmiss=0` of 6 units.
+
+Replaying `/tmp/opencode/wavs/s-1797474329651-67-#394.raw` through the app's
+model (sherpa greedy, endpoint off), with no source or verdict change:
+
+| replay | tokens | `67:23:4` | `67:30:8` |
+|---|---:|---|---|
+| continuous, chunk 4000/4200/4400/4800 | 1,244 | CORRECT (4/4) | CORRECT (4/4) |
+| reset per recorded move, chunk 4000, tail 1.5 s | 1,130 | **WRONG (`اا`)** | **WRONG (`هِ`)** |
+| reset, chunk 4000, tail 5.0 s | 1,165 | CORRECT | CORRECT |
+
+The reset replay throws away the stream at every recorded lock transition (29
+from the record's `frames`), re-feeds the last 1.5 s, and drops stream-clock
+tokens below 1.46 s (`tail - 0.04`, the app's `streamDropBeforeSec`). At the
+app's actual parameters it reproduces both device tokens exactly. Across 12
+reset configurations (chunks 4000/4200/4400/4800 x tails 1.5/3/5 s),
+`67:30:8` is WRONG in 6/12 (never at tail 5 s; `هِ` five times, `هُ` once),
+`67:23:4` in 3/12, and both only at 4000/1.5. The exact reproduction is
+parameter-sensitive.
+
+The same no-reset/reset simulation on the five audio-backed records (`#393`
+and four `#384` sessions, 68 device-WRONG words) restores only **13/68**
+device-WRONG words with no resets and **14/68** with the 1.5 s reset, while
+inventing accusations on device-CORRECT words (33 vs 41) and moving others to
+UNKNOWN/SKIPPED. Removing resets is not a fix; a longer tail is a candidate
+that needs a device A/B, not a shipped policy.
+
+## Frequent word accusations: inconsistent across takes (17 December)
+
+A dossier over 38 deduplicated device records (`#336` 25, `#384` 11, `#393`,
+`#394`; 26 surah-67 sessions, 12 other-surah or empty) shows the engine is
+inconsistent on a word rather than consistently unable to hear it. The same
+word flips verdicts within a build and between adjacent builds.
+
+| key | CORRECT | WRONG | onset-only WRONG | UNKNOWN | `#394` |
+|---|---:|---:|---:|---:|---|
+| `67:11:4` | 8 | 8 | 7 | 4 | CORRECT |
+| `67:15:9` | 5 | 8 | 4 | 7 | UNKNOWN (0.714) |
+| `67:20:12` | 7 | 11 | 9 | 2 | UNKNOWN (0.714) |
+| `67:26:6` | 16 | 3 | 0 | 1 | CORRECT |
+| `67:23:4` | 12 | 4 | 0 | 4 | WRONG (reset-sim) |
+| `67:30:8` | 16 | 3 | 0 | 3 | WRONG (reset-sim) |
+| `67:14:7` | 15 | 5 | 1 | 0 | CORRECT |
+| `67:16:1` | 3 | 11 | 3 | 6 | UNKNOWN |
+| `67:23:9` | 12 | 1 | 0 | 7 | UNKNOWN |
+
+`67:15:9` is the only word with user ground truth (the three `#384` WRONGs
+were false accusations, all onset-only); in `#393` and `#394` it is UNKNOWN
+instead of accused. `67:11:4` is 8 WRONG / 8 CORRECT: in all seven `wu=0`
+WRONGs the DP charged its first unit `للِ` against the emitted nasal
+`ننننَ` at the join `فَسُحْقًا لِّأَصْحَابِ`, where the table expects `قَ`
+followed by the assimilated `للِ`; the other 5 of 6 units matched. In `#394`
+no nasal appeared there and the word was CORRECT. This correlates the charges
+with that recogniser/table join, but does not establish whether the recitation
+there was correct: unlike `67:15:9`, `67:11:4` has no user confirmation. No
+new blame rule or live retest UI shipped from this dossier.
