@@ -2926,3 +2926,36 @@ with this fix must show a log close to the replay's token count, and the
 per-move duplicate fragments must be absent. Until then the 212 s record's
 1,528-symbol log is known contaminated at each move, and any window that starts
 inside a re-decoded tail is suspect.
+
+## Onset-policy pricing, refreshed with the #384 sessions (17 December)
+
+The 10 December pricing counted the 25 `#336` records: 400 device WRONGs.
+Eleven `#384` sessions were pulled since and are not in `dashboard/records`;
+they add 108 WRONGs (all `wsub=1, wmiss=0` except one `wsub=2`), for **508**.
+
+Candidate boundaries, against the corpus's 13 accusations:
+
+| scope | corpus removed | #336 demoted (incidents / distinct words) | #384 demoted | all demoted |
+|---|---:|---:|---:|---:|
+| A: first unit, ayah's first word | 11 | 27 / 13 | 5 / 5 | 32 / 18 |
+| B: ayah's first word, any unit | 12 | 52 / 26 | 10 / 9 | 62 / 31 |
+| C: first unit, any word | 11 | 131 / 99 | 37 / 33 | 168 / 123 |
+
+C is the only scope that covers `67:15:9` (mid-ayah first unit, 3 `#384`
+charges). It removes the same 11 corpus charges as A — zero additional corpus
+support, because the corpus has no mid-ayah first-unit charge at all — while
+demoting 168 incidents / 123 words instead of 32 / 18. It cannot be justified
+from the corpus; `67:15:9` stays a measurement question (the mic-source
+experiment), not a policy.
+
+B adds one corpus near-miss (`79:38:1` unit 4, p=0.104, rank 2) and demotes 30
+more incidents / 13 more words than A. The 13th charge (`98:5:9`, mid-ayah last
+unit, p=0.222) is outside every onset scope.
+
+Two words drove the `#336` ayah-onset count: `67:10:1` ×9 and `67:6:1` ×6 of
+the 27. In the five `#384` surah-67 sessions both are CORRECT in every session
+(`67:10:1` UNKNOWN once) and the five `#384` ayah-onset charges are five
+different words (`76:15:1`, `80:24:1`, `18:31:1`, `18:42:1`, `18:104:1`). On
+the latest build A would demote 5 distinct words across 11 sessions. Whether
+those are real errors or false accusations still needs a declared-correct
+device take. **No policy ships.**
