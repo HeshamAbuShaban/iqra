@@ -3022,3 +3022,41 @@ was fault-injected by removing the guard and by changing each condition.
 `LiveMode` now draws a thin progress bar below `سُمِع N من M`. It reads the same
 scope-filtered `judged` count of terminal verdicts and guards a zero total by
 drawing zero progress. No new string or fabricated score was added.
+
+## Offline isolated-word probe: measured negative (17 December)
+
+The user's proposal was to re-test a suspicious word alone when the engine marks
+it WRONG, to separate word-level/model weakness from surrounding context. A
+council of three free critics (including the large-context model) recommended
+not shipping a live retest UI first: validate the signal offline on saved
+recordings, never let a retest change a verdict or counter, and kill the probe
+if its result depends on the cut. `engine/replay/isolated_word.py` implements
+that offline probe. It is not a device measurement and no app feature uses it.
+
+Command: `engine/.venv-replay/bin/python engine/replay/isolated_word.py` over the
+five records that have matching raw audio on disk (four `#384` sessions, one
+`#393` session): **68 device-WRONG words**, all 68 locatable from the
+full-session decode's own token timestamps. Each word was decoded in five
+conditions with the shipped model: the whole ayah as an in-context control, the
+word's own audio alone, the word plus preceding-word audio, and the isolated
+clip with both edges shifted −200 ms and +200 ms.
+
+| condition | WRONG | CORRECT | UNKNOWN | SKIPPED |
+|---|---:|---:|---:|---:|
+| whole-ayah in-context replay | 36 | 17 | 15 | 0 |
+| word alone | 18 | 7 | 40 | 3 |
+| word + preceding-word lead-in | 31 | 13 | 24 | 0 |
+
+The isolated condition did not produce a clean diagnostic split. Of the 36
+words whose in-context replay was still WRONG, 14 were WRONG alone, 3 became
+CORRECT, 18 became UNKNOWN and 1 SKIPPED. Moving either cut edge by 200 ms
+flipped the isolated status for **36 of 68 words (53%): only 32/68 (47%) were
+stable**. Among the stable 32, 27 were UNKNOWN, 3 WRONG and only 2 CORRECT, so
+the isolated word is mostly *less* judgeable (below the 80% heard floor), not
+acquitted. The kill criterion agreed by the council was >20% edge-shift
+flips; the probe exceeds it. Isolation-as-diagnosis is therefore refused for
+now, and no live "repeat this word alone" UI will ship on this evidence. The
+only three `window WRONG -> alone CORRECT` cases (`18:19:2`, `18:61:6`,
+`67:26:6`) are not enough to justify one, and could be cut artefacts; a fresh
+isolated retake would be a different utterance and still must never change the
+original verdict or counter.
