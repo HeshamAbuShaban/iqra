@@ -1515,6 +1515,10 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     private var fedTotal = 0L
     private var streamBaseSec = 0f
     private var tailBuf = FloatArray(0)
+    // Tokens at or below this stream-clock timestamp belong to the re-fed
+    // tail, not new audio. Zero unless the current stream was seeded by
+    // replays of the previous stream's tail.
+    private var streamDropBeforeSec = 0f
     private var lastEmitCount = 0
     // Per-ayah emission slice: window ayat align against emissions heard
     // since the lock last moved — never against other ayat's history.
@@ -1714,11 +1718,30 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /**
+     * Drop tokens whose stream clock still sits inside the re-fed tail.
+     * Blame removed from the log, never added: these are a second decode of
+     * audio the old stream already produced under its own clock.
+     */
+    private fun withoutReplayedTail(r: SherpaZipformer.PhonemeResult): SherpaZipformer.PhonemeResult {
+        if (streamDropBeforeSec <= 0f || r.symbols.isEmpty() ||
+            r.timestamps.size != r.symbols.size
+        ) return r
+        val keep = r.symbols.indices.filter { i -> r.timestamps[i] >= streamDropBeforeSec }
+        if (keep.size == r.symbols.size) return r
+        val syms = keep.map { r.symbols[it] }
+        val ts = FloatArray(keep.size) { r.timestamps[keep[it]] }
+        val pr = if (r.probs.size == r.symbols.size)
+            FloatArray(keep.size) { r.probs[keep[it]] } else FloatArray(0)
+        return SherpaZipformer.PhonemeResult(syms, ts, pr, syms.joinToString(" "))
+    }
+
     private fun clearEmissionLog() {
         emissionLog.clear()
         emissionMs.clear()
         emissionBase = 0
         streamConsumed = 0
+        streamDropBeforeSec = 0f
         // The console must not show the previous session's tail while the new
         // one has not spoken yet.
         _heardUnits.value = HeardUnits(emptyList(), 0, 0, 0L)
@@ -2386,20 +2409,24 @@ private fun computeWindow(): List<Int> {
         // comparison against it inherited the skew.
         val fedBeforeMove = fedTotal
         SherpaZipformer.resetStream()
+        streamDropBeforeSec = 0f
         var refed = 0L
         if (tailBuf.isNotEmpty() && SherpaZipformer.accept(tailBuf)) {
             refed = tailBuf.size.toLong()
-            // Drain the re-fed tail so its re-decode never enters the session
-            // log. The old stream already logged this audio; the fresh stream
-            // re-decodes it only to rebuild decoder state, and those tokens are
-            // not new evidence. Logged, they put 273 duplicate symbols into a
-            // 212 s record - a fragment per move, each a mangled copy of the
-            // previous ayah's last words - and, because the arrival was
-            // recorded before the append, the next ayah's window began with
-            // them.
+            // Tokens from the re-fed tail are not new evidence. Draining
+            // them here only catches the ones ready at this instant; the
+            // streaming encoder emits the trailing ones on later polls as
+            // fresh audio feeds its lookahead. Measured on the #393 record:
+            // 29 moves re-logged duplicate fragments (273 symbols in the 212 s
+            // #384 record before the drain; 154 device-only symbols still
+            // after it). Keep tokens whose timestamp is outside the tail. The
+            // encoder's frame grid is 40 ms, so the one-frame tolerance keeps
+            // the first fresh-audio token stamped just before the boundary.
+            streamDropBeforeSec = (refed / 16000f - 0.04f).coerceAtLeast(0f)
             while (true) {
-                val tail = SherpaZipformer.decodeIfReady() ?: break
-                if (tail.symbols.isEmpty()) break
+                val rawTail = SherpaZipformer.decodeIfReady() ?: break
+                if (rawTail.symbols.isEmpty()) break
+                val tail = withoutReplayedTail(rawTail)
                 streamConsumed = tail.symbols.size
             }
         }
@@ -2487,6 +2514,7 @@ private fun computeWindow(): List<Int> {
         fedAbs = 0
         fedTotal = 0
         streamBaseSec = 0f
+        streamDropBeforeSec = 0f
         // The tracker stores times on the stream+base clock this reset just
         // zeroed. Keeping them compares a fresh stream's seconds against an
         // older stream's, and the stale value always looks newer - the marker
@@ -3151,6 +3179,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 fedAbs = 0
                 fedTotal = 0
                 streamBaseSec = 0f
+                streamDropBeforeSec = 0f
                 tailBuf = FloatArray(0)
                 speechFramesSinceAdvance = 0
             }
@@ -3272,6 +3301,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             fedAbs = 0
             fedTotal = 0
             streamBaseSec = 0f
+            streamDropBeforeSec = 0f
             tailBuf = FloatArray(0)
             starvedRecoveries = 0
             speechFramesSinceAdvance = 0
@@ -3446,7 +3476,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // Decode ONLY when sherpa reports ready: forcing decode with
             // insufficient buffered frames trips a native CHECK abort
             // (features.cc GetFrames) and kills the process instantly.
-            val res = SherpaZipformer.decodeIfReady()
+            val res = SherpaZipformer.decodeIfReady()?.let { withoutReplayedTail(it) }
             if (res == null || res.symbols.isEmpty() || res.symbols.size == lastEmitCount) {
                 // Starvation watch: audio flows but tokens never grow. Recover
                 // with ONE attempt per 10s (lock untouched); report it.
@@ -4294,6 +4324,25 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     ) {
                         s = WordStatus.UNKNOWN
                         addAdvisory(key, AdvisoryKind.UNANCHORED_AUDIO)
+                    }
+                    // The only contradiction is the word's OPENING unit, and
+                    // every other unit matched. A lone onset disagreement is
+                    // the shape the recogniser produces when the first sound
+                    // is weak, clipped or carried over from the previous word:
+                    // on `67:15:9` three sessions charged the onset with three
+                    // different heard tokens while six of seven units matched
+                    // every time, and the reciter confirmed the word was said
+                    // correctly. A later contradiction still accuses; a second
+                    // substitution or a missed unit in the same word is not
+                    // this class. Blame removed, never added; no setting,
+                    // because the class itself is unrepresentable.
+                    if (s == WordStatus.WRONG &&
+                        al.wrongAtWordStart.getOrElse(i) { false } &&
+                        al.wordSubstituted.getOrElse(i) { 0 } == 1 &&
+                        al.wordMissed.getOrElse(i) { 0 } == 0
+                    ) {
+                        s = WordStatus.UNKNOWN
+                        addAdvisory(key, AdvisoryKind.ONSET_ONLY)
                     }
                     // Remember WHERE the mismatch began, before the streak
                     // below can demote this frame's WRONG to SKIPPED. Written

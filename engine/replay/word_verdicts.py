@@ -971,6 +971,28 @@ def qalqalah_body(u):
     return body, flagged
 
 
+def wrong_only_at_onset(wrong, ref_to_query, unit_word, nwords):
+    """Per word, True when the ONLY contradiction is the word's first unit and
+    no unit of the word is missed. Mirrors the ONSET_ONLY guard in
+    PracticeViewModel: a lone opening disagreement is not enough to accuse.
+    Blame removed, never added; a second substitution or a missed unit keeps
+    the accusation."""
+    out = [False] * nwords
+    for wi in range(nwords):
+        units = [k for k, owner in enumerate(unit_word) if owner == wi]
+        if not units:
+            continue
+        first = units[0]
+        if first >= len(wrong) or not wrong[first]:
+            continue
+        if any(k < len(wrong) and wrong[k] for k in units[1:]):
+            continue
+        if any(k >= len(ref_to_query) or ref_to_query[k] < 0 for k in units):
+            continue
+        out[wi] = True
+    return out
+
+
 def wrong_at_qalqalah_form(ref, wrong, ref_to_query, query, unit_word, nwords):
     """Per word, True when EVERY contradiction is a charged unit whose
     expectation is a MARKED qalqalah unit and the emission that answered it

@@ -83,6 +83,12 @@ enum class AdvisoryKind(
         4,
         AdvisoryCounting.PER_EVENT,
     ),
+    /** The word's only contradiction is its opening unit; the rest matched. */
+    ONSET_ONLY(
+        R.string.advisory_onset_only,
+        4,
+        AdvisoryCounting.ONCE_PER_WORD,
+    ),
     /** Audio matched neither the expected nor any supported competing form. */
     UNSUPPORTED_REALISATION(
         R.string.advisory_unsupported_realisation,

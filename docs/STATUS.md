@@ -2958,4 +2958,67 @@ the 27. In the five `#384` surah-67 sessions both are CORRECT in every session
 different words (`76:15:1`, `80:24:1`, `18:31:1`, `18:42:1`, `18:104:1`). On
 the latest build A would demote 5 distinct words across 11 sessions. Whether
 those are real errors or false accusations still needs a declared-correct
-device take. **No policy ships.**
+device take. At pricing time no policy shipped; the narrower first-unit-only
+guard (scope C) ships on 17 December — see below.
+
+## Delayed tail tokens survive the drain (#393, 17 December)
+
+Build `#393` was installed at 03:15 on `35d5637e`; it carries the tail drain
+(`a914979`) and arrival-after-append (`6acdbea`), not the timestamp filter below.
+Its first session `s-1797470675663-67-#393` recorded 1408 emissions, 285
+CORRECT, 40 UNKNOWN, 7 WRONG (three at `wu=0`: `67:11:4`, `67:16:1`,
+`67:20:12`; `67:15:9` was UNKNOWN with coverage 0.571 and three substituted of
+seven units), and 1 SKIPPED.
+
+Replaying the session audio through sherpa gives 1329 raw tokens (1333 with
+0.5 s padding), against 1408 logged. Before the drain the older 212 s `#384`
+record logged 1528 against 1260. The drain cut device-only tokens from 305 to
+154 but did not remove them: a move drains only the re-fed tail tokens ready at
+that instant, and the encoder's streaming lookahead emits the trailing ones on
+later polls after fresh audio arrives. In the `#393` log, indices 297–304
+duplicate `عَذَابُ جَهَنَّمَ وَ`, and the `67:6` arrival at index 302 sits inside
+that duplicate; the delayed tokens were logged and entered the next window
+because `sliceStart` had already been taken at the first post-rebase result.
+
+The source fix records `streamDropBeforeSec = refed / 16000f - 0.04f` for the new
+stream and `withoutReplayedTail` drops tokens whose stream-clock timestamp is
+below it before the growth check, log append or window slice. The one-frame
+tolerance comes from measurement: simulating a reset at T=42.5 s on the `#393`
+audio, keeping tokens at `ts >= 1.46` (tail 1.5 s minus 40 ms) gave 426 tokens
+against 423 for the reference and no duplicate block; `1.44` kept the duplicate
+`ۥۥ` and `1.50` dropped the genuine `فِ` at 1.48. This is a source-and-replay
+finding, not yet a new device session. `evidence_window_parity` now pins the
+cutoff and filter; deleting the filter call and changing the tolerance were both
+fault-injected and each turned the check red.
+
+## Onset-only guard ships (17 December)
+
+The user confirmed `67:15:9` (`مَنَاكِبِهَا`) was recited correctly as
+"مناكبها" with only a slight millisecond voice crack. The three `#384` WRONG
+verdicts on it were false accusations; in each, only the opening unit was
+charged and the other six units matched. The guard now demotes to UNKNOWN any
+WRONG whose only contradiction is the word's first unit (`wrongAtWordStart`,
+`wordSubstituted == 1`, `wordMissed == 0`) and writes `ONSET_ONLY`, before the
+wrong streak and archive. It is unconditional and has no setting.
+
+Measured across the 39 unique device records now collected (25 `#336`, 13
+`#384`, 1 `#393`): 526 WRONG total, **175** fit the guard (all had
+`wsub=1, wmiss=0, wu=0`), covering **124 distinct words**. In `#393`, three of
+seven WRONGs fit (`67:11:4`, `67:16:1`, `67:20:12`). The remaining 351 WRONGs
+are untouched; a later contradiction, multiple substitutions or a missed unit
+still accuses.
+
+This is a deliberate trade-off, recorded as a measured negative for recall: a
+real error only on a word's first sound will now read UNKNOWN instead of WRONG.
+The 114-dump reference corpus contains no mid-ayah first-unit-only charge, so
+the corpus cannot price the collateral. The rule ships because the device
+evidence and the user's confirmed take show this class is where the recogniser
+fails on onset; it has not yet been exercised by a new device session. The
+`onset_only_parity` check exercises the Python mirror and the Kotlin guard and
+was fault-injected by removing the guard and by changing each condition.
+
+## Live completion bar (17 December)
+
+`LiveMode` now draws a thin progress bar below `سُمِع N من M`. It reads the same
+scope-filtered `judged` count of terminal verdicts and guards a zero total by
+drawing zero progress. No new string or fabricated score was added.

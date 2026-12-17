@@ -44,6 +44,10 @@ WHAT IS ASSERTED
 6. Only a USER page turn arms the intent handoff, never a programmatic scroll.
 7. A lock move's re-fed tail is drained, and the next arrival is written after
    the append - so the tail's re-decode cannot enter the log or head the window.
+8. Tokens the streaming lookahead emits from the re-fed tail on later polls
+   are dropped by their stream-clock timestamp; draining alone catches only
+   the tokens ready at the move (measured: 154 device-only symbols over 29
+   moves in the #393 record, including a duplicate of 67:6's opening).
 """
 import json
 import os
@@ -426,6 +430,30 @@ def check_sources():
                 "PracticeViewModel.kt: the re-fed tail is not drained before the "
                 "move returns. Its re-decode is then appended as new emissions "
                 "and duplicates the previous ayah's last words in the log.")
+    # The drain only consumes the tail tokens ready at the move. The streaming
+    # encoder's lookahead emits the tail's trailing tokens on later polls once
+    # fresh audio arrives. Those carry timestamps inside the re-fed tail and
+    # must be filtered from every result, or they are logged and judged as new
+    # evidence (measured: 154 device-only tokens over 29 moves on #393).
+    if not re.search(r"streamDropBeforeSec\s*=\s*\(\s*refed\s*/\s*16000f\s*-\s*0\.04f\s*\)", vm):
+        failures.append(
+            "PracticeViewModel.kt: the tail timestamp cutoff is not set to the "
+            "re-fed duration minus one 40 ms frame. Without it a delayed tail "
+            "token is indistinguishable from new audio.")
+    if not re.search(r"val res = SherpaZipformer\.decodeIfReady\(\)\?\.let \{\s*withoutReplayedTail\(it\)\s*\}", vm):
+        failures.append(
+            "PracticeViewModel.kt: decode results are not passed through "
+            "withoutReplayedTail; the delayed re-decode of the tail enters the "
+            "emission log and the next ayah's window.")
+    helper = vm.split("private fun withoutReplayedTail(")[-1][:1200] if "private fun withoutReplayedTail(" in vm else ""
+    if "r.timestamps[i] >= streamDropBeforeSec" not in helper:
+        failures.append(
+            "PracticeViewModel.kt: withoutReplayedTail does not filter tokens by "
+            "their stream-clock timestamp against streamDropBeforeSec.")
+    if ("private var streamDropBeforeSec = 0f" not in vm):
+        failures.append(
+            "PracticeViewModel.kt: streamDropBeforeSec is missing; the tail filter "
+            "has no per-stream boundary.")
     if ("val aObs = ayahObs(activeSurah, a)" not in vm
             and "var aObs = ayahObs(activeSurah, a)" not in vm):
         failures.append(

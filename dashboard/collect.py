@@ -38,7 +38,7 @@ DOMAINS = {
         "evidence_window_parity", "arrival_retention_parity",
         "window_anchor_parity", "ahead_window_parity", "standing_word",
         "page_turn_boundary", "final_vowel_parity", "madd_free_parity",
-        "waw_conj_parity", "qalqalah_form_parity", "mic_gate",
+        "waw_conj_parity", "qalqalah_form_parity", "onset_only_parity", "mic_gate",
     ],
     "record": [
         "archive_parity", "emission_log_replay", "session_stream",

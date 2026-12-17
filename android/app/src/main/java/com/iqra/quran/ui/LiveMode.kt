@@ -647,6 +647,20 @@ private fun LiveModeContent(
                     minOf(inScope.sumOf { it.decided }, totalWords)
                 }
                 Text(ltr(stringResource(R.string.live_heard_count, judged, totalWords)), fontSize = 12.sp, color = lcG.inkMuted)
+                val progress = if (totalWords > 0) judged.toFloat() / totalWords else 0f
+                Box(
+                    Modifier.padding(top = 6.dp)
+                        .width(132.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(lcG.inkFaint.copy(alpha = 0.22f)),
+                ) {
+                    Box(
+                        Modifier.fillMaxHeight()
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .background(lcG.gold),
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
 
                 // The controls: a pair, close together, on the dark ground below

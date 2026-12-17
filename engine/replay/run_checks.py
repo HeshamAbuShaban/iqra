@@ -130,6 +130,9 @@ CHECKS = [
      "mismatches and the 3-run form can only demote"),
     ("qalqalah_form_parity", "none",
      "a marked qalqalah answered by its plain self cannot accuse; a different body still accuses"),
+    ("onset_only_parity", "none",
+     "a lone word-onset contradiction demotes to UNKNOWN; a later or additional "
+     "contradiction still accuses"),
     ("selection_parity", "none",
      "long-press selects then extends a range, order kept, tap or chrome ends it"),
     ("paint_scope_parity", "none",

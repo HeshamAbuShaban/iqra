@@ -116,7 +116,19 @@ The re-fed tail is decoded and discarded. Its symbols are not new evidence: the
 old stream already logged that audio, and re-logging a second, mangled decode of
 it put 273 duplicate symbols over 35 moves into a 212-second record. The next
 ayah's arrival is recorded after the append, so the re-decoded tail cannot head
-the next window. Gated in `evidence_window_parity.py`.
+the next window.
+
+Draining at the move only catches the tail tokens ready at that instant. The
+streaming encoder's lookahead emits the trailing ones on later polls, once fresh
+audio arrives. Measured on the #393 record: 1408 logged emissions against 1329
+from a raw replay, 154 device-only symbols over 29 moves, including a duplicate
+of `67:6`'s opening. Each new stream therefore keeps a timestamp cutoff at the
+re-fed tail duration minus one 40 ms frame; `withoutReplayedTail` drops every
+later token stamped below it. On the #393 audio a 42.5 s replay of the reset
+point gave 426 tokens against 423 for the reference with no duplicate block
+(threshold 1.44 kept the duplicate; 1.50 dropped a genuine `فِ`). Rejecting a
+re-decode removes knowledge, never adds it. Gated in
+`evidence_window_parity.py`.
 
 The app uses one counter for the symbols it has consumed. That counter is
 cleared each time the stream resets. Do not compare a count from one stream
@@ -235,6 +247,21 @@ the text.
 Both guards remove blame. Neither adds blame. This is deliberate. A guard that
 could accuse is a new false accuser.
 
+**A lone onset disagreement is not an accusation.**
+When a word's ONLY contradiction is its first unit - `wrongAtWordStart`,
+exactly one substituted unit, and no missed unit - the app changes WRONG to
+UNKNOWN and writes an `ONSET_ONLY` advisory. A later contradiction, a second
+substitution or a missed unit still accuses. The guard has no setting: the
+recogniser cannot distinguish a weak, clipped or carried-over first sound from
+a wrong one. The user confirmed `67:15:9` (`مَنَاكِبِهَا`) was recited correctly
+after three `#384` sessions charged only its opening unit with three different
+heard tokens while the other six units matched every time. Across 39 device
+records, 175 of 526 WRONGs fit this condition (124 distinct words); all 175 had
+one substitution and no missed unit. On `#393` the word was already UNKNOWN,
+and that build does not yet carry this guard. The trade-off is explicit: a real
+mistake only on a word's first sound becomes UNKNOWN rather than WRONG. Checked
+by `onset_only_parity`.
+
 ### The advisory channel
 
 The engine can see things it cannot judge. It writes a note for each of those
@@ -247,6 +274,8 @@ paint red, and never show up in hide mode.
 | `UNMODELLED_FINAL` | The word ends in a letter that need not be said. |
 | `MADD_FREE` | The word holds a free-choice elongation the table fixes at one length. |
 | `QALQALAH_FORM` | A marked qalqalah was answered by the same letter's plain form; not accused. |
+| `ONSET_ONLY` | The word's only contradiction is its opening unit; the rest matched, so it is not accused. |
+| `UNANCHORED_AUDIO` | No previous ayah anchors the window, so its leading audio cannot be attributed. |
 | `NO_AUDIO_WINDOW` | The engine had no audio for the word. |
 | `LOW_EVIDENCE` | The engine heard a contradiction, but it does not have enough evidence. |
 | `DECODER_STARVATION` | The audio stream reset before the engine heard the word. |
@@ -413,6 +442,11 @@ There are three things to keep true:
 1. Red is only for `WRONG`.
 2. `SKIPPED` and `UNKNOWN` are muted.
 3. An advisory is amber, and it does not show in hide mode.
+
+The live recitation screen shows how many words were judged out of the scope's
+total, with a thin progress bar. The count is terminal verdicts from the
+durable archive filtered to the chosen scope; a zero denominator draws zero
+progress rather than dividing by zero.
 
 The advisory mark must not show on a masked word. It would show which word the
 engine had a note about.
@@ -738,7 +772,7 @@ Run the gate:
 python3 engine/replay/run_checks.py
 ```
 
-It runs 50 checks. Every check must be shown able to fail. Break the thing that
+It runs 51 checks. Every check must be shown able to fail. Break the thing that
 a check measures, and see the check go red. A check that cannot fail measures
 nothing.
 
@@ -772,6 +806,7 @@ nothing.
 | `madd_free_parity` | A free-choice madd deciding a verdict, a real consonant charge hidden, or the guard wired inert |
 | `waw_conj_parity` | A sole word-initial conjunction charge not upgraded, another charge hidden by it, or the 2-run geminate joined to the class |
 | `qalqalah_form_parity` | A marked qalqalah answered by its plain self accusing, a real body hidden, or the guard wired inert |
+| `onset_only_parity` | A lone word-onset contradiction still accusing, or a later/additional contradiction hidden |
 | `selection_parity` | A long-press range that cannot open, or a reversed one |
 | `paint_scope_parity` | A verdict that dies when the lock moves on, or hide revealing on the layer |
 | `hide_mask_parity` | Hide mode printing a hidden word: the standing word, the play-head, the selection, the recite bar's expected-words line, or the live screen |
