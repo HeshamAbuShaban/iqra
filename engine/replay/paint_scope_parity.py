@@ -116,6 +116,43 @@ def main() -> int:
         if "WordStatus.WRONG" not in hide.split("return when (layer)")[0]:
             bad.append("hide mode does not distinguish a WRONG word from an unknown one")
 
+    # 5. The page's own copy keeps the engine's contract. It is what the page
+    #    falls back to once the engine drops a word, so where the two differ the
+    #    word changes colour two ayat later: one said wrong and then right went
+    #    green, and red again.
+    fold = main[main.find("fun fold(live: Map<String, WordStatus>)"):]
+    fold = fold[:fold.find("\n    }\n")] if fold else ""
+    rule = re.search(r"if \(prev == WordStatus\.CORRECT \|\| prev == v\) continue", fold)
+    if not rule or not re.search(r"if \(v != WordStatus\.CORRECT && v != WordStatus\.WRONG\) continue", fold):
+        bad.append("the page's verdict memory does not let a later CORRECT clear a WRONG")
+
+    def engine(prev, v):          # archiveVerdict / the sessionStatuses retention
+        if prev == "CORRECT" or v not in ("CORRECT", "WRONG"):
+            return prev
+        return v
+
+    def page(prev, v):            # EarnedVerdicts.fold
+        if v not in ("CORRECT", "WRONG") or prev in ("CORRECT", v):
+            return prev
+        return v
+
+    def first_wins(prev, v):      # what the page did
+        return prev if v not in ("CORRECT", "WRONG") or prev else v
+
+    seen = differs = 0
+    for a in ("CORRECT", "WRONG", "UNKNOWN", "SKIPPED"):
+        for b in ("CORRECT", "WRONG", "UNKNOWN", "SKIPPED"):
+            for c in ("CORRECT", "WRONG", "UNKNOWN", "SKIPPED"):
+                e = p = f = None
+                for v in (a, b, c):
+                    e, p, f = engine(e, v), page(p, v), first_wins(f, v)
+                seen += 1
+                differs += e != f
+                if e != p:
+                    bad.append("after %s the engine holds %s and the page %s" % ((a, b, c), e, p))
+    if not differs:
+        bad.append("the old rule agrees with the engine everywhere, so this tests nothing")
+
     if bad:
         for x in bad:
             print("FAIL:", x)

@@ -137,6 +137,7 @@ import kotlinx.coroutines.withContext
 fun PracticeScreen(
     data: QuranData,
     onOpen: (Int, Int) -> Unit,
+    onPractise: (surah: Int, from: Int, count: Int) -> Unit,
     onOpenSession: (String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -253,7 +254,7 @@ fun PracticeScreen(
                             when (view) {
                                 0 -> {
                                     item("kpis") { StudioKpis(s, c) }
-                                    item("plan") { RevisionPlanCard(s, data, pages, c, onOpen) }
+                                    item("plan") { RevisionPlanCard(s, data, pages, c, onOpen, onPractise) }
                                     if (s.recent.isNotEmpty()) item("recent") {
                                         RecentSessionsCard(s, data, c, onOpenSession, onManage = { manageFor = it })
                                     }
@@ -1375,13 +1376,15 @@ private fun RevisionPlanCard(
     pages: List<com.iqra.quran.data.MushafPage>?,
     c: IqraColors,
     onOpen: (Int, Int) -> Unit,
+    onPractise: (surah: Int, from: Int, count: Int) -> Unit,
 ) {
     // One row per AYAH: the words of an ayah share its fate, and the reciter
     // revises ayat, not word indices. Ranked by a review weight rather than
     // raw misses: a word missed four times last week is less urgent than one
-    // missed three times two months ago. weight = misses x (1 + ln(1 + age));
-    // the log keeps a long absence from erasing a large count, and both terms
-    // are printed on the row so the ranking is checkable by eye.
+    // missed three times two months ago, and one that has come right since is
+    // less urgent than either. The formula is [PracticeShares.urgency] and the
+    // hint below prints it; the terms are on the row, so the ranking is
+    // checkable by eye.
     val plan = remember(s.hardest) {
         val now = System.currentTimeMillis()
         s.hardest.groupBy { "${it.surah}:${it.ayah}" }
@@ -1394,7 +1397,10 @@ private fun RevisionPlanCard(
                     ayah = first.ayah,
                     misses = ws.sumOf { it.misses },
                     ageDays = ageDays,
-                    weight = ws.sumOf { it.misses } * (1f + kotlin.math.ln(1f + ageDays)),
+                    weight = ws.sumOf {
+                        com.iqra.quran.data.PracticeShares
+                            .urgency(it.misses, ageDays, it.cleanSince).toDouble()
+                    }.toFloat(),
                 )
             }
             .sortedByDescending { it.weight }
@@ -1446,6 +1452,20 @@ private fun RevisionPlanCard(
                         fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
                         modifier = Modifier.padding(top = 2.dp),
                     )
+                }
+                // The plan says what to recite next, so it can start it. From the
+                // ayah before to the one after: a weak ayah is usually lost at its
+                // joins, and nobody recites it alone.
+                val length = data.surahInfo(row.surah)?.ayahCount ?: 0
+                if (length > 0) {
+                    val from = maxOf(1, row.ayah - 1)
+                    val to = minOf(length, row.ayah + 1)
+                    TextButton(
+                        onClick = { onPractise(row.surah, from, to - from + 1) },
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                    ) {
+                        Text(stringResource(R.string.plan_practise), fontSize = 12.sp, color = c.accent)
+                    }
                 }
             }
             HorizontalDivider(color = c.hairline.copy(alpha = 0.6f))

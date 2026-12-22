@@ -46,18 +46,21 @@ accusation); REPEAT is not.
   ayah), and does the re-emission read as hesitation rather than a stall?
 - **Record must show**: `reversals` counted, no WRONG on the repeated ayah's
   words, and the standing word holding its verdict.
+- **Also, since 21 December**: pin one short ayah (112:2) with the long-press sheet and
+  repeat it three times without a pause. The count must fall once for each time.
 
-## 4. The gated long jump (2 measured events)
+## 4. Following the voice (new on 21 December; replaces the long jump)
 
-The jump gate skipped an ayah twice on record (nextCov = 0.50 both times).
+The lock now goes where the last sounds you said sit in the text. This has only run in
+simulation, so this is the test that matters most.
 
-- **Do**: recite two ayat, then SKIP one ayah deliberately and continue (a
-  real lost-place moment), twice in one session.
-- **Watch**: after the skip, which ayah does the lock land on — the skipped
-  one or the one you are reciting?
-- **Record must show**: the jump classification events and the ayah the
-  lock actually advanced to; `evidence_window_parity`'s jump re-judge keeps
-  the skipped ayah's verdict honest.
+- **Do**: recite Al-Ikhlas, Al-Falaq and An-Nas in one breath, at your fastest. Then, in
+  a long surah, SKIP one ayah on purpose, and later go BACK two ayat and carry on.
+- **Watch**: the gold word. Is it on the word you are saying, all the way through? After
+  the skip and after going back, does it arrive within a few seconds?
+- **Record must show**: `frameErrors` 0, `jumpTo` in `frames` naming the ayah you went to,
+  and the ayat you did recite judged on both sides of the skip. The skipped ayah has no
+  `CORRECT` and no `WRONG`.
 
 ## 5. The kind split, live on your own mistakes
 

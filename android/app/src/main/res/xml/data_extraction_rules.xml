@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. The cloud gets settings and bookmarks only, for the
+     reason in backup_rules.xml. Moving to a new phone is different: that is the
+     reader's own device, and their history goes with them. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="practice.json" />
+        <include domain="file" path="practice-aggregate.json" />
+        <include domain="file" path="sessions" />
+    </device-transfer>
+</data-extraction-rules>

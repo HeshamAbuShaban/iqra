@@ -18,6 +18,12 @@ right and a reversed one would select the wrong passage.
 The Kotlin is a near-literal transcription, so the Python below is the reference
 and the check proves the two agree on a table of transitions.
 
+The keys are the app's own, "surah:ayah". An earlier version of this file modelled
+them as integers, and pinned a Kotlin line that parsed them as integers: it stayed
+green while the app threw on the first range anyone opened. A model has to use the
+values the code is given. Text order is wrong for them too - "2:10" sorts before
+"2:9" - so both mistakes are run below and must give a wrong range.
+
 Run: python3 engine/replay/selection_parity.py
 """
 
@@ -29,6 +35,12 @@ HERE = Path(__file__).resolve().parent
 VM = HERE.parent.parent / "android/app/src/main/java/com/iqra/quran/ui/PracticeViewModel.kt"
 
 
+def reading_order(key):
+    """`ayahOrder` in the Kotlin: by surah, then ayah."""
+    surah, ayah = key.split(":")
+    return int(surah), int(ayah)
+
+
 class Selection:
     """The reference model, transcribed from the reference reader.
 
@@ -37,7 +49,8 @@ class Selection:
     and this one, ordered.
     """
 
-    def __init__(self):
+    def __init__(self, order=reading_order):
+        self.order = order
         self.selected = None   # the ayah just pressed
         self.rng = None        # (start, end) once a range is open
 
@@ -51,7 +64,7 @@ class Selection:
         if anchor is None or anchor == a:
             self.rng = None
         else:
-            self.rng = (a, anchor) if a < anchor else (anchor, a)
+            self.rng = (a, anchor) if self.order(a) < self.order(anchor) else (anchor, a)
 
     def tap_chrome(self):
         self.selected = None
@@ -63,24 +76,32 @@ def reference():
     cases = []
 
     s = Selection()
-    s.long_press(5)
-    cases.append(("first press selects, no range", (s.selected, s.rng), (5, None)))
+    s.long_press("2:5")
+    cases.append(("first press selects, no range", (s.selected, s.rng), ("2:5", None)))
 
     s = Selection()
-    s.long_press(5); s.long_press(9)
-    cases.append(("second press opens a range", (s.selected, s.rng), (9, (5, 9))))
+    s.long_press("2:5"); s.long_press("2:9")
+    cases.append(("second press opens a range", (s.selected, s.rng), ("2:9", ("2:5", "2:9"))))
 
     s = Selection()
-    s.long_press(5); s.long_press(9); s.long_press(2)
-    cases.append(("backwards press keeps order", (s.selected, s.rng), (2, (2, 9))))
+    s.long_press("2:5"); s.long_press("2:9"); s.long_press("2:2")
+    cases.append(("backwards press keeps order", (s.selected, s.rng), ("2:2", ("2:2", "2:9"))))
 
     s = Selection()
-    s.long_press(5); s.long_press(9)
-    s.tap_ayah(6)
-    cases.append(("tap collapses the range", (s.selected, s.rng), (6, None)))
+    s.long_press("2:255"); s.long_press("2:9")
+    cases.append(("9 comes before 255", s.rng, ("2:9", "2:255")))
 
     s = Selection()
-    s.long_press(5)
+    s.long_press("113:1"); s.long_press("112:4")
+    cases.append(("a range can cross a surah", s.rng, ("112:4", "113:1")))
+
+    s = Selection()
+    s.long_press("2:5"); s.long_press("2:9")
+    s.tap_ayah("2:6")
+    cases.append(("tap collapses the range", (s.selected, s.rng), ("2:6", None)))
+
+    s = Selection()
+    s.long_press("2:5")
     s.tap_chrome()
     cases.append(("chrome clears the mode", (s.selected, s.rng), (None, None)))
 
@@ -111,7 +132,11 @@ def main() -> int:
         ("a second press sets a range",
          re.search(r"_selectedRange\.value = if \(anchor == null \|\| anchor == key\)", body) is not None),
         ("the range is ordered before it is stored",
-         re.search(r"if \(key\.toInt\(\) < anchor\.toInt\(\)\) key to anchor else anchor to key", body) is not None),
+         re.search(r"if \(ayahOrder\(key\) < ayahOrder\(anchor\)\) key to anchor else anchor to key", body) is not None),
+        ("the order is by surah and ayah, not by the text of the key",
+         re.search(r"private fun ayahOrder\(key: String\): Long \{[\s\S]{0,160}?"
+                   r"substringBefore\(':'\)[\s\S]{0,160}?verseKey\(s, "
+                   r"key\.substringAfter\(':'\)", vm) is not None),
         ("clearing the selection also clears the range",
          re.search(r"fun clearSelection\(\)[\s\S]{0,140}_selectedRange\.value = null", vm) is not None),
     ]:
@@ -130,6 +155,19 @@ def main() -> int:
             bad.append("reference model disagrees on '%s': %s != %s" % (name, got, want))
             print("FAIL:", bad[-1])
             return 1
+
+    # The two orders that look right and are not.
+    wrong = Selection(order=str)
+    wrong.long_press("2:255"); wrong.long_press("2:9")
+    try:
+        parsed = Selection(order=int)
+        parsed.long_press("2:255"); parsed.long_press("2:9")
+        threw = False
+    except ValueError:
+        threw = True
+    if wrong.rng == ("2:9", "2:255") or not threw:
+        print("FAIL: text order or integer keys pass this check, so it guards nothing")
+        return 1
 
     print("ok: long-press selects then extends a range, order is kept, and a tap "
           "or the chrome ends the mode")

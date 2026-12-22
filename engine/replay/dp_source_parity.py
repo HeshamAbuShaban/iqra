@@ -31,6 +31,7 @@ KT = ROOT / "android/app/src/main/java/com/iqra/quran/ml/UnitAligner.kt"
 
 
 MAPPER = ROOT / "android/app/src/main/java/com/iqra/quran/ml/PhonemeMapper.kt"
+VM = ROOT / "android/app/src/main/java/com/iqra/quran/ui/PracticeViewModel.kt"
 
 
 def check_caller(failures) -> None:
@@ -48,6 +49,22 @@ def check_caller(failures) -> None:
         failures.append("PhonemeMapper no longer calls UnitAligner.refToQuery - if a "
                         "second DP was inlined here, the pinned kernel digest is no "
                         "longer the behaviour of this app")
+    # Two questions, two alignments, and each caller must get its own. The lock
+    # was tuned on refToQuery's coverage; a verdict read from it completes a word
+    # with sounds out of the next ayah. Swapping them compiles and looks fine.
+    if not re.search(r"if \(forVerdict\) UnitAligner\.seat\([\s\S]{0,160}?"
+                     r"\) else UnitAligner\.refToQuery\(qry, ref\)", body):
+        failures.append("the verdict alignment is not UnitAligner.seat, or the lock's "
+                        "is not refToQuery")
+    if not re.search(r"fun judge\([^)]*\): Alignment =\s*"
+                     r"align\(emitted, expected, null, forVerdict = true\)", body):
+        failures.append("PhonemeMapper.judge does not ask for the verdict alignment")
+    vm = VM.read_text(encoding="utf-8")
+    loop = vm[vm.index("var al = if (aObs == null"):]
+    loop = loop[:loop.index("newMap[key] = s")]
+    if "PhonemeMapper.judge(aObs, pw)" not in loop or "PhonemeMapper.align(" in loop:
+        failures.append("the verdict loop does not read its words from "
+                        "PhonemeMapper.judge")
     # PhonemeMapper.align is the public entry point and must exist; what must
     # NOT exist is a second copy of the DP's internals, which could drift from
     # the kernel the digest pins.
@@ -64,7 +81,10 @@ def main() -> int:
     src = KT.read_text(encoding="utf-8")
     failures = []
 
+    # This kernel only. The verdict and position kernels that follow have their
+    # own tables and are executed by UnitAlignerSeatTest.
     body = src[src.index("fun refToQuery("):]
+    body = body[:body.index("\n    }\n")]
 
     # 1. NO BANDING. The fill must sweep the full expected width every row. A
     #    band would be written as lo..hi, or with a half-width applied to the

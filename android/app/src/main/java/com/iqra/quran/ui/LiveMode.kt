@@ -1,5 +1,6 @@
 package com.iqra.quran.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -74,7 +75,7 @@ import androidx.compose.material.icons.filled.MonitorHeart
  * ## Why the orb is not decoration
  *
  * It is driven by the engine's own live state - `micLevel()` for the amplitude,
- * `policyLive.vadSpeech` for whether anything is being heard, `stallSec` for a
+ * `policyLive.vadSpeech` for whether anything is being heard, `currentKey` for a
  * lock that has stopped advancing. That is the whole design decision, and it is
  * what keeps the screen calm instead of busy: the motion is a readout, so it
  * cannot contradict what is happening, and it cannot drift out of sync with a
@@ -109,6 +110,7 @@ fun LiveModeScreen(
     onExit: () -> Unit,
     onFinished: () -> Unit = {},
     onOpenEngine: () -> Unit = {},
+    onOpenSetup: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val prefTick by ReaderPrefs.tick.collectAsStateWithLifecycle()
@@ -123,7 +125,7 @@ fun LiveModeScreen(
     CompositionLocalProvider(
         LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
-        LiveModeContent(vm, data, surah, startAyah, ayahCount, onRequestMic, onExit, onFinished, hide, onOpenEngine)
+        LiveModeContent(vm, data, surah, startAyah, ayahCount, onRequestMic, onExit, onFinished, hide, onOpenEngine, onOpenSetup)
     }
 }
 
@@ -139,6 +141,7 @@ private fun LiveModeContent(
     onFinished: () -> Unit,
     hide: Boolean,
     onOpenEngine: () -> Unit = {},
+    onOpenSetup: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val lcG = LocalIqraColors.current
@@ -176,6 +179,8 @@ private fun LiveModeContent(
     val activeVerse by vm.activeVerse.collectAsStateWithLifecycle()
     val policy by vm.policyLive.collectAsStateWithLifecycle()
     val paused by vm.paused.collectAsStateWithLifecycle()
+    val preparing by vm.preparing.collectAsStateWithLifecycle()
+    val problem by vm.engineHint.collectAsStateWithLifecycle()
 
     // The wrong-verdict buzz: session-scoped, debounced, settings-gated. It
     // watches the map as a whole because a per-word effect would fire again on
@@ -349,6 +354,8 @@ private fun LiveModeContent(
         if (!started) {
             startedAt = System.currentTimeMillis()
             started = true
+            // What stopped an earlier session says nothing about this one.
+            vm.clearEngineHint()
             onRequestMic()
         }
     }
@@ -402,12 +409,42 @@ private fun LiveModeContent(
     // or "Let me think..." with the words appearing as if nothing had happened,
     // because the microphone is genuinely still open. The reciter had asked for
     // silence and the screen argued with them.
+    // Silence is part of reciting: a breath between ayat is not "I can't hear you".
+    // It becomes worth saying when it lasts.
+    val silent = policy.vadSpeech == false
+    var unheard by remember { mutableStateOf(false) }
+    LaunchedEffect(silent, recording, paused) {
+        unheard = false
+        if (recording && !paused && silent) {
+            delay(QUIET_AFTER_MS)
+            unheard = true
+        }
+    }
+    // The engine is searching when it hears a voice and cannot place it. The marker
+    // says so by standing still. This was read off the time since the last ayah
+    // began, so "Let me think" stood over every ayah longer than four seconds,
+    // however well it was going.
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(currentKey, silent, recording, paused) {
+        searching = false
+        if (recording && !paused && !silent) {
+            delay(SEARCHING_AFTER_MS)
+            searching = true
+        }
+    }
+    val decoderStopped = problem == PracticeViewModel.EngineHint.DECODER_STOPPED
+    // Not recording is three different things, and "Listening" was shown for all
+    // of them: the model is loading, the start failed, or nothing was started.
+    // A reciter who began on that word recited to nobody.
     val state = when {
         !started || finished -> LiveState.Idle
+        preparing -> LiveState.Preparing
+        // The decoder can stop answering while the microphone is still open.
+        problem != null && (!recording || decoderStopped) -> LiveState.Failed
         !recording -> LiveState.Idle
         paused -> LiveState.Paused
-        policy.vadSpeech == false -> LiveState.Quiet
-        policy.stallSec > 4f -> LiveState.Thinking
+        unheard -> LiveState.Quiet
+        searching -> LiveState.Thinking
         else -> LiveState.Hearing
     }
 
@@ -520,8 +557,10 @@ private fun LiveModeContent(
                     // working one until you read the glyphs. Any edit to this Text
                     // must keep it; latin_wrap_parity holds the whole screen to it.
                     ltr(when (state) {
-                        LiveState.Idle -> if (started) stringResource(R.string.live_state_listening)
+                        LiveState.Idle -> if (started) stringResource(R.string.live_state_preparing)
                         else stringResource(R.string.live_state_tap)
+                        LiveState.Preparing -> stringResource(R.string.live_state_preparing)
+                        LiveState.Failed -> problem?.let { engineHintText(it) }.orEmpty()
                         LiveState.Quiet -> stringResource(R.string.live_state_quiet)
                         LiveState.Hearing -> stringResource(R.string.live_state_go)
                         LiveState.Thinking -> stringResource(R.string.live_state_think)
@@ -535,10 +574,32 @@ private fun LiveModeContent(
                     color = when (state) {
                         LiveState.Thinking -> lc.crestHot
                         LiveState.Quiet -> lcG.inkFaint
-                        LiveState.Paused -> lcG.ink
+                        LiveState.Paused, LiveState.Failed -> lcG.ink
                         else -> lcG.inkMuted
                     },
+                    textAlign = TextAlign.Center,
                 )
+                // A way forward, beside the reason. The model is the one thing a
+                // retry cannot fix.
+                if (state == LiveState.Failed) {
+                    val needsModel = problem == PracticeViewModel.EngineHint.FILES_MISSING
+                    TextButton(onClick = {
+                        when {
+                            needsModel -> onOpenSetup()
+                            recording -> vm.stopRecite("decoder stopped")
+                            else -> onRequestMic()
+                        }
+                    }) {
+                        Text(
+                            ltr(stringResource(when {
+                                needsModel -> R.string.live_open_setup
+                                recording -> R.string.live_end
+                                else -> R.string.live_try_again
+                            })),
+                            fontSize = 13.sp, color = lcG.gold,
+                        )
+                    }
+                }
 
                 // The passage. TWO ayat on screen: the one being recited, and the
                 // next as a ghost.
@@ -692,7 +753,11 @@ private fun LiveModeContent(
                             // to the report. `setPaused` suspends judging without
                             // touching any session state; see its KDoc for why there
                             // is no stop/start alternative.
-                            vm.setPaused(!paused)
+                            //
+                            // With no session there is nothing to pause: the play
+                            // glyph is then a request to start.
+                            if (recording) vm.setPaused(!paused)
+                            else if (!preparing) onRequestMic()
                         },
                     )
                     RoundControl(
@@ -704,11 +769,26 @@ private fun LiveModeContent(
                         // only irreversible action here, and it should look it.
                         track = lcG.chartBad.copy(alpha = 0.18f),
                         border = lcG.chartBad.copy(alpha = 0.5f),
-                        onClick = { vm.stopRecite("live done"); finished = true },
+                        // Nothing recorded, nothing to report: this used to open the
+                        // newest record on the phone, which was another session's.
+                        onClick = {
+                            vm.stopRecite("live done")
+                            if (everRecorded) finished = true else onExit()
+                        },
                     )
                 }
                 Spacer(Modifier.height(20.dp))
             }
+        }
+    }
+
+    // The phone's back asks the same question as the arrow. It used to end the
+    // recitation on the spot, on the one gesture people make without thinking.
+    BackHandler(enabled = !finished) {
+        if (recording) showExit = true
+        else {
+            vm.stopRecite("live exit")
+            onExit()
         }
     }
 
@@ -720,7 +800,7 @@ private fun LiveModeContent(
             confirmButton = {
                 TextButton(onClick = {
                     showExit = false
-                    if (recording) vm.stopRecite("live exit")
+                    vm.stopRecite("live exit")
                     onExit()
                 }) { Text(ltr(stringResource(R.string.live_leave))) }
             },
@@ -766,6 +846,26 @@ private fun LiveModeContent(
         }
     }
 
+    // Or when the reciter has reached the last word and stopped.
+    //
+    // The rule above needs a verdict on every word of the last ayah, and one word
+    // the engine could not hear is enough to keep a finished test open. Reaching the
+    // end and falling silent is the same statement made with the voice. Speaking
+    // again, or moving the marker, takes it back.
+    val lastWord = remember(lastAyah, wordsVersion) {
+        vm.standWordsFor(lastAyah).lastOrNull { it.surah == surah }
+            ?.let { "${it.surah}:${it.verse}:${it.wordInVerse}" }
+    }
+    LaunchedEffect(everRecorded, currentKey, lastWord, silent, recording, paused) {
+        if (everRecorded && recording && !paused && silent &&
+            lastWord != null && currentKey == lastWord
+        ) {
+            delay(DONE_AFTER_MS)
+            vm.stopRecite("scope complete")
+            finished = true
+        }
+    }
+
     // No "Done" dialog. A session that judged nothing needs more than a sentence in
     // a box, and one that went well deserves the report. Finishing navigates
     // straight to the session report, which is the only surface that can show what
@@ -775,7 +875,16 @@ private fun LiveModeContent(
     }
 }
 
-private enum class LiveState { Idle, Quiet, Hearing, Thinking, Paused }
+/** Silence before the screen says it hears nothing. Longer than a breath. */
+private const val QUIET_AFTER_MS = 4_000L
+
+/** A voice without a place before the screen says it is looking for one. */
+private const val SEARCHING_AFTER_MS = 4_000L
+
+/** Silence on the passage's last word before the test is taken as finished. */
+private const val DONE_AFTER_MS = 5_000L
+
+private enum class LiveState { Idle, Preparing, Failed, Quiet, Hearing, Thinking, Paused }
 
 
 // The light's colours come from LocalLiveColors, which derives them from whichever
