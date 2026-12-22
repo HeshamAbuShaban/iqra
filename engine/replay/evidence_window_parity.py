@@ -357,6 +357,18 @@ def check_sources():
                 "PracticeViewModel.kt: the log is trimmed without advancing "
                 "emissionBase, so every arrival index shifts by the number of "
                 "dropped symbols and each window points at the wrong audio.")
+        # The trim must not read a view of the list it has just cleared. The
+        # first form did - `kept = subList(..); clear(); addAll(kept)` - and a
+        # view of a cleared list throws. The exception was swallowed, the base
+        # never moved, and every arrival pointed past an empty log: from the
+        # 12,000th symbol on, a whole recitation of Al-Baqarah was followed and
+        # not judged. No test session was long enough to reach it.
+        trim = vm[vm.find("private fun appendEmissions("):]
+        trim = strip_comments(trim[:trim.find("\n    }\n")])
+        if "emissionLog.subList(0, drop).clear()" not in trim or "emissionLog.clear()" in trim:
+            failures.append(
+                "PracticeViewModel.kt: the log trim does not drop its front in "
+                "place. Clearing the list and adding back a subList of it throws.")
         # And a trim must not be O(n) per dropped element: that is on the audio
         # path, every poll.
         if re.search(r"for \([^)]*\)\s*emissionLog\.removeAt\(0\)", vm):
@@ -370,10 +382,10 @@ def check_sources():
             "reset on every lock move, so per-stream indices are invalidated ~19 "
             "times per session. That made every ayahObs empty and every word "
             "UNKNOWN - six sessions with 0 CORRECT.")
-    # `emissionBase + sliceStart` LOOKS absolute but is not: sliceStart is a
-    # per-stream cursor that restarts near zero on every reset, so it is not a
-    # position in the log. Measuring the wrong form collapsed CORRECT from 94.8%
-    # to 3.6% in word_window_yield.py, so this is pinned exactly.
+    # A passage that starts with nothing heard - a session, a tapped ayah - takes
+    # the end of the log. Anything added to a per-stream cursor LOOKS absolute and
+    # is not: measuring that form collapsed CORRECT from 94.8% to 3.6% in
+    # word_window_yield.py, so this is pinned exactly.
     absolute = re.search(
         r"ayahArrival\[[^\]]+\]\s*=\s*"
         r"(?:emissionBase\s*\+\s*emissionLog\.size"
@@ -382,38 +394,35 @@ def check_sources():
         failures.append(
             "PracticeViewModel.kt: arrivals are not absolute. They must be "
             "emissionBase + emissionLog.size - the end of the session log at that "
-            "instant. emissionBase + sliceStart is per-stream and restarts near "
-            "zero on every lock move.")
-    # The arrival must be written AFTER the first post-move decode is appended.
-    # A lock move re-feeds the last 1.5 s into a fresh stream to rebuild decoder
-    # state; that tail's re-decode is not new evidence. Written before the
-    # append, the arrival pointed at tokens the old stream had already logged
-    # and the next ayah's window began with a mangled copy of the previous
-    # ayah's last words (measured: 273 extra symbols over 35 moves in a 212 s
-    # record).
-    rb = vm.find("if (rebaseSlice) {")
-    if rb < 0:
-        failures.append("PracticeViewModel.kt: no rebaseSlice block found.")
-    else:
-        app = vm.find("appendEmissions(res.symbols)", rb)
-        if app < 0:
+            "instant. A per-stream index restarts near zero on every lock move.")
+    # A lock MOVE takes the end of the ayah's own evidence, not the end of the
+    # log. The lock is late by its confirming frames and the decoder's delay, and
+    # on a short ayah that is long enough for the next one to have begun: stamped
+    # with "now", the next ayah's window opened after its first word, and the
+    # lock's evidence restarted past the sounds it needed to move again. On the 25
+    # device records an ayah's first word went undecided 28.5% of the time against
+    # 17.9% for the ones inside it.
+    #
+    # One value, three uses, computed before the stream is recycled.
+    move = strip_comments(vm[vm.find("private fun advanceLockTo("):])
+    move = move[:move.find("\n    }\n")]
+    heard = move.find("val heardTo = evidenceEnd(activeSurah, next, sliceFrom)")
+    if heard < 0 or heard > move.find("SherpaZipformer.resetStream()"):
+        failures.append(
+            "PracticeViewModel.kt: a lock move does not find where the ayah's own "
+            "evidence ended before it recycles the stream.")
+    for want, what in [
+        ('ayahArrival["$activeSurah:$next"] = heardTo', "the next ayah's window opens"),
+        ("sliceFrom = heardTo", "the lock's own evidence restarts"),
+    ]:
+        if want not in move:
             failures.append(
-                "PracticeViewModel.kt: no appendEmissions(res.symbols) after "
-                "the rebase; the session log cannot be the evidence source.")
-        else:
-            # Any assignment, not the exact operand order: `emissionLog.size +
-            # emissionBase` is the same index and puts the tail at the front of
-            # the window just as surely.
-            if re.search(r"ayahArrival\[[^\]]+\]\s*=", vm[rb:app]):
-                failures.append(
-                    "PracticeViewModel.kt: the arrival is recorded before the "
-                    "post-move decode is appended, so the re-fed tail sits at "
-                    "the front of the next ayah's window. It must follow "
-                    "appendEmissions.")
-            if re.search(r"ayahArrival\[[^\]]+\]\s*=", vm[app:]) is None:
-                failures.append(
-                    "PracticeViewModel.kt: no arrival assignment follows the "
-                    "append; the next ayah has no window boundary.")
+                f"PracticeViewModel.kt: {what} at the end of the log instead of "
+                "where the ayah's own sounds ended; a short ayah loses its "
+                "opening words.")
+    if "UnitAligner.endOf(" not in open(MAPPER, encoding="utf-8").read():
+        failures.append("PhonemeMapper.kt: heardThrough no longer asks the kernel "
+                        "where an ayah ends.")
     # And the tail must be drained before the move returns. The fresh stream
     # re-decodes the tail; those tokens are only state, never evidence. If the
     # drain is removed they are appended on the next poll and the log grows a
@@ -423,13 +432,17 @@ def check_sources():
         failures.append("PracticeViewModel.kt: the lock move no longer re-feeds "
                         "the tail; the decoder loses context across a move.")
     else:
-        end = vm.find("streamBaseSec +=", tail)
-        body = vm[tail:end if end >= 0 else tail + 2000]
-        if "decodeIfReady()" not in body or "streamConsumed = tail.symbols.size" not in body:
+        body = strip_comments(vm[tail:vm.find("fedTotal = refed", tail)])
+        if "SherpaZipformer.decodeReady()" not in body:
             failures.append(
                 "PracticeViewModel.kt: the re-fed tail is not drained before the "
-                "move returns. Its re-decode is then appended as new emissions "
-                "and duplicates the previous ayah's last words in the log.")
+                "move returns, so the decoder starts the next ayah a tail behind.")
+        # What the drain decodes past the cutoff is new speech. Counting it as
+        # consumed took it out of the log for good.
+        if "streamConsumed" in body:
+            failures.append(
+                "PracticeViewModel.kt: the drain marks sounds as logged that never "
+                "were; anything it decodes past the tail is lost.")
     # The drain only consumes the tail tokens ready at the move. The streaming
     # encoder's lookahead emits the tail's trailing tokens on later polls once
     # fresh audio arrives. Those carry timestamps inside the re-fed tail and
@@ -440,7 +453,7 @@ def check_sources():
             "PracticeViewModel.kt: the tail timestamp cutoff is not set to the "
             "re-fed duration minus one 40 ms frame. Without it a delayed tail "
             "token is indistinguishable from new audio.")
-    if not re.search(r"val res = SherpaZipformer\.decodeIfReady\(\)\?\.let \{\s*withoutReplayedTail\(it\)\s*\}", vm):
+    if not re.search(r"val res = SherpaZipformer\.decodeReady\(\)\?\.let \{\s*withoutReplayedTail\(it\)\s*\}", vm):
         failures.append(
             "PracticeViewModel.kt: decode results are not passed through "
             "withoutReplayedTail; the delayed re-decode of the tail enters the "

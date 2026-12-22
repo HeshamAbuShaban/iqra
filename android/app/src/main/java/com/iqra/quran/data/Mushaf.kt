@@ -127,6 +127,17 @@ object Mushaf {
         return firstPage[surah] ?: 0
     }
 
+    /**
+     * The words of one ayah, indexed as the engine's "surah:ayah:word" keys are.
+     *
+     * Not the ayah's text split at spaces: in 327 ayat that gives another number
+     * of words, and every word after the difference would be named wrongly.
+     * Empty until [load] has run; the caller then names the ayah instead.
+     */
+    fun ayahWords(surah: Int, ayah: Int): List<String> =
+        cache?.let { wordsForSurah(it, surah) }.orEmpty()
+            .filter { it.verse == ayah }.map { it.text }
+
     /** All text words of a surah, in recitation order, for recognition alignment.
      *  The returned list is shared and must be treated as read-only. */
     fun wordsForSurah(pages: List<MushafPage>, surah: Int): List<MushafWord> {

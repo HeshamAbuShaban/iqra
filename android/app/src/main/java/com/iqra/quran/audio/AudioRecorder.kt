@@ -91,19 +91,49 @@ class AudioRecorder(private val sampleRate: Int = 16000) {
             AudioFormat.ENCODING_PCM_16BIT,
             bufSize,
         )
-        record?.startRecording()
+        failure = null
+        try {
+            // Throws when the microphone could not be opened: no permission, or
+            // another app holds it. The half-built AudioRecord is released
+            // here, or the next attempt would find the device still taken.
+            record?.startRecording()
+            check(record?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                "microphone did not start"
+            }
+        } catch (e: Exception) {
+            record?.release()
+            record = null
+            throw e
+        }
         running = true
         reset()
         thread = Thread {
             val shortBuf = ShortArray(1024)
             val rec = record ?: return@Thread
+            var errors = 0
             while (running) {
                 val read = rec.read(shortBuf, 0, shortBuf.size)
-                if (read <= 0) continue
-                append(shortBuf, read)
+                if (read > 0) {
+                    errors = 0
+                    append(shortBuf, read)
+                } else if (read < 0 && ++errors >= MAX_READ_ERRORS) {
+                    // A negative read is an error code and it repeats. This
+                    // loop used to spin on it at full speed with the screen
+                    // still saying "listening"; now it stops and says so.
+                    failure = "read error $read"
+                    Log.w("AudioRecorder", "capture lost: $failure")
+                    return@Thread
+                } else if (read < 0) {
+                    Thread.sleep(20)
+                }
             }
         }.also { it.start() }
     }
+
+    /** Why capture stopped on its own, or null while it is healthy. */
+    @Volatile
+    var failure: String? = null
+        private set
 
     /**
      * The capture-level pause. While set, the capture thread keeps DRAINING
@@ -180,11 +210,12 @@ class AudioRecorder(private val sampleRate: Int = 16000) {
         out
     }
 
-    /** Everything still retained, oldest first. */
-    fun currentSamples(): FloatArray = synchronized(lock) {
-        val out = FloatArray(filled)
-        var i = ((write - filled) % cap + cap) % cap
-        for (k in 0 until filled) {
+    /** The newest [max] samples, oldest first - without copying the rest. */
+    fun recentSamples(max: Int): FloatArray = synchronized(lock) {
+        val n = minOf(max, filled)
+        val out = FloatArray(n)
+        var i = ((write - n) % cap + cap) % cap
+        for (k in 0 until n) {
             out[k] = buf[i]
             i = (i + 1) % cap
         }
@@ -193,4 +224,9 @@ class AudioRecorder(private val sampleRate: Int = 16000) {
 
     /** Total captured since the last reset, without copying (stall detection). */
     fun sampleCount(): Int = synchronized(lock) { total.toInt() }
+
+    private companion object {
+        /** Consecutive failed reads (20 ms apart) before capture is called lost. */
+        const val MAX_READ_ERRORS = 25
+    }
 }

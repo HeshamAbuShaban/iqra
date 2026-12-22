@@ -3,6 +3,23 @@
 Canonical backlog for the recognition work. Update at commit boundaries;
 check items only when the shipped code proves them.
 
+## Where this sits — 21 December
+
+The lock follows the voice, verdicts come from an alignment that knows distance, and the
+history is a sum over sessions (`docs/STATUS.md`, last section). None of it has been on a
+phone. In order:
+
+1. **A device session of a long and a short passage** (`docs/DEVICE_TESTS.md`, items 1 and
+   4). Read `frameErrors`, which must be 0, and compare the reds with what was really said.
+   In simulation the engine's own accusations are gone and the recognizer's are not.
+2. **Labels.** One recitation with the mistakes written down would settle more than any
+   sweep: whether a single wrong sound in a clean word should accuse at all.
+3. **The 31 ayat the table divides differently** (2:1, 2:181, the openings of 29 surahs)
+   are still not judged.
+4. The reader does not mark a selected ayah and does not follow the reference audio word by
+   word: `resolveWordLayer` compares a word key with an ayah key. Not touched, because the
+   reader's rendering is frozen.
+
 ## Where this sits — 31 October
 
 The live state; older blocks below are history, kept because their

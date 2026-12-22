@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
 """
-A page opens a new surah only when it starts one, not when it contains one.
-import re
+A page turn arms the next surah only on the page that OPENS it.
 
-`onUserPageTurn` used `surahsOnPage.any { it > activeSurah }` to decide whether
-a swipe was a surah change. 51 of the 604 mushaf pages carry two surahs - page
-106 holds 4:176 and 5:1, page 293 holds 17:105 and 18:1 - so a reciter
-finishing surah 4 swipes forward onto a page that CONTINUES surah 4, and the
-app arms a handoff to 5:1, skipping the rest of surah 4. The user reported both
-sides of it: "jumping unwanted" and "glitching in page swiping."
+`onUserPageTurn` is scenario 3: swiping onto the next surah says "I am moving
+on", and after a few idle seconds the lock follows. The test for it has been
+wrong twice, in opposite directions.
 
-Measured over a full forward and backward walk of Al-Baqarah, the loose test
-produces zero false arms: no mid-surah page ever holds a later surah. The defect
-is confined to those 51 boundary pages, which is why it looked like corruption
-rather than a rule.
+First it asked whether the page held ANY later surah. 51 of the 604 pages carry
+two surahs - 106 holds 4:176 and 5:1 - so a reciter finishing surah 4 swiped
+onto a page that CONTINUES it and the app armed 5:1.
+
+Then it asked whether the page held NO word of the current surah. That is true
+of every page of every other surah, including the ones behind: a reciter in
+surah 3 who turned back to look at surah 2 armed surah 4, and the idle follow
+carried the lock there.
+
+The rule has to name the page it means: the one carrying the next surah's first
+ayah, and nothing of this one. All three rules are run below over the real
+layout, from every surah to every page.
 
 Run: python3 engine/replay/page_turn_boundary.py
 """
@@ -28,57 +32,91 @@ VM = HERE.parent.parent / "android" / "app" / "src" / "main" / "java" / "com" / 
 MUSHAF = HERE.parent.parent / "android" / "app" / "src" / "main" / "assets" / "mushaf.json"
 
 
-def main() -> int:
-    src = VM.read_text(encoding="utf-8")
-    bad = []
-
-    if not re.search(r"val opensNewSurah = surahsOnPage\.isNotEmpty\(\) && currentSurah !in surahsOnPage", src):
-        bad.append("onUserPageTurn no longer tests whether the page lacks the "
-                   "current surah; the 51 two-surah pages will arm a false handoff")
-
-    if re.search(r"opensNewSurah\s*=\s*surahsOnPage\.any \{\s*it\s*>\s*activeSurah\s*\}", src):
-        bad.append("the loose `any { it > activeSurah }` test is back")
-
-    # The invariant, evaluated on the real layout with BOTH tests, so the
-    # failure of the loose rule is measured rather than asserted.
-    mushaf = json.load(open(MUSHAF, encoding="utf-8"))
-    false_arms_loose = 0
-    two_surah_pages = 0
-    first = None
-    for page in mushaf:
-        surahs = set()
+def layout():
+    """page number -> the (surah, verse) pairs printed on it."""
+    pages = {}
+    for page in json.load(open(MUSHAF, encoding="utf-8")):
+        ayat = set()
         for line in page["lines"]:
             if line.get("type") != "text":
                 continue
             for w in line["words"]:
-                surahs.add(int(w["location"].split(":")[0]))
-        if not surahs:
-            continue
-        if len(surahs) > 1:
-            two_surah_pages += 1
-        for s in surahs:                      # a reciter currently in surah s
-            opens_loose = any(x > s for x in surahs)
-            opens_narrow = s not in surahs
-            if opens_loose and not opens_narrow:
-                # The page contains surah s, so a reciter in s is mid-surah,
-                # yet the loose rule told them this page opens a new surah.
-                false_arms_loose += 1
-                if first is None:
-                    first = (page["page"], s, sorted(surahs))
-    print("note: %d two-surah pages; the loose rule falsely arms a handoff in "
-          "%d cases (first: %s)" % (two_surah_pages, false_arms_loose, first))
-    if false_arms_loose == 0:
-        bad.append("the loose test measured as safe, so this check guards "
-                   "nothing; delete it or fix its rule")
+                s, v = w["location"].split(":")[:2]
+                ayat.add((int(s), int(v)))
+        if ayat:
+            pages[page["page"]] = ayat
+    return pages
+
+
+def later_surah(ayat, current):
+    return any(s > current for s, _ in ayat)
+
+
+def not_this_surah(ayat, current):
+    return all(s != current for s, _ in ayat)
+
+
+def opens_the_next(ayat, current):
+    return not_this_surah(ayat, current) and (current + 1, 1) in ayat
+
+
+def false_arms(rule, pages):
+    """Turns that arm the next surah on a page that does not open it."""
+    wrong = []
+    for current in range(1, 114):
+        for page, ayat in pages.items():
+            here = any(s == current for s, _ in ayat)
+            opens = (current + 1, 1) in ayat and not here
+            if rule(ayat, current) and not opens:
+                wrong.append((current, page))
+    return wrong
+
+
+def main() -> int:
+    src = VM.read_text(encoding="utf-8")
+    bad = []
+
+    fn = src[src.find("fun onUserPageTurn("):]
+    fn = fn[:fn.find("\n    }\n")]
+    if not re.search(
+        r"val opensNewSurah = currentSurah !in surahsOnPage &&\s*"
+        r"wordsOnPage\.any \{ it\.surah == currentSurah \+ 1 && it\.verse == 1 \}", fn):
+        bad.append("onUserPageTurn does not require the page to open the next "
+                   "surah and to hold nothing of the current one")
+    code = re.sub(r"//[^\n]*", "", fn)
+    if not re.search(r"if \(opensNewSurah[^{]*\{\s*intentHandoffAyah = activeSurah \+ 1", code):
+        bad.append("the intent is not armed from that test")
+
+    pages = layout()
+    for name, rule in [("holds a later surah", later_surah),
+                       ("holds nothing of this surah", not_this_surah)]:
+        wrong = false_arms(rule, pages)
+        print("note: '%s' arms wrongly on %d of %d turns (first: in surah %d, page %d)"
+              % (name, len(wrong), 113 * len(pages), *wrong[0]) if wrong else
+              "note: '%s' never arms wrongly" % name)
+        if not wrong:
+            bad.append("the rule '%s' measured as safe, so this check guards "
+                       "nothing against it" % name)
+    wrong = false_arms(opens_the_next, pages)
+    if wrong:
+        bad.append("the shipped rule arms on a page that does not open the next "
+                   "surah: %s" % wrong[:3])
+    # And it must still work: every surah whose successor opens on a page of its
+    # own has to be able to arm it.
+    reachable = sum(1 for s in range(1, 114)
+                    if any(opens_the_next(a, s) for a in pages.values()))
+    alone = sum(1 for s in range(1, 114)
+                if any((s + 1, 1) in a and all(x != s for x, _ in a) for a in pages.values()))
+    if reachable != alone or reachable == 0:
+        bad.append("the shipped rule reaches %d next surahs of %d" % (reachable, alone))
 
     if bad:
         for b in bad:
             print("FAIL:", b)
         return 1
-    print("ok: a page opens a new surah only when it starts one")
+    print("ok: only the page that opens the next surah arms it (%d surahs)" % reachable)
     return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
-

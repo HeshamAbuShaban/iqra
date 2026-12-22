@@ -31,21 +31,36 @@ object SherpaVad {
 
     @Volatile private var vad: Any? = null
     @Volatile private var failed = false
+    private val fetching = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** True when the detector's model is already on this device. */
+    fun filePresent(context: Context): Boolean =
+        com.iqra.quran.data.AssetPaths.file(context, MODEL_NAME).let { it.isFile && it.length() > 0L }
+
+    /** Download the detector's model for the NEXT session. Blocking, silent on
+     *  failure: without it the caller falls back to the loudness gate. */
+    fun fetch(context: Context) {
+        if (!fetching.compareAndSet(false, true)) return
+        try {
+            download(com.iqra.quran.data.AssetPaths.file(context, MODEL_NAME))
+        } catch (t: Throwable) {
+            Log.w(TAG, "VAD model not fetched", t)
+        } finally {
+            fetching.set(false)
+        }
+    }
 
     /** Blocking; call on a background thread. True when VAD is usable. */
     fun ensure(context: Context): Boolean {
         if (vad != null) return true
         if (failed) return false
         return try {
-            var file = com.iqra.quran.data.AssetPaths.file(context, MODEL_NAME)
-            if (!file.exists() || file.length() == 0L) {
-                download(file)
-                file = com.iqra.quran.data.AssetPaths.file(context, MODEL_NAME)
-            }
-            if (!file.exists() || file.length() == 0L) {
-                failed = true
-                return false
-            }
+            // Absent is not failed. This used to download here, holding the
+            // start of the recitation for up to a minute on a poor connection,
+            // and one failed download switched the detector off until the app
+            // was restarted. The caller fetches it beside the session instead.
+            if (!filePresent(context)) return false
+            val file = com.iqra.quran.data.AssetPaths.file(context, MODEL_NAME)
             val silero = com.k2fsa.sherpa.onnx.SileroVadModelConfig(
                 model = file.absolutePath,
                 threshold = 0.5f,

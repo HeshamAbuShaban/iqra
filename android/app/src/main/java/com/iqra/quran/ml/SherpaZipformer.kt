@@ -166,6 +166,19 @@ object SherpaZipformer {
         }
     }
 
+    /**
+     * Decode everything the stream has ready; null when nothing was.
+     *
+     * One call used to decode one chunk. That keeps up at the usual cadence, but
+     * a poll that arrived late left a backlog which then cleared one chunk at a
+     * time, and every colour behind it was late too.
+     */
+    @Synchronized
+    fun decodeReady(): PhonemeResult? {
+        var last: PhonemeResult? = null
+        while (true) last = decodeIfReady() ?: return last
+    }
+
     @Synchronized
     fun resetStream() {
         val rec = recognizer

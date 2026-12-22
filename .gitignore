@@ -46,6 +46,10 @@ captures/
 # NOTE: engine/replay/ IS tracked - it is the project's only measurement loop.
 /engine/*
 !/engine/replay/
+# The app's engine on a desktop computer, and the source of every number in the
+# docs marked "simulated". What it builds stays out.
+!/engine/sim/
+/engine/sim/out/
 # Recorded recitation clips for the hesitation harness: keep the format notes,
 # never the audio. The raw/ and *.wav stay ignored.
 !/engine/audio/

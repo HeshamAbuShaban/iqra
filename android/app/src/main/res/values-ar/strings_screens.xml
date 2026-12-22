@@ -101,7 +101,8 @@
     <string name="plan_age">منذ %1$s يوماً</string>
     <string name="plan_today">اليوم</string>
     <string name="studio_coverage_hint">كل مربع سورة. الأغمق يعني كلمات أكثر حُكم عليها، لا درجة أعلى. انقر مربعاً لترى وضوحه وجلساته.</string>
-    <string name="plan_hint">الترتيب = الأخطاء × (١ + لوغاريتم عمر آخر خطأ). الخطأ الطازج لا يتقدّم؛ القديم يصعد.</string>
+    <string name="plan_hint">الترتيب = الأخطاء × (١ + لوغاريتم أيام آخر خطأ)، ويُنصَّف بتلاوة سليمة بعده. تلاوتان سليمتان تُخرجان الآية من القائمة.</string>
+    <string name="plan_practise">تدرّب</string>
     <string name="practice_show_all">أظهر %1$s أخرى</string>
     <string name="practice_show_less">أقل</string>
     <string name="studio_clarity">الوضوح</string>
@@ -204,7 +205,9 @@
     <string name="live_stay">إبقاء</string>
     <string name="live_ayah_one">آية واحدة</string>
     <string name="live_ayah_n">%1$d آيات</string>
-    <string name="live_state_listening">يستمع</string>
+    <string name="live_state_preparing">جارٍ التحضير…</string>
+    <string name="live_try_again">أعد المحاولة</string>
+    <string name="live_open_setup">الإعداد</string>
     <string name="live_state_tap">انقر الضوء للبدء</string>
     <string name="live_state_quiet">لا أسمعك</string>
     <string name="live_state_go">تفضّل</string>
