@@ -64,7 +64,8 @@ def check_sources(failures):
 
     # 1. The readiness guard must ask about a live stream, not just the flag.
     #    Non-greedy: hasStream() brings its own parentheses.
-    guard = re.search(r"if \(zipformerOn.*?\) return true", vm)
+    #    `ensureVoice` answers with what went wrong, so "ready" is null.
+    guard = re.search(r"if \(zipformerOn.*?\) return null", vm)
     if not guard:
         failures.append("could not find the ensureVoice() readiness guard")
     else:
@@ -73,7 +74,7 @@ def check_sources(failures):
                 f"readiness guard {guard.group(0)!r} does not check for a live "
                 "stream - the dead-stream bug returns"
             )
-        if guard.group(0) == "if (zipformerOn) return true":
+        if guard.group(0) == "if (zipformerOn) return null":
             failures.append("readiness guard is still the bare `if (zipformerOn)`")
 
     # 2. Nothing may clear the flag as a substitute for asking about the stream.
@@ -102,6 +103,63 @@ def check_sources(failures):
     frame = re.search(r"val fedThisFrame = SherpaZipformer\.accept\(fresh\)", vm)
     if not frame:
         failures.append("fedTotal is no longer gated on accept() succeeding")
+
+
+def check_start_and_pause(failures):
+    """A start that fails leaves nothing behind, and a pause ends with its session.
+
+    The WAV, the header record and `sessionActive` are set before the engine or
+    the microphone is known to work, so that a crash still leaves a file. Both
+    failure paths used to `return` past them: an open WAV, an empty session in
+    the history, a view-model that believed a recitation was running, and for the
+    microphone not even a message. And nothing ever cleared a pause, so ending a
+    session while paused made the next one deaf with the screen saying otherwise.
+    """
+    vm = VM.read_text(encoding="utf-8")
+
+    def body(sig):
+        i = vm.find(sig)
+        if i < 0:
+            failures.append(f"{sig} is gone")
+            return ""
+        depth = 0
+        for k in range(vm.index("{", i), len(vm)):
+            depth += {"{": 1, "}": -1}.get(vm[k], 0)
+            if depth == 0:
+                return vm[i:k + 1]
+        return vm[i:]
+
+    start = body("fun startRecite(")
+    if not re.search(r"if \(problem != null\) \{[\s\S]{0,120}abandonStart\(gen, problem\)", start):
+        failures.append("a voice engine that does not start leaves its session open")
+    mic = re.search(r"recorder\.start\(\)[\s\S]{0,240}?catch \(e: Exception\) \{([\s\S]*?)\n                \}", start)
+    if not mic or "abandonStart(gen, EngineHint.MIC_UNAVAILABLE)" not in mic.group(1):
+        failures.append("a microphone that will not open leaves its session open "
+                        "and says nothing")
+    undo = body("private fun abandonStart(")
+    for need, why in [("stopSessionTee()", "the WAV open"),
+                      ("SherpaZipformer.closeStream()", "the decoder stream allocated"),
+                      ("discardSessionFiles()", "an empty session in the history"),
+                      ("sessionActive = false", "the view-model believing it is recording"),
+                      ("_engineHint.value = hint", "the reader without a reason")]:
+        if need not in undo:
+            failures.append(f"an abandoned start leaves {why}")
+    for sig in ("fun startRecite(", "fun stopRecite("):
+        if "clearPause()" not in body(sig):
+            failures.append(f"{sig}) does not end a pause; the next session is deaf")
+    pause = body("private fun clearPause(")
+    for need in ("listeningPaused = false", "recorder.setCapturePaused(false)"):
+        if need not in pause:
+            failures.append(f"clearPause does not restore `{need}`")
+
+    # The bundled word table covers every ayah and is what expected() reads
+    # first. The downloaded one is its fallback; requiring both refused to start
+    # over a file nobody would have read.
+    voice = body("private fun ensureVoice(")
+    if not re.search(r"ensureWordTable\([\s\S]{0,120}?\}\.getOrDefault\(false\) \|\| "
+                     r"PhonemeMapper\.ensureTable\(", voice):
+        failures.append("the engine refuses to start without the fallback phoneme "
+                        "table even though the bundled one is present")
 
 
 def simulate(failures):
@@ -157,6 +215,7 @@ def simulate(failures):
 def main() -> int:
     failures = []
     check_sources(failures)
+    check_start_and_pause(failures)
     simulate(failures)
 
     if failures:

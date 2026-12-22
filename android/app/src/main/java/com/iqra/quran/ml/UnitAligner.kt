@@ -104,6 +104,209 @@ object UnitAligner {
     }
 
     /**
+     * Where [ref] ends inside [qry]: the length of the shortest prefix of [qry]
+     * that contains the best rendering of [ref]. 0 when nothing of it is there.
+     *
+     * [refToQuery] cannot answer this. It must account for all of [qry], extra
+     * sounds cost the same wherever they fall, and its ties seat a match as late
+     * as they can - so when the next ayah has already begun, the last unit of
+     * this one may be placed on a sound that belongs to it.
+     *
+     * Here sounds are free on BOTH sides of [ref]. The leading side matters as
+     * much as the trailing one: what comes first is the rest of the previous
+     * ayah, and charging for it makes a stray early match cheaper than the real
+     * one further on, which puts the end in the middle of the wrong ayah.
+     *
+     * Two rolling rows, no direction table.
+     */
+    fun endOf(qry: IntArray, ref: IntArray): Int {
+        val len = ref.size
+        if (len == 0 || qry.isEmpty()) return 0
+        var prev = IntArray(len + 1) { it }
+        var cur = IntArray(len + 1)
+        var best = len
+        var end = 0
+        for (i in 1..qry.size) {
+            cur[0] = 0
+            val qi = qry[i - 1]
+            for (j in 1..len) {
+                val sub = prev[j - 1] + if (qi == ref[j - 1]) 0 else 1
+                cur[j] = minOf(sub, prev[j] + 1, cur[j - 1] + 1)
+            }
+            if (cur[len] < best) {
+                best = cur[len]
+                end = i
+            }
+            val t = prev
+            prev = cur
+            cur = t
+        }
+        return end
+    }
+
+    // ---- the verdict alignment ----------------------------------------------
+    //
+    // [refToQuery] is the lock's alignment: its coverage is what every lock
+    // threshold was measured on. It has no notion of distance - a match twenty
+    // sounds away costs the same as the next one - so in a window that also holds
+    // the neighbouring ayat it completes a word from sounds that belong to
+    // another. Read off the 25 device records: `67:14:7` ends on a sound that was
+    // not heard, and was marked correct with the same sound out of 67:15.
+    //
+    // A verdict needs the opposite: a word is said in one place. So here sounds
+    // before and after the ayah are free, a short interruption is cheap, and a
+    // leap costs more than one sound can earn: MATCH - MISS is 6, FAR is 7.
+    //
+    // Most of these can move by half without moving the result: CORRECT on the
+    // device records changed by 2.3% at most. One relation may not: pairing two
+    // different letters must never be cheaper than not hearing one of them. With
+    // OTHER above MISS the same records carried a fifth more accusations.
+    private const val MATCH = 4
+    /** The same letter, said with another vowel or length. */
+    private const val KIN = -1
+    private const val OTHER = -2
+    /** An expected unit that was not heard. */
+    private const val MISS = -2
+    /** Each extra sound inside the ayah, up to [FAR] for any number of them. */
+    private const val NEAR = -2
+    private const val FAR = -7
+    private const val NEVER = -1_000_000
+
+    private const val PAIR = 1
+    private const val SKIP_REF = 2
+    private const val EXTRA = 3
+    private const val LEAP = 4
+    private const val LEAP_GOES_ON = 8
+
+    /**
+     * Seat each unit of [ref] on the sound of [qry] that said it, or -1.
+     *
+     * Same contract as [refToQuery], different costs: see above. [qryLetter] and
+     * [refLetter] name the letter behind each unit, so that a unit heard with
+     * another vowel is paired with it rather than reported as missing.
+     *
+     * Ties go to "not heard" over "something else was heard". A sound that could
+     * equally be the next word's is no contradiction of this one.
+     */
+    fun seat(qry: IntArray, ref: IntArray, qryLetter: IntArray, refLetter: IntArray): IntArray {
+        val n = qry.size
+        val len = ref.size
+        val out = IntArray(len) { -1 }
+        if (n == 0 || len == 0) return out
+        val width = len + 1
+        // Two states per cell, aligned and inside a leap, packed in one byte: the
+        // low bits say how the cell was reached, a flag whether the leap was
+        // already under way. An ordinary gap needs no state of its own, because
+        // each of its sounds costs the same.
+        val dir = ByteArray((n + 1) * width)
+        var best = IntArray(width)
+        var next = IntArray(width)
+        val leap = IntArray(width) { NEVER }
+        for (j in 1..len) {
+            best[j] = best[j - 1] + MISS
+            dir[j] = SKIP_REF.toByte()
+        }
+        var top = best[len]
+        var end = 0
+        for (i in 1..n) {
+            val q = qry[i - 1]
+            val ql = qryLetter[i - 1]
+            val row = i * width
+            next[0] = 0
+            for (j in 1..len) {
+                var flags = 0
+                // A gap lies between two expected units. Past the last one the
+                // sounds are free: the ayah ended.
+                val extra = if (j < len) best[j] + NEAR else NEVER
+                if (j < len) {
+                    if (leap[j] > best[j] + FAR) flags = LEAP_GOES_ON
+                    leap[j] = maxOf(best[j] + FAR, leap[j])
+                }
+                val same = q == ref[j - 1]
+                var score = best[j - 1] + when {
+                    same -> MATCH
+                    ql == refLetter[j - 1] -> KIN
+                    else -> OTHER
+                }
+                var how = PAIR
+                val miss = next[j - 1] + MISS
+                if (miss > score || (miss == score && !same)) {
+                    score = miss
+                    how = SKIP_REF
+                }
+                if (extra > score) {
+                    score = extra
+                    how = EXTRA
+                }
+                if (leap[j] > score) {
+                    score = leap[j]
+                    how = LEAP
+                }
+                next[j] = score
+                dir[row + j] = (how or flags).toByte()
+            }
+            if (next[len] > top) {
+                top = next[len]
+                end = i
+            }
+            val t = best
+            best = next
+            next = t
+        }
+
+        var i = end
+        var j = len
+        var leaping = false
+        while (j > 0) {
+            val d = dir[i * width + j].toInt()
+            val how = if (leaping) LEAP else d and 7
+            when (how) {
+                PAIR -> {
+                    out[j - 1] = i - 1
+                    i--
+                    j--
+                }
+                SKIP_REF -> j--
+                EXTRA -> i--
+                else -> {
+                    // `leap` was read in this row, so its first sound is here too.
+                    leaping = d and LEAP_GOES_ON != 0
+                    i--
+                }
+            }
+        }
+        return out
+    }
+
+    // ---- where in the text the voice is ------------------------------------
+
+    /**
+     * For every position in [text], the fewest edits that turn [tail] - the last
+     * sounds heard - into the text that ends there. Index 0 is "before the text".
+     *
+     * Coverage asks how much of one ayah has been heard, which cannot tell a
+     * lock that is behind from a reciter who has stopped. This asks where the
+     * voice is, and the answer is sharp: the right place matches about nine
+     * sounds in ten, an unrelated one about four.
+     */
+    fun locate(tail: IntArray, text: IntArray): IntArray {
+        var prev = IntArray(text.size + 1)
+        var cur = IntArray(text.size + 1)
+        for (i in 1..tail.size) {
+            cur[0] = i
+            val q = tail[i - 1]
+            for (j in 1..text.size) {
+                val sub = prev[j - 1] + if (q == text[j - 1]) 0 else 1
+                cur[j] = minOf(sub, prev[j] + 1, cur[j - 1] + 1)
+            }
+            val t = prev
+            prev = cur
+            cur = t
+        }
+        return prev
+    }
+
+    /**
      * Fold a whole set of alignments into one 64-bit digest, so Kotlin and the
      * Python reference in `engine/replay/dp_equivalence.py` can be pinned to the
      * same constant by comparing a single number.

@@ -98,7 +98,7 @@
     <string name="settings_mushaf">المصحف</string>
     <string name="settings_mushaf_value">٦٠٤ صفحة · المدينة</string>
     <string name="settings_ondevice_value">على الجهاز فقط</string>
-    <string name="settings_privacy_note">لا شيء مما تتلوه يترك جهازك. لا حساب، ولا خادم، ولا وصول إلى الشبكة أثناء التشغيل.</string>
+    <string name="settings_privacy_note">لا شيء مما تتلوه يغادر الجهاز: لا إلى خادم ولا إلى نسخة احتياطية سحابية. لا يوجد حساب. تُستخدم الشبكة فقط لتنزيل بيانات التطبيق والتلاوات المرجعية التي تطلب سماعها.</string>
 
     <!-- ===== SettingsScreen: حوار مسح السجل ===== -->
     <string name="settings_clear_history_title">مسح سجل التسميع؟</string>

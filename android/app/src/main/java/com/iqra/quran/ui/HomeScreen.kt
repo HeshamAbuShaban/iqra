@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import com.iqra.quran.data.AudioPrefs
 import com.iqra.quran.data.PracticeLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.ViewModule
@@ -527,6 +529,16 @@ fun SurahIndex(
  * act is named, the place is named, nothing else. A door with nothing behind
  * it dims rather than disappears, so the row holds its shape.
  */
+/** The last few sessions, read off the main thread. Empty until they are. */
+@Composable
+private fun rememberLatest(ctx: android.content.Context, tick: Int): List<PracticeLog.Record> {
+    var latest by remember { mutableStateOf(emptyList<PracticeLog.Record>()) }
+    LaunchedEffect(ctx, tick) {
+        latest = withContext(Dispatchers.IO) { PracticeLog.latest(ctx, 5) }
+    }
+    return latest
+}
+
 @Composable
 private fun ResumeDoorsRow(
     vm: PracticeViewModel,
@@ -539,10 +551,8 @@ private fun ResumeDoorsRow(
     val ctx = LocalContext.current
     val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
     val c = LocalIqraColors.current
-    val lastRecite = remember(tick) {
-        PracticeLog.summarise(ctx).recent
-            .firstOrNull { it.safePosition != null }?.safePosition
-    }
+    val lastRecite = rememberLatest(ctx, tick)
+        .firstOrNull { it.safePosition != null }?.safePosition
     val lastListen = remember(tick) { AudioPrefs.lastPlayedSurah(ctx) }
     val reciteInfo = lastRecite?.let { (sn, ay) ->
         surahs.firstOrNull { it.number == sn }?.let { info ->
@@ -659,7 +669,7 @@ private fun RecentMiniCard(
     val ctx = LocalContext.current
     val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
     val c = LocalIqraColors.current
-    val recent = remember(tick) { PracticeLog.summarise(ctx).recent.take(2) }
+    val recent = rememberLatest(ctx, tick).take(2)
     if (recent.isEmpty()) return
     val lang = uiLanguage(LocalConfiguration.current)
     Column(Modifier.fillMaxWidth()) {

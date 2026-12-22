@@ -157,9 +157,15 @@ class MainActivity : ComponentActivity() {
     private val permLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) pendingStart?.invoke() else pendingStart = null
+        if (granted) pendingStart?.invoke() else vm.microphoneRefused()
+        pendingStart = null
     }
     private var pendingStart: (() -> Unit)? = null
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) vm.leftTheScreen()
+    }
 
     // The app's chosen UI language, applied below API 33 where the system has
     // no per-app locale store. On 33+ the LocaleManager owns it and this is a
@@ -443,6 +449,32 @@ private fun mushafShapes() = Shapes(
  * because a percentage here would read as a score of the reciter, and it is not
  * one: it is how far the LOCK has come.
  */
+/**
+ * What stopped the engine, in words.
+ *
+ * [inEnglish] for the reader, whose chrome is English by the owner's decision: one
+ * Arabic sentence among its English ones is neither.
+ */
+@Composable
+internal fun engineHintText(hint: PracticeViewModel.EngineHint, inEnglish: Boolean = false): String {
+    val id = when (hint) {
+        PracticeViewModel.EngineHint.FILES_MISSING -> R.string.hint_files_missing
+        PracticeViewModel.EngineHint.START_FAILED -> R.string.hint_start_failed
+        PracticeViewModel.EngineHint.MIC_DENIED -> R.string.hint_mic_denied
+        PracticeViewModel.EngineHint.MIC_UNAVAILABLE -> R.string.hint_mic_unavailable
+        PracticeViewModel.EngineHint.MIC_LOST -> R.string.hint_mic_lost
+        PracticeViewModel.EngineHint.DECODER_STOPPED -> R.string.hint_decoder_stopped
+        PracticeViewModel.EngineHint.WORD_BOXES_MISSING -> R.string.hint_word_boxes_missing
+    }
+    if (!inEnglish) return stringResource(id)
+    val ctx = LocalContext.current
+    return remember(ctx, id) {
+        val config = android.content.res.Configuration(ctx.resources.configuration)
+        config.setLocale(java.util.Locale.ENGLISH)
+        ctx.createConfigurationContext(config).getString(id)
+    }
+}
+
 @Composable
 private fun ScopeProgressStrip(
     ayahs: List<ScopeAyah>,
@@ -1040,6 +1072,10 @@ fun App(
             PracticeScreen(
                 data = d,
                 onOpen = { s, p -> goReader(s, p, null) },
+                onPractise = { s, from, count ->
+                    screenSurah = s; screenPage = from; screenCount = count
+                    screenName = "live"
+                },
                 onOpenSession = { name -> screenReport = name; reportFrom = "progress"; screenName = "report" },
             ) { reportFrom = "progress"; screenName = "picker" }
         }
@@ -1095,11 +1131,13 @@ fun App(
                 // granted, so asking for the mic and starting on that surah are
                 // one gesture - which is what a tap on the orb means.
                 onRequestMic = {
-                    val pg = d.surahInfo(screen.surah)?.startPage ?: 1
+                    val pg = vm.pageOfVerse(screen.surah, screen.startAyah)
+                        ?: d.surahInfo(screen.surah)?.startPage ?: 1
                     onRequestMic { vm.startRecite(pg, screen.surah to screen.startAyah) }
                 },
                 onExit = { screenName = "picker" },
                 onOpenEngine = { screenName = "console" },
+                onOpenSetup = { screenName = "data" },
                 // Finishing a session goes straight to its report. `stopRecite`
                 // flushes the record synchronously before tearing the session down,
                 // so the file is on disk by the time this runs. Landing on a list
@@ -1558,10 +1596,14 @@ fun EmptyHint(text: String) {
  * this is the per-word half, built from the one per-word feed the reader is
  * given.
  *
- * Contract copied from `archiveVerdict()` and from the `sessionStatuses`
- * retention: the FIRST terminal verdict wins and nothing overwrites it. A
- * later UNKNOWN or SKIPPED means the evidence window has moved on, not that the
+ * Contract shared with `archiveVerdict()` and the `sessionStatuses` retention:
+ * CORRECT is final, and a WRONG is cleared only by a later CORRECT. A later
+ * UNKNOWN or SKIPPED means the evidence window has moved on, not that the
  * verdict was withdrawn, so it must not be able to take one back.
+ *
+ * This once kept the FIRST verdict whatever came after. A word said wrong, then
+ * right, was green while the engine still held it and turned red again two ayat
+ * later, when the page fell back to this map.
  */
 private class EarnedVerdicts {
     private val byWord = LinkedHashMap<String, WordStatus>()
@@ -1599,7 +1641,7 @@ private class EarnedVerdicts {
         for ((k, v) in live) {
             if (v != WordStatus.CORRECT && v != WordStatus.WRONG) continue
             val prev = byWord[k]
-            if (prev == WordStatus.CORRECT || prev == WordStatus.WRONG) continue
+            if (prev == WordStatus.CORRECT || prev == v) continue
             byWord[k] = v
             val p = k.split(':')
             if (p.size == 3) {
@@ -2308,7 +2350,7 @@ fun ReaderScreen(
                     } else if (!recording && engineHint != null) {
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            engineHint ?: "",
+                            engineHint?.let { engineHintText(it, inEnglish = true) } ?: "",
                             fontSize = 11.sp,
                             color = wrongColor.copy(alpha = 0.85f),
                             maxLines = 2,

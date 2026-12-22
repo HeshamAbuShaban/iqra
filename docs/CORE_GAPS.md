@@ -78,7 +78,8 @@ letter→class table exists (the census), and the corpus rates are measured
 
 - **The reader bounce** — page publishes reverse direction around a turn
   (every 19-October record); needs a repro on the current build.
-- **The gated long jump** — 2 measured events where the jump skipped an ayah
+- **The gated long jump** (replaced on 21 December by following the voice, which
+  needs a device session) — 2 measured events where the jump skipped an ayah
   (nextCov = 0.50 both times).
 - **Noise cost** — pollSec degraded 0.299 → 0.556 under noise; the work-poll
   counter exists to name it on the next noisy session.

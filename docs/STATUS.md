@@ -3142,3 +3142,96 @@ no nasal appeared there and the word was CORRECT. This correlates the charges
 with that recogniser/table join, but does not establish whether the recitation
 there was correct: unlike `67:15:9`, `67:11:4` has no user confirmation. No
 new blame rule or live retest UI shipped from this dossier.
+
+## The lock follows the voice, and a word is said in one place (21 December)
+
+The first look at the engine with labels. `engine/sim` runs the app's own view-model on
+a desktop computer, and says the recitation itself, so every verdict can be scored.
+Numbers marked **simulated** come from it. Nothing below has been on a phone.
+
+### What was wrong
+
+1. **The evidence for a move started "now".** A lock move restarted the lock's evidence,
+   and opened the next ayah's window, at the end of the log. The lock is late by its
+   confirming frames and the decoder's delay. On a short ayah the next one has begun by
+   then: its first word was outside its own window, and the sounds the lock needed for
+   its next move were gone. On the 25 `#336` device records an ayah's first word was
+   undecided 28.5% of the time, against 17.9% for the words inside an ayah.
+2. **A lock two ayat behind could not recover.** Every gate asks how much of the next
+   ayah was heard. Simulated, the lock lost 2:12 (2:13 ends almost the same way) and
+   stayed 8 to 11 ayat behind for the rest of the session.
+3. **The verdict alignment had no idea of distance.** It finished a word with a sound
+   from the next ayah. `67:16` was marked correct on `67:17`'s words, which are the same.
+4. **The log trim read a view of the list it had cleared.** At 12,000 symbols the log
+   was lost, with its base unmoved, and an empty catch hid it.
+
+### What changed
+
+Positions are now positions in one list, the session log. The end of an ayah's own
+sounds is found (`UnitAligner.endOf`), and both the window and the evidence start there.
+The last 32 sounds are located in the text (`UnitAligner.locate`), and the lock and the
+marker go where they are. A verdict is read from an alignment that knows distance
+(`UnitAligner.seat`). The lock's own coverage is unchanged, so its measured thresholds
+still mean what they meant.
+
+### The numbers
+
+Simulated, 9,958 words at 140 ms per sound with ordinary mistakes, the same recitations
+through both builds:
+
+| | before | after |
+|---|---:|---:|
+| Said right and heard cleanly: `CORRECT` | 74.07% | 99.56% |
+| Said right and heard cleanly: `WRONG` | 0.39% | 0.00% |
+| Said right and misheard: `WRONG` | 11.53% | 16.24% |
+| Said right, all: `WRONG` | 3.43% | 4.44% |
+| Said wrong: `WRONG` / `CORRECT` | 17.84% / 8.65% | 21.62% / 4.86% |
+| Left out: `SKIPPED` / `CORRECT` | 15.23% / 10.60% | 70.20% / 3.31% |
+| Colour after the word, median / slowest tenth | 1,487 / 7,961 ms | 568 / 1,144 ms |
+| Marker within a word of the voice | 26.5% | 97.7% |
+| Ended on the ayah the reciter ended on | 10 of 22 | 22 of 22 |
+| Chains of surahs followed to the end | 2 of 32 | 31 of 32 |
+| Single surahs that stayed the end | 40 of 56 | 56 of 56 |
+
+The sounds of the 25 device records, through both builds, no labels: `WRONG` 160 → 139,
+`CORRECT` 7,334 → 7,351, `UNKNOWN` 1,875 → 1,836, `SKIPPED` 75 → 123.
+
+### The number that went the wrong way
+
+"Said right, all: `WRONG`" went **up** in simulation. The engine no longer accuses a word
+it heard cleanly. It now judges many words it used to leave undecided, and some of those
+were misheard by the recognizer in exactly one sound. Of the words it judges, the share
+accused is the same (5.7% and 5.6%). On the phone's own sounds the accusations went
+down, because real mishearings come in runs and a word with several wrong sounds is
+below the 80% floor. If a device session shows more red than before, this is where to
+look first.
+
+### Tried, and not shipped
+
+- *An accusation must survive the finished ayah.* Removed 35% of the false ones and 35%
+  of the true ones: no better than chance.
+- *A contradiction must lie between the word's other sounds.* Removed 5% of the false
+  and 4% of the true.
+- *Accuse nothing ahead of the lock.* Changed nothing: only the locked ayah can earn a
+  `WRONG`.
+- *A word heard in scattered pieces is not correct*, as a rule after the old alignment.
+  It worked, and the new alignment made it unnecessary.
+- *An end found by charging for what came before the ayah.* Correct verdicts fell from
+  91% to 52%. `UnitAlignerSeatTest` keeps the case.
+
+### The offline reset replay is not evidence
+
+The replay of 17 December ("Both `#394` WRONGs are reproduced by the lock-move stream
+reset") lost 114 of 1,244 symbols over 29 moves. The phone lost none. `reset()` keeps the
+audio it has not decoded; a new stream does not have it. The replay "throws away the
+stream", so its losses are its own. That two of its verdicts matched the phone's does not
+show that the reset caused them.
+
+### Also fixed
+
+A start that fails, a refused microphone and a pause that outlived its session; the
+reference reciter judged as the reader; deleting one session deleting most of the history
+(25 sessions became 5); words that were not heard listed as mistakes in the history and
+the report; a corrected word turning red again; a turn back to an earlier surah arming the
+next one; a repeat of a short ayah never counted; a long-press range that threw; the Live
+screen reading "Listening" while nothing listened; recordings in the cloud backup.

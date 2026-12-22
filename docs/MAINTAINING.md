@@ -46,7 +46,7 @@ leaves the documents stale teaches the next person a lie.
 python3 engine/replay/run_checks.py
 ```
 
-The gate runs 51 checks. It takes about four minutes. All checks must pass.
+The gate runs 52 checks. It takes about four minutes. All checks must pass.
 
 To run one check:
 
@@ -204,7 +204,7 @@ These are measured, not guessed. The numbers are in `docs/STATUS.md`.
 |---|---|---|
 | The first word of an ayah is accused falsely | 320 of 768 in the reference corpus, 42% | Three hypotheses measured and rejected. Cause unknown. |
 | `noWindowWords` returns on long sessions | 2,501 words over 1,428 s | Open. Scales with session length and lock moves. |
-| The gated long jump skips an ayah | 2 measured events | Open. `nextCov=0.50` both times. |
+| The gated long jump skips an ayah | 2 measured events | Replaced on 21 December by following the voice. Simulated; needs a device session. |
 | Page turn at a surah end | code changed | Unconfirmed on a device |
 | The standing-word pointer | can be null | Open |
 | UI polish: text size, list order, RTL on live | reported | Deferred |

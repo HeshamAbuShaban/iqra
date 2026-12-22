@@ -15,16 +15,21 @@ distinction, and the code keeps none of them.
 6. A conditional whose arms produce identical output is deleted, not kept.
 7. A pass is dated by the state the report shows, split by surah AND ayah,
    and a visit with no judged word is not called clean.
+8. A word the engine did not hear is never listed as a mistake.
+9. Deleting one session deletes one session.
+10. The report names the word that was judged, not its neighbour.
 
 Run: python3 engine/replay/honest_numbers.py
 """
 
+import json
 import re
 import sys
 from pathlib import Path
 
 UI = Path(__file__).resolve().parent.parent.parent / "android/app/src/main/java/com/iqra/quran/ui"
 LOG = UI.parent / "data/PracticeLog.kt"
+ASSETS = UI.parents[4] / "assets"
 
 REPORT = (UI / "SessionReport.kt").read_text(encoding="utf-8")
 LIVE = (UI / "LiveMode.kt").read_text(encoding="utf-8")
@@ -89,18 +94,69 @@ def pass_read(frames, words):
     return out
 
 
+def differing_ayat():
+    """Ayat whose text, split at spaces, has not the mushaf's number of words."""
+    quran = ASSETS / "quran.json"
+    if not quran.is_file():       # fetched, not tracked
+        return None
+    count = {}
+    for page in json.load(open(ASSETS / "mushaf.json", encoding="utf-8")):
+        for line in page["lines"]:
+            for w in line.get("words", []) if line.get("type") == "text" else []:
+                s, a = w["location"].split(":")[:2]
+                count[int(s), int(a)] = count.get((int(s), int(a)), 0) + 1
+    return sum(1 for v in json.load(open(quran, encoding="utf-8"))
+               if len(v["text_clean"].split()) != count.get((v["surah"], v["ayah"])))
+
+
 def main() -> int:
     bad = []
 
-    # 1. null-accuracy and 0%-accuracy encode differently.
+    # 1. null-accuracy and 0%-accuracy stay different claims, from the session's
+    #    own counts to the point on the chart.
     body = stripped(PLOG)
-    if "-1L" not in body.split("agg.series")[1][:400] if "agg.series" in body else True:
-        bad.append("the trend series no longer distinguishes 'nothing judged' from 0%")
-    if "if (r.accuracy == null) -1L" not in body and "acc == null) -1L" not in body:
-        bad.append("null accuracy is encoded as 0 again, erasing failed sessions from the trend")
-    decode = body[body.find("SessionPoint("):]
-    if "-1L -> null" not in decode:
-        bad.append("the decoder treats 0% as null, so a failed session is still dropped")
+    points = body[body.find("SessionPoint(", body.find("val series = a.shares")):][:600]
+    if "accuracy = if (v.judged > 0) v.correct.toFloat() / v.judged else null" not in points:
+        bad.append("the trend no longer distinguishes 'nothing judged' from 0%")
+
+    # 8. Only a WRONG is a miss. The history listed words the engine had not heard
+    #    under "words you got wrong", and the report drew them in the wrong-word
+    #    red above a note saying they are not counted as mistakes.
+    parse = body[body.find("private fun parseRecord("):body.find("private fun loadAgg(")]
+    if 'missed = rows.filter { it.st == "WRONG" }.map { it.key }' not in parse:
+        bad.append("a record's misses are not exactly its WRONG words")
+    if "missed = r.missed" not in body or \
+            'recovered = r.wordRows\n.filter { it.st == "CORRECT" && it.key in missedBefore }' \
+            not in "\n".join(l.strip() for l in body.splitlines()):
+        bad.append("the history's misses are not the record's, or a recovery is "
+                   "not a word said right that was missed before")
+    report = stripped(REPORT)
+    card = report[report.find("private fun MissesCard("):]
+    card = card[:card.find("\n}\n")]
+    if "r.missed.take(" not in card or "UNKNOWN" in card:
+        bad.append("the report's list of slips is not the record's misses")
+
+    # 9. Deleting one session takes that session. Dropping the aggregate and
+    #    rebuilding it from the records still on the phone took every older one
+    #    with it: 25 sessions became 5 on the device's own records.
+    delete = body[body.find("fun deleteSession("):body.find("private fun forgetLive(")]
+    if "agg.shares.remove(name)" not in delete:
+        bad.append("deleting a session does not remove its share of the history")
+    if "AGG" in delete:
+        bad.append("deleting a session drops the whole history")
+    drops = [m.start() for m in re.finditer(r"File\(ctx\.filesDir, AGG\)\.delete\(\)", body)]
+    clear = body[body.find("fun clear("):body.find("private fun writeJson(")]
+    if len(drops) != 1 or "File(ctx.filesDir, AGG).delete()" not in clear:
+        bad.append("the history file is deleted somewhere other than 'clear history'")
+
+    # 10. The words the report names are the words the engine judged. The ayah's
+    #     text split at spaces has another number of words in some ayat, and every
+    #     word after the difference is then named wrongly.
+    if re.search(r"textClean[\s\S]{0,60}?split\(", report):
+        bad.append("the report looks a word up in the ayah's split text again")
+    if differing_ayat() == 0:
+        bad.append("the split text agrees with the mushaf everywhere, so this "
+                   "guards nothing")
 
     # 2. Ayah strip sorts surah-then-ayah. Tested on the SORT expression, not on
     # the file, because `substringBefore` legitimately appears elsewhere in this

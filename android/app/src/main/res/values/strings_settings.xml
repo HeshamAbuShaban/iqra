@@ -99,7 +99,7 @@
     <string name="settings_mushaf">Mushaf</string>
     <string name="settings_mushaf_value">604 pages · Madinah</string>
     <string name="settings_ondevice_value">on-device only</string>
-    <string name="settings_privacy_note">Nothing you recite leaves the device. There is no account, no server and no network access at runtime.</string>
+    <string name="settings_privacy_note">Nothing you recite leaves the device: not to a server, and not to a cloud backup. There is no account. The network is used only to download the app\'s data and the reference recitations you ask to hear.</string>
 
     <!-- ===== SettingsScreen: clear-history dialog ===== -->
     <string name="settings_clear_history_title">Clear practice history?</string>

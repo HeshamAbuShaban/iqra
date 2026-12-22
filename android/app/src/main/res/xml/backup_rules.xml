@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Settings and bookmarks only: Settings tells the reader
+     that nothing they recite leaves the device, and the default backup would send
+     the session recordings and records to their cloud account. -->
+<full-backup-content>
+    <include domain="sharedpref" path="." />
+</full-backup-content>

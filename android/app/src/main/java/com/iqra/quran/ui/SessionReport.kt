@@ -89,8 +89,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private val WORD_SPLIT = Regex("\\s+")
-
 /**
  * One session, in full.
  *
@@ -103,10 +101,9 @@ private val WORD_SPLIT = Regex("\\s+")
  *    thrown away, so a flawless session and one with three bad ayat in a row
  *    produced identical numbers. [AyahStrip] needs that key, so the parser now
  *    keeps it.
- *  - `words` holds only misses now. Before cf9a2bb's record change it was filtered
- *    to WRONG/UNKNOWN by the writer; after it, every verdict is written, so a
- *    filter had to move to the reader or "words you got wrong" would list the
- *    words you got right.
+ *  - `words` holds every verdict, and [PracticeLog.Record.missed] only the wrong
+ *    ones. "Words that slipped" has listed the words said right, and later the
+ *    words not heard; neither is a slip.
  *
  * UNKNOWN is reported separately everywhere it appears, and never counted against
  * the reciter. A word the model failed to produce a phoneme for is a fact about the
@@ -132,7 +129,11 @@ fun SessionReportScreen(
     var copied by remember { mutableStateOf(false) }
 
     LaunchedEffect(recordName) {
-        rec = withContext(Dispatchers.IO) { PracticeLog.record(ctx, recordName) }
+        rec = withContext(Dispatchers.IO) {
+            // The words are named from the mushaf's own index; see ayahWords.
+            com.iqra.quran.data.Mushaf.load(ctx)
+            PracticeLog.record(ctx, recordName)
+        }
         loaded = true
     }
 
@@ -904,16 +905,15 @@ private fun BreakdownCard(r: PracticeLog.Record, c: IqraColors) {
 
 @Composable
 private fun MissesCard(r: PracticeLog.Record, data: QuranData, c: IqraColors) {
-    val misses = remember(r) {
-        r.hardWords.entries.sortedByDescending { it.value[0] }.take(14)
-    }
-    val missWords = remember(data, misses) {
-        misses.associate { (key, _) ->
+    // Words judged wrong, and only those: the note under the list says the
+    // unheard ones are not counted as mistakes.
+    val misses = remember(r) { r.missed.take(14) }
+    val missWords = remember(misses) {
+        misses.associateWith { key ->
             val surah = key.substringBefore(':').toIntOrNull() ?: 0
             val idx = key.split(":").getOrNull(2)?.toIntOrNull() ?: 0
             val ayah = key.split(":").getOrNull(1)?.toIntOrNull() ?: 0
-            key to (data.getVerse(surah, ayah)?.textClean?.split(WORD_SPLIT)
-                ?.filter { it.isNotEmpty() }?.getOrNull(idx - 1))
+            com.iqra.quran.data.Mushaf.ayahWords(surah, ayah).getOrNull(idx - 1)
         }
     }
     if (misses.isEmpty()) {
@@ -938,7 +938,7 @@ private fun MissesCard(r: PracticeLog.Record, data: QuranData, c: IqraColors) {
     Panel(c) {
         Text(stringResource(R.string.report_misses_title), fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp)
         Spacer(Modifier.height(10.dp))
-        misses.forEach { (key, v) ->
+        misses.forEach { key ->
             val surah = key.substringBefore(':').toIntOrNull() ?: 0
             val ayah = key.split(":").getOrNull(1)?.toIntOrNull() ?: 0
             val idx = key.split(":").getOrNull(2)?.toIntOrNull() ?: 0
@@ -1484,12 +1484,11 @@ private fun AyahTraceCard(
     val visible = remember(ayahKeys, wrongOnly, wrongAyahs) {
         if (wrongOnly) ayahKeys.filter { it in wrongAyahs } else ayahKeys
     }
-    val wordsByAyah = remember(data, ayahKeys) {
+    val wordsByAyah = remember(ayahKeys) {
         ayahKeys.associateWith { k ->
             val s = k.substringBefore(':').toIntOrNull() ?: 0
             val a = k.substringAfter(':').toIntOrNull() ?: 0
-            data.getVerse(s, a)?.textClean?.split(WORD_SPLIT)?.filter { it.isNotEmpty() }
-                ?: emptyList()
+            com.iqra.quran.data.Mushaf.ayahWords(s, a)
         }
     }
     val slice = visible.take(shown)
@@ -1651,8 +1650,7 @@ private fun WordEvidence(
     val s = parts.getOrNull(0)?.toIntOrNull() ?: 0
     val a = parts.getOrNull(1)?.toIntOrNull() ?: 0
     val idx = parts.getOrNull(2)?.toIntOrNull() ?: 0
-    val expected = data.getVerse(s, a)?.textClean
-        ?.split(WORD_SPLIT)?.filter { it.isNotEmpty() }?.getOrNull(idx - 1)
+    val expected = com.iqra.quran.data.Mushaf.ayahWords(s, a).getOrNull(idx - 1)
     val isAdvisory = remember(r) { r.advisories.any { it.key == row.key } }
     val isWrong = row.st == "WRONG"
     Column(
@@ -1977,8 +1975,7 @@ private fun RecitationLogCard(
                 val surah = parts.getOrNull(0)?.toIntOrNull() ?: 0
                 val ayah = parts.getOrNull(1)?.toIntOrNull() ?: 0
                 val idx = parts.getOrNull(2)?.toIntOrNull() ?: 0
-                val expected = data.getVerse(surah, ayah)?.textClean
-                    ?.split(WORD_SPLIT)?.filter { it.isNotEmpty() }?.getOrNull(idx - 1)
+                val expected = com.iqra.quran.data.Mushaf.ayahWords(surah, ayah).getOrNull(idx - 1)
                 val isWrong = row.st == "WRONG"
                 val isOpen = openKey == row.key
 

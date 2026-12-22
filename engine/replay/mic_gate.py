@@ -14,7 +14,11 @@ speech:
 
     quiet     = rms(fresh) < noiseFloor
     vadSilent = if (vadReady) SherpaVad.feedAndDetect(fresh)?.not() else null
-    if (quiet && vadSilent != false) { gate closes }
+    closed    = quiet && vadSilent != false      { gate closes }
+
+It closes one look-ahead late: the model reports a sound only after hearing half
+a second more, so `flushing` lets that much through first. Without Silero there
+is no other hangover, and the last word before a pause waited for the next one.
 
 The VAD is what rescues a quiet reciter. A whisper sits under the calibrated
 floor by definition - that is what whispering IS, acoustically - so with no VAD
@@ -60,13 +64,19 @@ def check(src):
     require(close is not None, "the level test no longer compares rms to noiseFloor")
     vad = re.search(r"val vadSilent = (.+)", body)
     require(vad is not None, "vadSilent is gone: the VAD no longer has a vote")
-    gate = re.search(r"if \(quiet && (vadSilent[^)]*)\)", body)
+    gate = re.search(r"val closed = quiet && (vadSilent[^\n]*)", body)
     require(gate is not None,
             "the gate close condition no longer mentions vadSilent: requiring BOTH "
             "level and VAD silence kills whispering, and nothing else tests this")
     require(gate is not None and "!=" in gate.group(1),
             "the gate requires vadSilent to be literally false; a null - no VAD - "
             "would then read as silence and close the gate for the whole session")
+
+    require("if (closed && !flushing) {" in body,
+            "nothing stops the audio when the gate is closed")
+    require("val flushing = closed && closedSamples < LOOKAHEAD_SAMPLES" in body,
+            "the gate no longer closes one look-ahead late; without a speech "
+            "detector the last sounds before a pause are held back")
 
     if vad is not None:
         expr = vad.group(1)
@@ -113,8 +123,13 @@ if failures:
 
 MUTANTS = {
     "gate requires level AND VAD silence (whispering dies)":
-        lambda s: s.replace("if (quiet && vadSilent != false)",
-                            "if (quiet)", 1),
+        lambda s: s.replace("val closed = quiet && vadSilent != false",
+                            "val closed = quiet", 1),
+    "the gate never closes":
+        lambda s: s.replace("if (closed && !flushing) {", "if (false) {", 1),
+    "the gate shuts before the last sounds are decoded":
+        lambda s: s.replace("closed && closedSamples < LOOKAHEAD_SAMPLES",
+                            "false", 1),
     "an absent VAD reads as silence (engine goes deaf)":
         lambda s: s.replace("SherpaVad.feedAndDetect(fresh)?.not() else null",
                             "SherpaVad.feedAndDetect(fresh)?.not() ?: true", 1),

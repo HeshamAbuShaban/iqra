@@ -116,7 +116,7 @@ Recognition is only trustworthy if it is measured. The policy is a faithful Pyth
 engine/.venv-replay/bin/python engine/replay/run_checks.py
 ```
 
-- **48 checks** today. The model-free subset runs in CI in seconds; the full local run with corpus dumps takes about two minutes.
+- **52 checks** today. The model-free subset runs in CI in seconds; the full local run with corpus dumps takes about two minutes.
 - **Every check must be shown able to fail before its result is believed.** New checks are fault-injected: break the thing they guard, watch them go red, revert.
 - Checks that need the gated model report **SKIPPED**, loudly. A skipped check is not a pass.
 - A number is never reported without naming its producer, and harness results are never quoted as device results.
