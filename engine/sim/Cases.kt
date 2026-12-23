@@ -139,6 +139,16 @@ private val cases = linkedMapOf<String, (PracticeViewModel) -> Unit>(
         expect("and it knows the next word before it is over", voice() == true, voice())
         vm.finishAt(end + 3000)
     },
+    "how far the surah has come" to { vm ->
+        val said = ArrayList<Sound>()
+        val end = said.say(Clock.now + 3000, 112, 1..2)
+        Room.load(said)
+        vm.reciteAt(112, 1)
+        Clock.runUntil(end + 2000)
+        val heard = vm.scopeProgress.value.map { it.heard }
+        expect("two ayat of Al-Ikhlas, word for word", heard == listOf(4, 2, 0, 0), heard)
+        vm.finishAt(end + 3000)
+    },
     "where a session starts" to { vm ->
         vm.anchorToVerse(2, 7)
         vm.startRecite(vm.pageOfVerse(2, 9)!!, 2 to 9)

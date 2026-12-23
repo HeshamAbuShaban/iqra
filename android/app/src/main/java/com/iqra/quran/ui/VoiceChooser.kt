@@ -1,5 +1,6 @@
 package com.iqra.quran.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +52,26 @@ internal fun VoiceChooser(models: List<VoiceModel> = VoiceModel.all) {
             onRemove = { VoiceDownloads.remove(ctx, m) },
         )
     }
+}
+
+/**
+ * One line for the first screen while the app has nothing to listen with. Otherwise a
+ * reader finds out only after he has begun to recite.
+ */
+@Composable
+internal fun NoVoiceYet(onChoose: () -> Unit, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
+    if (remember(tick) { VoiceModel.chosen(ctx).present(ctx) }) return
+    val download by VoiceDownloads.state.collectAsStateWithLifecycle()
+    val coming = download?.takeIf { !it.failed }
+    Text(
+        if (coming == null) stringResource(R.string.home_no_voice)
+        else stringResource(R.string.home_voice_coming, megabytes(coming.bytes), megabytes(coming.of)),
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.fillMaxWidth().clickable(onClick = onChoose).padding(horizontal = 16.dp, vertical = 10.dp),
+    )
 }
 
 @Composable

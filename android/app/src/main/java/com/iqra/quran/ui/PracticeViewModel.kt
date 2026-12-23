@@ -2371,8 +2371,7 @@ private fun computeWindow(): List<Int> {
      * which ayat were still unreached. That is the "same relation of the
      * unhidden one" the user asked for: the progress of the RECITATION, drawn
      * over the scope the user is working in, whether or not the words are
-     * masked. A surah is at most 286 ayat, so one list rebuild per ayah is
-     * cheap; a 3-page scope is a strict subset of it.
+     * masked.
      */
     val scopeProgress: StateFlow<List<ScopeAyah>> = _scopeProgress
 
@@ -2381,22 +2380,21 @@ private fun computeWindow(): List<Int> {
             _scopeProgress.value = emptyList()
             return
         }
-        val out = ArrayList<ScopeAyah>(verseWords.size)
-        for (a in verseWords.keys.sorted()) {
-            var heard = 0
-            var decided = 0
-            val base = "$activeSurah:$a:"
-            for (k in sessionArchive.keys) {
-                if (!k.startsWith(base)) continue
-                when (sessionArchive[k]) {
-                    WordStatus.CORRECT -> { heard++; decided++ }
-                    WordStatus.WRONG -> decided++
-                    else -> {}
-                }
-            }
-            out.add(ScopeAyah(a, verseWords[a]?.size ?: 0, heard, decided, a == lockedAyah))
+        // One pass over the verdicts, because this runs at every poll. It used to be one
+        // for each ayah: in a long session of Al-Baqarah more than a million keys looked
+        // at, four times a second.
+        val heard = HashMap<Int, Int>()
+        val decided = HashMap<Int, Int>()
+        val here = "$activeSurah:"
+        for ((k, v) in sessionArchive) {
+            if (v != WordStatus.CORRECT && v != WordStatus.WRONG || !k.startsWith(here)) continue
+            val a = k.substring(here.length, k.indexOf(':', here.length)).toInt()
+            decided.merge(a, 1, Int::plus)
+            if (v == WordStatus.CORRECT) heard.merge(a, 1, Int::plus)
         }
-        _scopeProgress.value = out
+        _scopeProgress.value = verseWords.keys.sorted().map { a ->
+            ScopeAyah(a, verseWords[a]?.size ?: 0, heard[a] ?: 0, decided[a] ?: 0, a == lockedAyah)
+        }
     }
 
     private fun refreshWindow() {
@@ -4580,7 +4578,7 @@ private fun computeWindow(): List<Int> {
      * colours to show. [silent] when nobody is speaking and all that was said is decoded.
      */
     private fun judgeWindow(silent: Boolean = false): Map<String, WordStatus> {
-        refreshWindow()
+        _activeWindow.value = computeWindow()
         val window = _activeWindow.value
         val needWrong = wrongLatchFrames()
         witness.newRound()
@@ -4874,6 +4872,9 @@ private fun computeWindow(): List<Int> {
         }
         for ((k, v) in sessionStatuses) newMap.putIfAbsent(k, v)
         wrongStreak.keys.removeAll { k -> !k.startsWith("$activeSurah:$lockedAyah:") }
+        // After the verdicts, not before them: the last word is judged when the reader falls
+        // silent, and no poll comes after that to count it. A test waits for its last word.
+        rebuildScopeProgress()
         return newMap
     }
 

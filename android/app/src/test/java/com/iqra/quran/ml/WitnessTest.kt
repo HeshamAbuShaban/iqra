@@ -76,14 +76,18 @@ class WitnessTest {
         private fun sound(c: Char, moments: Int) =
             witness.remember(FloatArray(moments * MOMENT) { Hearing.SOUNDS.indexOf(c) / 100f })
 
+        /** The word in a poll of its own. */
         fun ask(
             place: IntRange, vararg right: String, over: Boolean = true, settled: Boolean = true,
             before: Beside = WHOLE, after: Beside? = WHOLE, begins: Boolean = false, ends: Boolean = false,
             earlier: List<String> = emptyList(), silent: Boolean = false,
-        ) = witness.ask(
-            Witness.Word("w", right.toList(), earlier.map { listOf(it) }, begins, ends), sounds, { at[it] },
-            Place(place, over, settled, before, after), silent,
-        )
+        ): Witness.Opinion? {
+            witness.newRound()
+            return witness.ask(
+                Witness.Word("w", right.toList(), earlier.map { listOf(it) }, begins, ends), sounds, { at[it] },
+                Place(place, over, settled, before, after), silent,
+            )
+        }
     }
 
     @Test
@@ -231,7 +235,6 @@ class WitnessTest {
         second = { it.replace("متu", "متi") }
         assertEquals("nor when another fault is heard in its place", Answer.UNSURE, s.ask(w, "ءaنعaمتa")!!.answer)
         s.witness.forget()
-        s.witness.newRound()
         second = { it.replace("ءa", "هa") }
         assertEquals("the same fault, and one more", Answer.WRONG, s.ask(w, "ءaنعaمتa")!!.answer)
     }
@@ -262,12 +265,33 @@ class WitnessTest {
         s.silence(60)
         s.say("ءiنaهU")
         assertEquals(Answer.UNSURE, s.ask(w, "لaشaدIد", "لaشaدIدuن", after = null, ends = true)!!.answer)
+        // The checker took the next ayah's first letter for the word's last.
+        val r = Session()
+        r.say("بiكa")
+        val y = r.say("لaشaدIدuل", heard = "لaشaدIدu")
+        r.say("ءiنaهU")
+        assertEquals(Answer.UNSURE, r.ask(y, "لaشaدIد", "لaشaدIدuن", after = null, ends = true)!!.answer)
+        // 113:1, ٱلْفَلَقِ. No way of saying it has that vowel.
+        val q = Session()
+        q.say("رaبiل")
+        val z = q.say("فaلaقa")
+        q.silence(60)
+        q.say("مiں")
+        assertEquals(Answer.UNSURE, q.ask(z, "فaلaق", "فaلaقi", after = null, ends = true)!!.answer)
         // One who goes on has said a vowel. Against a text that has none there:
         val t = Session()
         t.say("بiكa")
         val v = t.say("لaشaدIدu")
         t.say("ءiنaهU")
         assertEquals(Answer.WRONG, t.ask(v, "لaشaدIد")!!.answer)
+        // A fault that was gone the second time, with a bounce that was not.
+        val u = Session()
+        u.say("بiكa")
+        val x = u.say("لaشiدIدu")
+        u.silence(60)
+        u.say("ءiنaهU")
+        second = { it.replace("شi", "شa") }
+        assertEquals(Answer.UNSURE, u.ask(x, "لaشaدIد", after = null, ends = true)!!.answer)
     }
 
     @Test
@@ -326,6 +350,26 @@ class WitnessTest {
         t.say("لAءiكaءaصحAبu")
         second = { it }
         assertEquals(Answer.UNSURE, t.ask(v, "هuم", earlier = listOf("ءuلAءiكa", "ءaصحAبu", "نAرi"))!!.answer)
+        // 36:36, back to مِمَّا where وَمِنْ was next, and here the recogniser is the one who knows.
+        val q = Session()
+        q.say("لءaرضu")
+        val z = q.say("مiن", heard = "مi")
+        q.say("مAتuںبiتu")
+        assertEquals(Answer.UNSURE, q.ask(z, "وaمiن", earlier = listOf("مiمA", "تuںبiتu", "لءaرضu"))!!.answer)
+        // Back to أُو۟لَٰٓئِكَ again, and the first time its madd was not heard.
+        val p = Session()
+        p.say("نAرi")
+        val m = p.say("ءu")
+        p.say("لAءiكaءaصحAبu", heard = "لaءiكaءaصحAبu")
+        assertEquals(Answer.UNSURE, p.ask(m, "هuم", earlier = listOf("ءuلAءiكa", "ءaصحAبu", "نAرi"))!!.answer)
+        p.witness.forget()
+        assertEquals("nobody said it before", Answer.WRONG, p.ask(m, "هuم")!!.answer)
+        // 67:5, back to وَجَعَلْنَـٰهَا. A piece as long as this needs nothing after it.
+        val l = Session()
+        l.say("طIنi")
+        val n = l.say("وaجaعaلنA")
+        l.say("هرuجUمa")
+        assertEquals(Answer.UNSURE, l.ask(n, "وaءaعتaدنA", earlier = listOf("وaجaعaلنAهA", "رuجUمa", "لiشaيAطIنi"))!!.answer)
         // 109:5 says again what 109:3 said. A slip there is not the first of the two misheard.
         val r = Session()
         r.say("ءaںتuم")
@@ -422,14 +466,13 @@ class WitnessTest {
         s.say("قaد")
         val w = s.say("قaلa")
         s.say("لAهu")
-        s.witness.newRound()
-        val answers = (1..6).map { n ->
-            s.witness.ask(Witness.Word("w$n", listOf("قAلa")), s.sounds, { s.at[it] }, Place(w, true, true, WHOLE, WHOLE), false)!!.answer
-        }
-        assertEquals(3, answers.count { it == Answer.WRONG })
-        assertEquals("the rest have their turn at the next", 3, answers.count { it == Answer.WAIT })
-        s.witness.newRound()
-        assertEquals(Answer.WRONG, s.witness.ask(Witness.Word("w6", listOf("قAلa")), s.sounds, { s.at[it] }, Place(w, true, true, WHOLE, WHOLE), false)!!.answer)
+        fun round(words: IntRange = 1..6, silent: Boolean = false) = words.map { n ->
+            s.witness.ask(Witness.Word("w$n", listOf("قAلa")), s.sounds, { s.at[it] }, Place(w, true, true, WHOLE, WHOLE), silent)!!.answer
+        }.count { it == Answer.WRONG }.also { s.witness.newRound() }
+        assertEquals("one is heard again, and that takes longest", listOf(1, 2, 3), listOf(round(4..6), round(), round()))
+        assertEquals(6, asked)
+        assertEquals(3, again)
+        assertEquals("in a silence there is time for all", 6, round(silent = true))
     }
 
     private companion object {

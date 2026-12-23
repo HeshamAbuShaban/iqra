@@ -5,6 +5,8 @@
     <string name="home_cd_last_read">العودة إلى آخر قراءة</string>
     <string name="home_cd_practice">سجل تدريبك</string>
     <string name="home_cd_settings">الإعدادات</string>
+    <string name="home_no_voice">لا يستطيع «اقرأ» أن يسمعك بعد. انقر لاختيار محرّك الاستماع.</string>
+    <string name="home_voice_coming">يجري تنزيل محرّك الاستماع: %1$s من %2$s.</string>
     <string name="home_search_hint">ابحث عن سورة، أو عن كلمة من آية</string>
     <string name="home_cd_clear">مسح</string>
     <string name="home_section_surahs">السور</string>
