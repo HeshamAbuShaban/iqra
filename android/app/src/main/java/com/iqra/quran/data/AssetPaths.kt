@@ -2,7 +2,7 @@ package com.iqra.quran.data
 
 import android.content.Context
 import android.os.Environment
-import org.json.JSONObject
+import com.iqra.quran.ml.VoiceModel
 import java.io.File
 import java.security.MessageDigest
 
@@ -18,22 +18,26 @@ import java.security.MessageDigest
  * already pushed there keeps working.
  *
  * Files fall into two classes:
- *  - freely redistributable (pages, glyph DB, phoneme table, silero VAD):
+ *  - freely redistributable (pages, glyph DB, silero VAD):
  *    may be fetched from their original source when missing;
  *  - gated (the acoustic model): the user must supply it once.
  */
 object AssetPaths {
     const val SHARED_DIR = "Iqra"
-    private const val MANIFEST = "manifest.json"
     const val PAGE_COUNT = 604
 
     // Original sources, matching scripts/fetch_assets.sh.
     private const val IMG_BASE = "https://raw.githubusercontent.com/murtraja/quran-android-images-helper/master/static/images_1024"
     private const val DB_URL = "https://raw.githubusercontent.com/murtraja/quran-android-images-helper/master/static/databases/ayahinfo_1024.db"
-    private const val PHONEMES_URL = "https://raw.githubusercontent.com/Quran-Lab/zipformer_p-arabic-v3/main/phonemes/ordered_quran_phonemes.json"
     private const val VAD_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 
-    enum class Kind { GATED, FETCHABLE }
+    enum class Kind {
+        /** Only the reader can supply it. */
+        GATED,
+        FETCHABLE,
+        /** A voice model that may be fetched: see [VoiceDownloads]. */
+        VOICE,
+    }
 
     data class Spec(
         val key: String,
@@ -44,7 +48,6 @@ object AssetPaths {
         val fetchUrl: String?
             get() = when (key) {
                 "ayahinfo_1024.db" -> DB_URL
-                "ordered_quran_phonemes.json" -> PHONEMES_URL
                 "silero_vad.onnx" -> VAD_URL
                 else -> if (page in 1..PAGE_COUNT) pageUrl(page) else null
             }
@@ -54,11 +57,13 @@ object AssetPaths {
     // 001.png and 1.png both 404, page001.png returns the 31,248-byte PNG.
     fun pageUrl(page: Int): String = "$IMG_BASE/page" + String.format(java.util.Locale.US, "%03d", page) + ".png"
 
-    /** Everything the app needs on disk, in setup-screen display order. */
-    fun specs(): List<Spec> = buildList {
-        add(Spec("model.int8.onnx", 72_705_392L, Kind.GATED))
-        add(Spec("tokens.txt", 2_346L, Kind.GATED))
-        add(Spec("ordered_quran_phonemes.json", 5_106_711L, Kind.FETCHABLE))
+    /** Everything the app needs on disk, in setup-screen display order: what it listens
+     *  with, as chosen, and the pages. */
+    fun specs(context: Context): List<Spec> = buildList {
+        val voice = VoiceModel.chosen(context)
+        val kind = if (voice.source == null) Kind.GATED else Kind.VOICE
+        add(Spec(voice.modelFile, voice.source?.bytes ?: 72_705_392L, kind))
+        add(Spec(voice.tokensFile, if (voice.source == null) 2_346L else 222L, kind))
         add(Spec("silero_vad.onnx", 643_854L, Kind.FETCHABLE))
         add(Spec("ayahinfo_1024.db", 6_348_800L, Kind.FETCHABLE))
         // 604 Madinah PNGs, ~56.5 MB in total
@@ -107,6 +112,9 @@ object AssetPaths {
         if (legacy.isFile) return legacy
         val top = File(context.filesDir, name)
         if (top.isFile) return top
+        // Fetched before the reader allowed the shared folder.
+        val fallback = File(fallbackRoot(context), name)
+        if (fallback.isFile) return fallback
         // Return the preferred destination so callers that create the file
         // (downloads) land somewhere writable.
         val w = writableRoot(context)
@@ -146,47 +154,6 @@ object AssetPaths {
         }
     }
 
-
-    // ---- manifest ------------------------------------------------------------
-
-    data class Entry(val sha256: String, val bytes: Long)
-
-    fun manifestFile(context: Context): File = File(writableRoot(context), MANIFEST)
-
-    fun readManifest(context: Context): Map<String, Entry> {
-        val f = manifestFile(context)
-        if (!f.isFile) return emptyMap()
-        return try {
-            val root = JSONObject(f.readText())
-            val out = HashMap<String, Entry>()
-            val keys = root.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val o = root.optJSONObject(k) ?: continue
-                out[k] = Entry(o.optString("sha256"), o.optLong("bytes"))
-            }
-            out
-        } catch (t: Throwable) {
-            emptyMap()
-        }
-    }
-
-    @Synchronized
-    fun writeManifest(context: Context, updates: Map<String, File>) {
-        val f = manifestFile(context)
-        f.parentFile?.mkdirs()
-        val merged = readManifest(context).toMutableMap()
-        for ((k, file) in updates) {
-            if (!file.isFile) continue
-            merged[k] = Entry(sha256(file), file.length())
-        }
-        val root = JSONObject()
-        for ((k, e) in merged) {
-            root.put(k, JSONObject().put("sha256", e.sha256).put("bytes", e.bytes))
-        }
-        f.writeText(root.toString(2))
-    }
-
     fun sha256(file: File): String {
         val md = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { ins ->
@@ -207,8 +174,6 @@ object AssetPaths {
         val present: Boolean,
         val actualBytes: Long,
         val actualPath: String,
-        val expectedBytes: Long,
-        val hashOk: Boolean?,
     )
 
     /** Still-shipped assets, so an existing install is never told data is missing. */
@@ -219,7 +184,6 @@ object AssetPaths {
     }
 
     fun status(context: Context, spec: Spec): Status {
-        val manifest = readManifest(context)
         // The page set is an aggregate, not a single file, so it never carries
         // a page number and must be routed explicitly. Previously it fell
         // through to the single-file branch and looked for a FILE named
@@ -235,18 +199,15 @@ object AssetPaths {
         } else {
             file.isFile || bundledExists(context, spec.key)
         }
-        val expected = manifest[spec.key]?.bytes ?: spec.bytes
-        val hashOk = if (isPageSet || spec.page in 1..PAGE_COUNT || !present || !file.isFile) null
-        else manifest[spec.key]?.sha256?.let { sha256(file) == it }
         val where = if (isPageSet) {
             pageRoots(context).joinToString("  ") { it.absolutePath }
         } else {
             file.absolutePath
         }
-        return Status(spec, present, if (file.isFile) file.length() else 0L, where, expected, hashOk)
+        return Status(spec, present, if (file.isFile) file.length() else 0L, where)
     }
 
-    fun allStatuses(context: Context): List<Status> = specs().map { status(context, it) }
+    fun allStatuses(context: Context): List<Status> = specs(context).map { status(context, it) }
 
     /**
      * Locate one page image.

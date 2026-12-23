@@ -208,6 +208,7 @@ class JSONArray() {
     fun opt(i: Int): Any? = items.getOrNull(i)
     fun get(i: Int): Any = items.getOrNull(i) ?: throw JSONException("Index $i out of range")
     fun getInt(i: Int): Int = number(get(i))?.toInt() ?: throw JSONException("$i is not an int")
+    fun getLong(i: Int): Long = (get(i) as? Number)?.toLong() ?: throw JSONException("$i is not a long")
     fun getString(i: Int): String = get(i).toString()
     fun getJSONObject(i: Int): JSONObject = get(i) as? JSONObject ?: throw JSONException("$i is not a JSONObject")
     fun getJSONArray(i: Int): JSONArray = get(i) as? JSONArray ?: throw JSONException("$i is not a JSONArray")

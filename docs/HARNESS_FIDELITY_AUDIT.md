@@ -1,5 +1,9 @@
 # Harness fidelity audit
 
+*Of October. Since 23 December the app does not begin a new stream at a lock move, plays
+nothing again, and `SherpaZipformer` is `SherpaStream`. The harness still models the app
+as it was. To ask about the app as it is, use `engine/sim`, which runs its own code.*
+
 An audit of `engine/replay/` against the Kotlin it claims to model. The question
 is not "is the harness right" — it is **where the harness and the device
 disagree**, and which of those disagreements could let a fix pass offline and

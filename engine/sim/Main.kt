@@ -1,5 +1,7 @@
 import android.app.Application
 import com.iqra.quran.ml.PhonemeMapper
+import com.iqra.quran.ml.TaughtText
+import com.iqra.quran.ml.VoiceModel
 import com.iqra.quran.ui.PracticeViewModel
 import java.io.File
 import org.json.JSONArray
@@ -10,40 +12,52 @@ import sim.Sound
 
 /** See README.md. */
 fun main(args: Array<String>) {
+    val done = runCatching { command(args) }.onFailure { it.printStackTrace() }.isSuccess
+    System.out.flush()
+    // The recognizer's process and the view-model's threads would keep this one alive.
+    Runtime.getRuntime().halt(if (done && failures == 0) 0 else 1)
+}
+
+private fun command(args: Array<String>) {
     putFilesOnThePhone()
     when (args.firstOrNull()) {
         "check" -> check(args.drop(1))
         "score" -> score(args.drop(1))
         "chain" -> chain(args.drop(1))
         "records" -> records(args.drop(1))
+        "listen" -> listen(args.drop(1))
+        "pack" -> pack(args.drop(1))
         else -> println("check | score <ms per sound> <mistakes> <runs> <surah[:from-to]>... | " +
-            "chain <ms per sound> <runs> <surah+surah>... | records <file or directory>...")
+            "chain <ms per sound> <runs> <surah+surah>... | records <file or directory>... | " +
+            "listen <model> <share of words misprinted> <surah[:from-to]=audio>... | " +
+            "pack <model> <file as published> <folder>")
     }
-    System.out.flush()
-    Runtime.getRuntime().halt(if (failures > 0) 1 else 0)
+}
+
+/** What the app does to a model it has fetched, so that the two files can be made here. */
+private fun pack(args: List<String>) {
+    val model = VoiceModel.of(args[0])
+    val folder = File(args[2]).also { it.mkdirs() }
+    model.install(File(args[1]), File(folder, model.modelFile), File(folder, model.tokensFile))
+    println("${model.modelFile} and ${model.tokensFile} are in $folder")
 }
 
 val home get() = File(System.getProperty("sim.home"))
 val phoneFolder get() = File(home, "sdcard/Iqra").also { it.mkdirs() }
 
-/** What the reader copies to the phone by hand, and the phoneme table. */
+/** The files of every model: the real ones, or for want of them something to find. */
 fun putFilesOnThePhone() {
-    val table = JSONObject(File(System.getProperty("sim.assets"), "word_aligned_phonemes.json").readText())
-    val units = sortedSetOf<String>()
-    for (ayah in table.keys()) {
-        val words = table.getJSONArray(ayah)
-        for (w in 0 until words.length()) {
-            val word = words.getJSONArray(w)
-            for (u in 0 until word.length()) units.add(word.getString(u))
-        }
+    val real = System.getProperty("sim.models")?.let(::File)
+    for (name in VoiceModel.all.flatMap { listOf(it.modelFile, it.tokensFile) } + "silero_vad.onnx") {
+        val file = real?.let { File(it, name) }
+        if (file != null && file.exists()) java.nio.file.Files.createSymbolicLink(File(phoneFolder, name).toPath(), file.absoluteFile.toPath())
+        else if (real == null && !(name == "silero_vad.onnx" && System.getProperty("novad") != null)) File(phoneFolder, name).writeText("not needed here")
     }
-    File(phoneFolder, "tokens.txt").writeText(units.withIndex().joinToString("\n") { "${it.value} ${it.index}" })
-    File(phoneFolder, "model.int8.onnx").writeText("not needed here")
-    if (System.getProperty("novad") == null) File(phoneFolder, "silero_vad.onnx").writeText("not needed here")
-    PhonemeMapper.ensureWordTable(File(System.getProperty("sim.assets"), "word_aligned_phonemes.json").inputStream())
+    PhonemeMapper.use(TaughtText) { File(System.getProperty("sim.assets"), it).inputStream() }
 }
 
 fun openApp(): PracticeViewModel {
+    com.iqra.quran.audio.AudioTurn.all.clear()  // or every finished session stays in memory
     val vm = PracticeViewModel(Application())
     Clock.run(5_000)
     check(vm.mushaf.value != null) { "the mushaf did not load" }
@@ -54,9 +68,18 @@ fun ayah(surah: Int, ayah: Int) = PhonemeMapper.expected(surah, ayah)!!
 fun lastAyah(vm: PracticeViewModel, surah: Int) = com.iqra.quran.data.Mushaf
     .wordsForSurah(vm.mushaf.value!!, surah).maxOf { it.verse }
 
+/** What the last session wrote. A poll that threw did none of its work and left only a
+ *  count: whatever else a run finds, that is a fault of the app, and the run has failed. */
 fun lastRecord(): JSONObject = JSONObject(
     File(home, "files/sessions").listFiles { _, n -> n.endsWith(".json") }!!
-        .maxByOrNull { it.name.split("-")[1].toLong() }!!.readText())
+        .maxByOrNull { it.name.split("-")[1].toLong() }!!.readText()).also { record ->
+    val broken = record.getJSONObject("counters").getInt("frameErrors")
+    if (broken > 0) {
+        failures++
+        val log = record.getJSONArray("diagTail").let { l -> (0 until l.length()).map(l::getString) }
+        println("$broken POLLS FAILED in ${record.getInt("surahStart")}: ${log.filter { "frame error" in it }.joinToString("; ")}")
+    }
+}
 
 /** "surah:ayah:word" -> verdict. */
 fun verdicts(record: JSONObject): Map<String, String> {

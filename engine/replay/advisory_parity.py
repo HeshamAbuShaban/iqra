@@ -114,7 +114,7 @@ def main() -> int:
          and "sessionStatuses" not in addadvisory_fn()
          and "_verdictTimeline" not in addadvisory_fn()),
         ("waqf downgrade before streak", VM.index("MISSED_RULING_POSSIBLE") < VM.index("wrongStreak[key] = streak")),
-        ("waqf downgrade writes UNKNOWN", "s = WordStatus.UNKNOWN\n                        addAdvisory(key, AdvisoryKind.MISSED_RULING_POSSIBLE)" in VM),
+        ("waqf downgrade writes UNKNOWN", re.search(r"s = WordStatus\.UNKNOWN\s+addAdvisory\(key, AdvisoryKind\.MISSED_RULING_POSSIBLE\)", VM) is not None),
         ("waqf guard demotes the verdict", demotes_to_unknown(waqf_block)),
         ("optional-final guard demotes the verdict", demotes_to_unknown(final_block)),
         ("junctions same surah+ayah", "n.surah == flats[i].surah && n.verse == flats[i].verse" in VM),
@@ -175,7 +175,7 @@ def main() -> int:
          and int(re.search(r"INTENT_FOLLOW_IDLE_MS\s*=\s*([0-9_]+)L", VM).group(1).replace("_", "")) >= 3000),
         ("page-turn follow is only called when silent",
          "followArmedIntentIfIdle()" in VM and
-         VM.index("followArmedIntentIfIdle()\n                    _gateReason.value = \"silence\"") > 0),
+         VM.find("followArmedIntentIfIdle()\n            _gateReason.value = \"silence\"") > 0),
     ]:
         if not ok:
             bad.append(name)

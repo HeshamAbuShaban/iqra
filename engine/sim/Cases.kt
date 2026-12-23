@@ -1,7 +1,7 @@
 import com.iqra.quran.audio.AudioRecorder
 import com.iqra.quran.audio.AudioTurn
 import com.iqra.quran.data.Mushaf
-import com.iqra.quran.ml.SherpaZipformer
+import com.iqra.quran.ml.Voice
 import com.iqra.quran.ui.PracticeViewModel
 import java.io.File
 import org.json.JSONObject
@@ -123,6 +123,22 @@ private val cases = linkedMapOf<String, (PracticeViewModel) -> Unit>(
             expect("  and the ayah after it", got == words(surah, listOf(ayah + 1)))
         }
     },
+    "whether somebody is speaking" to { vm ->
+        val said = ArrayList<Sound>()
+        val quiet = said.say(Clock.now + 3000, 67, 1..2)
+        val again = quiet + 6000
+        val end = said.say(again, 67, 3..4)
+        Room.load(said)
+        vm.reciteAt(67, 1)
+        fun voice() = vm.policyLive.value.vadSpeech
+        Clock.runUntil(quiet - 1500)
+        expect("in an ayah the screen says so", voice() == true, voice())
+        Clock.runUntil(again - 500)
+        expect("in a silence it says that nobody is", voice() == false, voice())
+        Clock.runUntil(again + 600)
+        expect("and it knows the next word before it is over", voice() == true, voice())
+        vm.finishAt(end + 3000)
+    },
     "where a session starts" to { vm ->
         vm.anchorToVerse(2, 7)
         vm.startRecite(vm.pageOfVerse(2, 9)!!, 2 to 9)
@@ -138,6 +154,41 @@ private val cases = linkedMapOf<String, (PracticeViewModel) -> Unit>(
         Clock.run(1000)
         expect("the pause ends with its session", !vm.paused.value && !vm.hidden<AudioRecorder>("recorder").isPaused)
         works(vm, "the next session hears the reciter")
+    },
+    "ending right after the last word" to { vm ->
+        // The recognizer reports a sound half a second after it. The reader does not wait.
+        for ((surah, ayat) in listOf(112 to 1..4, 1 to 1..7, 103 to 1..3)) {
+            val said = ArrayList<Sound>()
+            said.say(Clock.now + 3000, surah, ayat)
+            Room.load(said)
+            vm.reciteAt(surah, 1)
+            val got = vm.finishAt(said.last().at + 150).correct(surah, ayat)
+            expect("surah $surah to its last word", got == words(surah, ayat), "$got of ${words(surah, ayat)} words")
+        }
+    },
+    "ending while a poll is at work" to { vm ->
+        // The finger that ends a session is on another thread than the session.
+        val r = java.util.Random(7)
+        var whole = 0
+        var failed = 0
+        val times = 600     // the old code lost one ending in eighty
+        repeat(times) {
+            val said = ArrayList<Sound>()
+            val end = said.say(Clock.now + 3000, 67, 1..30)
+            Room.load(said)
+            vm.reciteAt(67, 1)
+            val finger = kotlin.concurrent.thread {
+                while (!vm.recording.value) Thread.sleep(1)
+                Thread.sleep(1L + r.nextInt(40))
+                runCatching { vm.stopRecite() }.onFailure { failed++ }
+            }
+            Clock.runUntil(end)
+            finger.join()
+            Clock.run(500)
+            if (lastRecord().optBoolean("ended")) whole++
+        }
+        expect("nothing is thrown", failed == 0, "$failed times")
+        expect("every record is finished", whole == times, "$whole of $times")
     },
     "no voice model on the phone" to { vm ->
         val model = File(phoneFolder, "model.int8.onnx")
@@ -156,7 +207,7 @@ private val cases = linkedMapOf<String, (PracticeViewModel) -> Unit>(
         Clock.run(3000)
         Room.microphoneFails = false
         expect("the reader is told", vm.engineHint.value == PracticeViewModel.EngineHint.MIC_UNAVAILABLE, vm.engineHint.value)
-        expect("no session is left open", !vm.recording.value && !vm.hidden<Boolean>("sessionActive") && !SherpaZipformer.hasStream())
+        expect("no session is left open", !vm.recording.value && !vm.hidden<Boolean>("sessionActive") && !Voice.ear.hasStream())
         expect("nothing is left behind", sessionFiles().isEmpty(), sessionFiles().map { it.name })
         works(vm, "it works once the microphone is free")
     },
@@ -228,7 +279,7 @@ fun check(only: List<String>) {
         try {
             case(fresh)
         } catch (e: Throwable) {
-            expect("ran to its end", false, e)
+            expect("ran to its end", false, e.also { if (System.getProperty("log") != null) it.printStackTrace() })
         }
         fresh.clear()
     }

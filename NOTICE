@@ -12,15 +12,33 @@ This software is provided under the MIT License. See LICENSE.
 ATTRIBUTION
 -----------
 
-Recognition engine and model:
+Second listener, engines and word forms:
 
-  Tilawa (formerly offline-tarteel)
+  Tilawa, by Yazin Sai
   https://github.com/yazinsai/tilawa
-  MIT License, Copyright (c) yazinsai.
+  MIT License, Copyright (c) 2026 yazinsai.
 
-  The bundled acoustic model (fastconformer_full_mixed.onnx) and the Quran
-  CTC token tables (vocab.json, quran.json, quran_ctc_tokens.json) are
-  downloaded from the Tilawa v0.2.0 release and are covered by the MIT License.
+  - word_checker.onnx, in the app, is Tilawa's v5 word verifier
+    (tilawa-v5-word-microscope-int8), repacked by engine/checker/pack.py so
+    that sherpa-onnx can run it. The weights are unchanged.
+  - The app can download Tilawa's v3 trackers (Lite and Full) and use one of
+    them in place of the engine the reader supplies.
+  - word_forms.txt, in the app, is made by engine/words/build_forms.py from
+    Tilawa's ref-v3.json, which was phonemized with quran-transcript (obadx,
+    MIT) from the Tanzil text.
+
+  The models were trained on tlog (Tarteel, CC-BY-4.0) and other open
+  collections of recitations; Tilawa's NOTICE.md and model card name each.
+
+Text of the Quran:
+
+  Tanzil Project, https://tanzil.net
+  Creative Commons Attribution 3.0. Its notice is reproduced in
+  android/app/src/main/assets/licences.txt, which the app shows.
+
+Main engine (supplied by the reader, never bundled):
+
+  Quran-Lab zipformer_p-arabic-v3 - Quran-Lab No-Profit License 1.2.
 
 Concept:
 
@@ -38,7 +56,7 @@ any reciter.
 THIRD-PARTY COMPONENTS
 ----------------------
 
-  - ONNX Runtime (onnxruntime-android) — MIT, Microsoft.
+  - ONNX Runtime, inside sherpa-onnx — MIT, Microsoft.
   - AndroidX / Jetpack Compose — Apache-2.0, Google.
   - Kotlin — Apache-2.0, JetBrains.
   - sherpa-onnx runtime — Apache-2.0, Xiaomi (k2-fsa); silero VAD model

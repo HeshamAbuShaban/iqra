@@ -1,6 +1,7 @@
 package com.iqra.quran.ml
 
 import com.iqra.quran.data.WordStatus
+import com.iqra.quran.ml.PhonemeMapper.Alignment.Beside
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -94,6 +95,68 @@ class PhonemeMapperJudgeTest {
         val al = PhonemeMapper.judge(heard("قُ ل هُ وَ للَ ذِ ۦۦ وَ جَ عَ لَ لَ كُ مُ"), ayah(text))
         assertEquals(WordStatus.SKIPPED, al.statuses[3])
         assertTrue(al.statuses.filterIndexed { i, _ -> i != 3 }.all { it == WordStatus.CORRECT })
+    }
+
+    // ---- where in what was heard a word stands --------------------------------
+
+    private val text18 = "ءِ ننننَ / هَ اا ذَ اا / لَ فِ / صصُ حُ فِ / ل ءُ ۥۥ لَ اا"
+
+    @Test
+    fun `an ayah half said is not stretched to its end`() {
+        // 87:18 as far as هَٰذَا. Its last word ends on the same sound.
+        val al = PhonemeMapper.judge(heard("ءِ ننننَ هَ اا ذَ اا"), ayah(text18))
+        assertEquals(WordStatus.CORRECT, al.statuses[1])
+        assertEquals("nothing of the last word was said", 0f, al.wordCoverage[4], 0f)
+        assertEquals(null, al.heardOf(3))
+    }
+
+    @Test
+    fun `a word's place, and whether it is over`() {
+        val now = PhonemeMapper.judge(heard("ءِ ننننَ هَ اا ذَ اا لَ"), ayah(text18)).heardOf(1)!!
+        assertEquals(2..5, now.sounds)
+        assertEquals(false, now.over)
+        val later = PhonemeMapper.judge(heard("ءِ ننننَ هَ اا ذَ اا لَ فِ صصُ حُ فِ ل"), ayah(text18)).heardOf(1)!!
+        assertEquals(listOf(true, true, Beside.WHOLE, Beside.WHOLE), listOf(later.over, later.settled, later.before, later.after))
+    }
+
+    @Test
+    fun `a neighbour half heard does not vouch for a word`() {
+        val al = PhonemeMapper.judge(heard("ءِ ننننَ ذَ اا لَ فِ صصُ حُ فِ ل"), ayah(text18))
+        assertEquals(Beside.YES, al.heardOf(2)!!.before)
+        assertEquals(Beside.WHOLE, al.heardOf(3)!!.before)
+        assertEquals("the first sound of what follows is missing", Beside.NO, al.heardOf(0)!!.after)
+        assertEquals(Beside.WHOLE, al.heardOf(2)!!.after)
+        assertEquals("nothing of an ayah follows its last word", null, al.heardOf(4)!!.after)
+    }
+
+    @Test
+    fun `something else said at the edge of a word belongs to it`() {
+        // 87:6, its first sound misheard.
+        val text = "سَ نُ ق رِ ءُ كَ / فَ لَ اا"
+        val al = PhonemeMapper.judge(heard("ح وَ اا فَ نُ ق رِ ءُ كَ فَ لَ اا"), ayah(text))
+        assertEquals(3..8, al.heardOf(0)!!.sounds)
+        assertEquals("unless another word has it", 4..8, al.heardOf(0) { it != 3 }!!.sounds)
+    }
+
+    @Test
+    fun `a word left out has a place and no sounds`() {
+        val al = PhonemeMapper.judge(heard("ءِ ننننَ هَ اا ذَ اا صصُ حُ فِ ل ءُ ۥۥ لَ اا"), ayah(text18))
+        val gone = al.heardOf(2)!!
+        assertEquals(true, gone.sounds.isEmpty())
+        assertEquals(6, gone.sounds.first)
+    }
+
+    @Test
+    fun `a word has a place whatever was heard of the ayah`() {
+        // Nothing of the words before it, so no sound lies before its own.
+        assertEquals(Beside.NO, PhonemeMapper.judge(heard("فِ صصُ حُ فِ ل"), ayah(text18)).heardOf(2)!!.before)
+        val said = text18.split(" ").filter { it != "/" }
+        for (from in said.indices) for (to in from + 1..said.size) {
+            val al = PhonemeMapper.judge(said.subList(from, to), ayah(text18))
+            for (w in 0..4) al.heardOf(w)?.let {
+                assertTrue("$w of $from until $to: ${it.sounds}", it.sounds.first >= 0 && it.sounds.last < to - from)
+            }
+        }
     }
 
     @Test

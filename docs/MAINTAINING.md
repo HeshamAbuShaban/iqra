@@ -46,7 +46,7 @@ leaves the documents stale teaches the next person a lie.
 python3 engine/replay/run_checks.py
 ```
 
-The gate runs 52 checks. It takes about four minutes. All checks must pass.
+The gate runs 53 checks. It takes about four minutes. All checks must pass.
 
 To run one check:
 
@@ -93,29 +93,45 @@ Write the check against the behaviour. Break the behaviour. Watch it go red.
 
 ---
 
-## How to swap the phoneme recogniser
+## How to put another recogniser in
 
-The app is built so a new model can be inserted. Do not delete the current
-path. Add the new path beside it, and prove the new path against the old one.
+The app hears through one interface, `ml/Recogniser.kt`: audio in, sounds out. The
+lock, the verdicts and the screens do not know which model is behind it. The reader
+chooses one in Settings. Do not delete an old model when you add a new one.
 
-The contract between the app and the model:
+**A model that sherpa-onnx can stream needs no code.** Describe it in
+`ml/VoiceModel.kt`, in the list `all`:
 
-| The app needs | Where it comes from |
+| Say | Why |
 |---|---|
-| A phoneme symbol per emission | The model's token list, mapped with `ordered_quran_phonemes.json` |
-| The model's own unit inventory | `tokens.txt`, the longest-first greedy match |
-| Audible symbols | `SherpaZipformer.accept` and `decodeIfReady` |
-| The expected side expressed in those units | `PhonemeMapper.ensureUnits` |
+| `id` | Each session record names the model that heard it. Never use one id for two models. |
+| `modelFile`, `tokensFile` | Where the app looks for them, in the shared folder or in its own |
+| `reads`, `moves` | `T` and `decode_chunk_len` from the model's metadata. How long the gate stays open after the voice, and which audio a sound belongs to, come from them. |
+| `text` | How the Quran is written in this model's sounds: a `SpokenText`. `PlainText` is letters and short or long vowels. `TaughtText` is the table that the first model was taught. |
+| `separateVowels` | True when the model writes a letter and its vowel as two tokens |
+| `source` | Address, size and SHA-256, when the licence lets the app fetch it. Without it the reader has to copy the files to the phone. |
 
-Keep the alignment in `PhonemeMapper` and `UnitAligner` unchanged while you
-change the model. The gate pins the two to each other, so a model change that
-breaks alignment fails a check rather than a phone.
+**Another kind of model needs one class** that implements `Recogniser`, and one line in
+`Voice.choose`.
 
-A new model must pass these three things:
+**The second listener is a part of its own.** `ml/SecondListener.kt` gets a second or
+two of audio and says how likely each sound is, moment by moment. It works with any
+recogniser, because both sides are written in plain sounds. `ml/WordChecker.kt` is the
+one that ships.
 
-1. The emission log must grow across a stream reset. See `emission_log_replay`.
-2. A word must be heard before it can be wrong. See `WRONG_MIN_HEARD_COVERAGE`.
-3. A dead word must not be accused. See `word_verdicts`.
+Before anybody recites to a new model, put real recitation through it:
+
+```
+engine/sim/run.sh listen <id> 0.15 <surah>=<folder with SSSAAA.mp3> ...
+```
+
+That is this app's own engine, with the real model, and with 15% of the words changed in
+the *text*. The reciter is right, so against that text he makes mistakes at places we
+know. Read three numbers: words said right that turned red, words said right that were
+called right, and changed words that were caught. See `engine/sim/README.md`.
+
+A new model replaces the present one only by the rule in `engine/shootout/README.md`: it
+flags mistakes more precisely, and it is as fast or faster.
 
 ---
 
@@ -158,8 +174,9 @@ cd android
 adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The recogniser needs three files under `/sdcard/Iqra`. They are not bundled.
-`AssetPaths` reports their state in the diagnostics screen.
+The recogniser needs its model and tokens, and the speech detector, under `/sdcard/Iqra`.
+They are not bundled. The setup screen shows which are there. It offers the two engines
+that may be downloaded, so a phone without the gated model can still listen.
 
 Say "pushed" for git and "installed" for the phone. They are two different
 facts. Conflating them has twice left the user believing a build was on the

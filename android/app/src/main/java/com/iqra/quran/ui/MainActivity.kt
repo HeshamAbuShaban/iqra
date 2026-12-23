@@ -1352,25 +1352,14 @@ fun DiagScreen(vm: PracticeViewModel, onBack: () -> Unit) {
                 DiagSection(ctx.getString(R.string.reader_diag_mic, f("%.3f", micDb), micN)) {
                     DiagRow("Recording", if (recording) "yes" else "no")
                     DiagRow("Stalled", if (micStalled) "YES — restart recitation" else "no")
-                    // engineLabel is the only endpointing state the app
-                    // publishes: PracticeViewModel sets it once per session to
-                    // "zipformer/VAD" when SherpaVad.ensure() succeeded and
-                    // "zipformer/RMS" when it fell back. A per-frame VAD
-                    // readout would need feedAndDetect()'s Boolean? exposed as
-                    // its own StateFlow (it is consumed inline at
-                    // PracticeViewModel.kt:996 and discarded), and that file is
-                    // owned elsewhere.
-                    // The per-frame VAD verdict, published from the gate itself
-                    // rather than a session-level label. The old comment here
-                    // said the verdict "is consumed inline and discarded" and
-                    // that the file owning it was unavailable; it is not any
-                    // more, so this is a real readout rather than a stopgap.
+                    // What the gate hears now. engineLabel ends on /VAD, or on /RMS
+                    // where loudness alone decides because the detector is missing.
                     DiagRow(
                         "Endpointing",
                         when (live.vadSpeech) {
                             null -> engineLabel.ifEmpty { "—" }
-                            true -> "VAD: speech"
-                            false -> "VAD: silence"
+                            true -> "$engineLabel: speech"
+                            false -> "$engineLabel: silence"
                         },
                     )
                 }

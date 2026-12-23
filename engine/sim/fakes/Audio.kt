@@ -5,7 +5,8 @@ import sim.Clock
 import sim.Room
 
 /**
- * The microphone. Same surface as the app's `AudioRecorder`, on the virtual clock:
+ * The microphone. Same surface as the app's `AudioRecorder`, on the virtual clock. It
+ * hears the recording in [Room.wave] when there is one. When there is none, its
  * samples are loud while something is being said and nearly silent otherwise. What
  * was said is not in them. The recognizer works that out from WHEN they were read.
  */
@@ -85,7 +86,16 @@ class AudioRecorder(private val sampleRate: Int = 16000) {
         return samples(minOf(max.toLong(), total).toInt())
     }
 
-    private fun samples(n: Int) = FloatArray(n) { i ->
+    private fun samples(n: Int): FloatArray {
+        val wave = Room.wave ?: return drawn(n)
+        val from = (Clock.now - Room.waveAt) * (sampleRate / 1000) - n
+        return FloatArray(n) { i ->
+            val at = from + i
+            (if (at in wave.indices) wave[at.toInt()] else 0f) + Room.hiss * HISS[(at and 0xffff).toInt()]
+        }
+    }
+
+    private fun drawn(n: Int) = FloatArray(n) { i ->
         val level = if (Room.loud(Clock.now - (n - i) / 16)) 0.12f else 0.0006f
         if ((i and 7) < 4) level else -level
     }
@@ -93,6 +103,8 @@ class AudioRecorder(private val sampleRate: Int = 16000) {
     companion object {
         /** When the audio last handed out ended. The recognizer reads it. */
         var lastReadMs = 0L
+
+        private val HISS = java.util.Random(1).let { r -> FloatArray(1 shl 16) { r.nextGaussian().toFloat() } }
     }
 }
 

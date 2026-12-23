@@ -72,6 +72,17 @@ The loop does this on each pass:
 4. Let the VAD (Voice Activity Detector) test the samples.
 5. Feed the samples to the recognizer, or drop them.
 
+One pass is the function `poll`. The screen can end a session, move it or read from it at
+any moment, and it does so on another thread. So `poll` and those functions hold one lock,
+and only one of them runs at a time. Before that, a session that ended during a pass could
+lose its final record: 19 of 1,500 in simulation. An exception in a pass is counted in the
+record as `frameErrors`. That number must be 0: such a pass did none of its work.
+
+**Each silence is a decision.** When the gate closes, everything said is decoded and
+nothing follows it. Words that waited for the next sounds are then judged on what there
+is. This happens one time in each silence. A silence is also the only time when the app
+may begin a new stream.
+
 The app measures the silence threshold from your room. It does this one time at
 the start of a session. It samples the ambient noise, then uses three times that
 level. A fixed threshold hurts quiet microphones.
@@ -81,11 +92,17 @@ passes, and it reports them. A session with a closed gate and a session with a
 full gate look the same without that count.
 
 The gate closes one look-ahead late. The recognizer reports a sound only after
-it hears 0.61 seconds more. A gate that closes at once keeps the last sounds
-before a pause until you speak again. At the end of a session it loses them. The
-VAD hides this, because it waits half a second itself. A phone that does not have
-the VAD model yet has no such wait. In simulation without the VAD, 6 of 30
-sessions never judged their last word. Now all 30 do. Gated in `mic_gate`.
+it hears some more, 0.61 seconds with the first model. A gate that closes at once
+keeps the last sounds before a pause until you speak again. At the end of a session
+it loses them. The VAD hides this, because it waits half a second itself. A phone
+that does not have the VAD model yet has no such wait. In simulation without the
+VAD, 6 of 30 sessions never judged their last word. Now all 30 do.
+
+The gate also opens early. A voice begins softly, and a long `س` or `ه` is quieter
+than the room. When a poll is loud enough to open the gate, that sound is already
+past. So the gate keeps the last 0.8 seconds of the quiet, and hands them over with
+the first loud poll. The gate is `SpeechGate`, a class with no Android in it, and CI
+runs its tests. Gated in `mic_gate`.
 
 **Declared time between polls:** 250 ms.
 
@@ -103,56 +120,59 @@ force.
 - The audio ring holds more samples than the app can use. If you pause for too
   long, the ring loses audio. The app resyncs to the present time. It does not
   feed a gap of unrelated audio to the recognizer.
-- The recognizer gets audio, but it makes no tokens. The app watches for this.
-  It makes one recovery attempt each ten seconds. After the last attempt, it
-  says that the decoder has failed. It does not loop a recovery that cannot
-  work.
+- The recognizer can stop. The app looks at this when it heard 8 seconds of voice and
+  got no sound for it. If the recognizer has no stream, or left 4 of those seconds
+  undecoded, it is broken: the app starts it again. The third time in a row, the app
+  tells you. If the recognizer did take the audio in, what it heard was no recitation,
+  and nothing is wrong.
+
+The app once measured this with the clock, and the clock also ran while you were
+silent. A pause of four seconds looked like a broken recognizer. The app then threw
+away the audio that had just come in, and began a new stream. That cut the first word
+after the pause. After three such pauses the app said that the engine had stopped. The
+logs of the 25 `#336` device records hold 26 of these. Gated in `two_witnesses`.
 
 ---
 
 ## Step 2 — Decode
 
-The app sends audio to a Zipformer speech model. The model writes phoneme
-symbols. The app keeps a list of those symbols, one entry per emission.
+The app sends audio to a speech model. The model writes phoneme symbols. The app
+keeps a list of those symbols, one entry per emission, with the place in the audio
+where each one began.
 
-The app recycles the model stream on each lock move. It keeps a tail of recent
-audio, and it replays that tail into the new stream. This bounds the list
-length, and it keeps the context across the move.
+The model is a choice, not a part of the app. `VoiceModel` describes a model as data:
+its files, how far ahead it listens, and how the text of the Quran is written in its
+sounds (`SpokenText`). `SherpaStream` runs any of them, behind the interface
+`Recogniser`. Three are described: the one the app was built on, and the two sizes of
+Tilawa v3, which the app can fetch itself. Nothing after this step knows which one is in
+use. `MAINTAINING.md` says how to add one. A record names its model.
 
-The re-fed tail is decoded and discarded. Its symbols are not new evidence: the
-old stream already logged that audio, and re-logging a second, mangled decode of
-it put 273 duplicate symbols over 35 moves into a 212-second record. The next
-ayah's arrival is recorded after the append, so the re-decoded tail cannot head
-the next window.
+A model that writes a letter and its vowel as two symbols can report the letter first.
+The app waits up to 0.4 seconds for the vowel, so that both arrive as one sound.
 
-Draining at the move only catches the tail tokens ready at that instant. The
-streaming encoder's lookahead emits the trailing ones on later polls, once fresh
-audio arrives. Measured on the #393 record: 1408 logged emissions against 1329
-from a raw replay, 154 device-only symbols over 29 moves, including a duplicate
-of `67:6`'s opening. Each new stream therefore keeps a timestamp cutoff at the
-re-fed tail duration minus one 40 ms frame; `withoutReplayedTail` drops every
-later token stamped below it. On the #393 audio a 42.5 s replay of the reset
-point gave 426 tokens against 423 for the reference with no duplicate block
-(threshold 1.44 kept the duplicate; 1.50 dropped a genuine `فِ`). Rejecting a
-re-decode removes knowledge, never adds it. Gated in
-`evidence_window_parity.py`.
+**The recognizer hears everything you say, once and in one piece.** It hears the present
+by what came just before. So the app does not begin a new stream while you speak, and it
+never drops audio that the microphone brought in. A new stream begins at a silence, and
+only when the old one holds 1,000 symbols, because a stream hands over its whole list at
+each poll. Only a reader who does not stop for 4,000 symbols gets one in mid-speech.
 
-Nothing you say is lost at a move. `reset()` keeps the audio that the old stream
-had not decoded (`online-stream.cc`: "we don't reset the feature extractor"). So
-the new stream hears that audio two times: first alone, then again at the end of
-the tail. The cutoff drops the first copy and keeps the second. A replay that
-makes a **new** stream at each move does not keep that audio. It loses about four
-sounds per move, which is what the offline replay in `STATUS.md` (17 December)
-lost: 1,130 symbols against 1,244. The phone logged 1,246. Do not use that replay
-as proof that the reset costs verdicts.
+This was different until 23 December. Each lock move began a new stream, in the middle
+of an ayah, and played the last 1.5 seconds into it again. The sounds of that replay had
+to be filtered out by time. A change of surah and a tapped ayah also emptied the
+microphone's buffer, and so did a pause of four seconds: about 0.14 seconds were cut out
+of the next word. With real recitation from two melodic reciters, 10 of 1,382 words said
+right were red with the old stream, and 2 with the new one, by the same rules.
 
 Each poll decodes everything that is ready. It used to decode one chunk. After a
 late poll the rest waited, and each colour behind it was late too.
 
 The app uses one counter for the symbols it has consumed. That counter is
-cleared each time the stream resets. Do not compare a count from one stream
-with a count from another stream. Do not clear that counter in `endSession`:
-a page jump clears the stream, and `endSession` runs on every jump.
+cleared where a stream begins (`streamBegins`), and nowhere else. Do not compare a
+count from one stream with a count from another stream.
+
+When you end a session, the recognizer still holds the last half second. The app feeds
+it silence and judges what comes out, and only then writes the record. Without that, a
+session that ended with the last word lost the last word.
 
 ### What can fail here
 
@@ -193,7 +213,59 @@ same sound out of 67:15.
 The second knows distance. Sounds before and after the ayah cost nothing. A short
 interruption is cheap. A leap costs more than one sound can earn, so a word is
 never finished with a sound from somewhere else. When a sound could be "wrong
-here" or "the start of the next word", the app takes it as not heard.
+here" or "the start of the next word", the app takes it as not heard. While an ayah
+is not finished, its unsaid words cost nothing either: they are not mistakes yet.
+
+### Two listeners
+
+The recognizer follows a whole recitation, and it mishears sounds. No rule can tell a
+misheard sound from a real slip by looking at the sounds, because they look the same.
+Six such rules were measured, and none was better than chance. So the app listens again.
+
+A word is doubtful when what the recognizer heard is none of the right ways to say it.
+`word_forms.txt` holds those ways for each word of the Quran: joined to what is around
+it, and stopped on. A long vowel is one sound there, so the length of a madd is never a
+mistake. The app takes the word out of the audio, with two sounds on either
+side, and gives it to a second, small model (`WordChecker`, Tilawa v5, 2.3 MB, in the
+app). That model knows nothing of what came before. It says how likely each sound is at
+each moment. The app then asks one question: which fits the audio better, the right word
+or what was heard? The rules are in `Witness` and `SecondListener`, plain Kotlin that CI
+tests.
+
+- The right word fits better: the word is `CORRECT`, if at least half of it was heard.
+- Something else fits better: the word can become `WRONG`. See the list below.
+- It is close, or the audio fits nothing well: `UNKNOWN`.
+
+A word is `WRONG` only when **all** of these are true:
+
+1. What was said fits the audio clearly better than each right way, and also better than
+   a right word whose first or last sound was too soft to hear. The worse the fit in
+   all, the more is asked.
+2. It resembles the word, or the words on both sides of it were heard right beside it.
+3. Enough was said after it, or you stopped. The word before it or after it was heard
+   whole and right beside it, or both were in part. A sound too many at its edge is not
+   the start of the next word.
+4. It does not come from the last 12 words: it is none of them, and with what follows it
+   is no piece of them either. Otherwise you went back to take up the meaning, and that is
+   no mistake. In 2:39 a reciter goes back from `ٱلنَّارِ` to `أُو۟لَٰٓئِكَ`, and the app still waits
+   for `هُمْ`: what it hears there is the first letter of `أُو۟لَٰٓئِكَ`.
+5. The lock has reached the ayah.
+6. What was heard is a mistake at all. The bounce of a last `ق ط ب ج د` can sound like a
+   vowel, and the first or last sound beside a silence can be lost. Neither is one.
+7. **The recognizer hears the word once more, from a place a little before, and finds the
+   same fault in it.** A slip is in the audio, and it comes out alike each time. What was
+   misheard comes out right the second time, or wrong in another way.
+8. The second listener finds fault with a letter that the recognizer did not hear right
+   either. When each of them doubts a different letter, both misheard. In 79:34, with a
+   madd of four seconds, one of them lost the madd and the other the `م` after it.
+
+Condition 7 costs 6% of the real mistakes that the others would report (3% with plain
+recitation, 21% with melodic). `STATUS.md`, last section, has what all of them together
+reach. The answers are also in the record, so a red can be argued with.
+
+The second listener works with whatever recognizer is in use, because it gets only audio
+and plain sounds. You can turn it off in Settings. Without it, or when it has no answer,
+the old rules below decide, and with it there but without an answer nothing turns red.
 
 ### The last sound of an ayah
 
@@ -212,6 +284,10 @@ ayat. The app cannot represent both realizations, and stopping is legal, so
 the app must not accuse at a mark.
 
 ### The three rules that protect you
+
+These are for a verdict that rests on the recognizer alone. The second listener needs
+none of them. Its sounds have no madd length and no qalqalah mark, `word_forms.txt` holds
+each word also as stopped on, and a soft first sound has its own condition above.
 
 **1. A word must be heard before it can be wrong, and the contradiction must be scored.**
 A word is WRONG only when the app heard at least 80% of that word's own units.
@@ -321,7 +397,7 @@ paint red, and never show up in hide mode.
 | `UNANCHORED_AUDIO` | No previous ayah anchors the window, so its leading audio cannot be attributed. |
 | `NO_AUDIO_WINDOW` | The engine had no audio for the word. |
 | `LOW_EVIDENCE` | The engine heard a contradiction, but it does not have enough evidence. |
-| `DECODER_STARVATION` | The audio stream reset before the engine heard the word. |
+| `DECODER_STARVATION` | The recognizer broke at this word, and the app started it again. |
 | `UNSUPPORTED_REALISATION` | Not in use. No code writes it. |
 
 Count advisories by their shape. A per-frame condition (a word with weak audio
@@ -403,13 +479,17 @@ session, and nothing after that was judged.
 
 So the app also asks where the voice is (`PhonemeMapper.locate`). It takes the
 last 32 sounds and finds their place in the ayat around the lock. The right place
-explains about nine sounds in ten. Another place explains about four.
+explains about nine sounds in ten. Another place explains about four. To keep the lock
+where it is, 12 sounds are enough: the first ayah of a passage may have no more.
 
 The lock moves there when all of these are true:
 
 - the place explains at least 70% of the sounds;
 - it explains them better than every other place, by at least 12 points. A phrase
   that the passage repeats has no lead, so it moves nothing;
+- to go more than one ayah back or two ahead, it explains them better than the text
+  around the lock by at least 25 points. 98:1 and 98:6 share thirty sounds, so one slip
+  in the first makes the second fit better;
 - three frames in a row agree;
 - you are not repeating one ayah on purpose.
 
@@ -664,6 +744,8 @@ The record holds:
 | Header | Start time, flush time, surahs, lock, generation, words-per-minute |
 | `counters` | Moves, reversals, polls, words evaluated, words judged, words with no window, empty windows, frames that failed (`frameErrors`, which must be 0), unjudgeable ayat |
 | `words` | Every word the archive holds, with its verdict. A WRONG word also carries `wu`: the fraction of its own units at which the contradiction began, 0..1000 — first unit 0, last unit 1000 on `"v":2` records; v1 records carry only the binary 0/1000, where 1000 means "past the first unit". Without that field the app cannot say WHY a word was accused, and it cannot be argued with. Newer builds also carry the kind split on a WRONG row: `wsub` units answered with a different sound, `wmiss` answered with nothing, of `wunits` own units — derived from the same traceback as the verdict, so the two cannot disagree (`mistake_kind_parity`). A CORRECT row that was earlier WRONG also carries `wa`, the acquittal's clock; `wt` stays the time of the accusation it withdrew. |
+| `model` | The recognizer that heard this session. Records from before 23 December do not have it: they were all made with the first one. |
+| `hd`, `rt`, `dw` | On a word that the second listener was asked about: what was said by its answer, the right way nearest to it, and how much better the first fits the audio than the second (×100). Below zero, the right one fits better. |
 | `ayahStatus` | Per-ayah counts, including `SKIPPED` and `CORRECT`, and `words`: how many words that ayah was expected to have. Without the denominator the report can only print a bare judged count, and "did I finish the scope" is a question only a denominator can answer. It excludes the verse-end marker, because the mushaf appends the ayah number to the last word and that is not a word anyone said — the live counter excludes it too, so the two can never disagree by one per ayah. |
 | `advisories` | The engine's notes, by kind and count |
 | `frames` | The policy state at each poll. Each row carries the surah (`s`) as well as the ayah, because ayah numbers repeat across a handoff; the report's pass read splits on both. |
@@ -773,10 +855,9 @@ handoff to the recogniser.** Three rules make it safe:
 
 1. **The recorder keeps running.** The loop keeps ticking and the ring keeps
    filling, which is what lets the session survive a pause at all.
-2. **The check sits above the starvation watchdog**, which is gated on
-   `fedThisFrame`. One line lower and a long pause would trip the `idleSec >= 4`
-   reset loop, stamp `DECODER_STARVATION`, and escalate to "Voice decoder stopped
-   responding" — manufacturing an engine fault out of the reciter's thumb.
+2. **The check sits above the recognizer.** What is said during a pause is not
+   judged, and it does not count as voice that got no answer. That count is what calls
+   a recognizer broken (Step 1).
 3. **`gateClosedFrames` is not incremented.** `endSession` reports it as
    `gateClosed`, where it means "the room was too quiet and the engine dropped
    it". Counting a deliberate pause there makes a report accuse the reader of a
@@ -867,15 +948,15 @@ is a fraction of.
 | The per-surah fold | Fixed in code. Not yet confirmed on a device. |
 | `noWindowWords` on long sessions | Back at 2,501 on the 1,428-second session. Open. |
 | The long jump skips an ayah | Replaced by following the voice. Simulated only; not confirmed on a device. |
-| Words the recognizer mishears | One wrong sound in a word that was said correctly still accuses. No rule in the alignment can tell it from a real slip: three were tried on 21 December and none did better than chance. This is now almost all of what is left. |
+| Words the recognizer mishears | Answered on 23 December by a second listener (Step 3). Not on a phone yet, and not with the first model: this project's computers do not have it. |
 | Page turns at a surah end | Code changed. Not confirmed on a device. |
 | The standing-word pointer | Since 21 December it is found in the text from the last sounds heard. Within one word of the voice 98% of the time, **simulated**. Not confirmed on a device. |
 | UI polish: text size, list order, RTL on live, search to text | Deferred. |
 
 The truth about the goal: the app keeps a clean lock, and it keeps an honest
-record. It does not yet keep an honest verdict on every word. On the phone the
-size of that failure is 152 accused words in six sessions, and the app cannot
-explain 108 of them. Do not report a corpus figure to a user as "accuracy" — it
+record. It does not yet have an honest verdict on every word, proven on a phone. The
+last measure there is from before the second listener: 152 accused words in six
+sessions, and the app cannot explain 108 of them. Do not report a corpus figure to a user as "accuracy" — it
 is the harness's count over its own window, not the phone's.
 
 ### A note on where those numbers come from
@@ -894,6 +975,14 @@ knows what was really said, and a verdict can be right or wrong. It does not hav
 speech model, and its errors are more even than real ones. Call its numbers
 **simulated**.
 
+And a fourth since 23 December: `engine/sim/run.sh listen`. It puts recordings of real
+recitation through the app's own microphone loop, view-model, recognizer and second
+listener. To know what a mistake looks like, it changes 15% of the words of the *text*
+and not of the audio: then the reciter is wrong, and the app must say so. Its
+recognizer is Tilawa v3 `lite`, not the model on your phone. Its reciters are
+professionals that this model was trained on, or ordinary readers without labels. Call
+its numbers **real recitation, desktop**.
+
 ---
 
 ## How to check the work
@@ -904,7 +993,7 @@ Run the gate:
 python3 engine/replay/run_checks.py
 ```
 
-It runs 52 checks. Every check must be shown able to fail. Break the thing that
+It runs 53 checks. Every check must be shown able to fail. Break the thing that
 a check measures, and see the check go red. A check that cannot fail measures
 nothing.
 
@@ -925,7 +1014,8 @@ nothing.
 | `record_flush_guard` | A record flushed for a session that never ran, or a header describing the previous session |
 | `dead_code` | A declaration, or a whole file, that nobody references |
 | `unused_imports` | An import that names a component that is not used |
-| `word_alignment_parity` | Ayat that get no word verdict, so the count cannot get worse |
+| `word_alignment_parity` | An ayah that gets no word verdict, a word judged by another word's sounds, or a letter of the mushaf text changed |
+| `two_witnesses` | A red that rests on one listener, on a guessed place or on one hearing; audio dropped or a stream changed while somebody speaks; a pause taken for a broken recognizer; two threads in one session |
 | `device_blame_parity` | A WRONG word with no recorded blame position, buckets that collapse, or emission times falling out of lockstep with the log |
 | `session_wav_parity` | The session WAV: a tee write inside the ring lock, a WAV opened after the crash-window flush or closed after the final one, a record's WAV that outlives its record, an orphan sweep that takes audio a record still names, and a lying WAV header, frame disagreement, or rate change that `wav_check` fails to catch |
 | `arrival_retention_parity` | Arrivals pruned tighter than the emission log they index, or a reader that invents a window |

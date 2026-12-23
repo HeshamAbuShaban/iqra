@@ -205,6 +205,8 @@ object PracticeLog {
          * never carries it.
          */
         val emissions: List<String> = emptyList(),
+        /** Which model heard them; see `VoiceModel`. Empty before models had names. */
+        val model: String = "",
         val emMs: List<Long> = emptyList(),
         /** Engine advisories from this session - things the engine noticed but would not decide. */
         val advisories: List<AdvisoryNote> = emptyList(),
@@ -251,6 +253,9 @@ object PracticeLog {
         val key: String, val st: String, val wu: Int? = null, val wt: Int? = null,
         val wa: Int? = null,
         val wsub: Int? = null, val wmiss: Int? = null, val wunits: Int? = null,
+        /** What was heard of it and the right form it was weighed against, in plain
+         *  sounds, when a second listener was asked about the word. */
+        val heard: String? = null, val right: String? = null,
     )
 
     /**
@@ -692,6 +697,8 @@ object PracticeLog {
                         wsub = if (w.has("wsub")) w.optInt("wsub") else null,
                         wmiss = if (w.has("wmiss")) w.optInt("wmiss") else null,
                         wunits = if (w.has("wunits")) w.optInt("wunits") else null,
+                        heard = if (w.has("hd")) w.optString("hd") else null,
+                        right = if (w.has("rt")) w.optString("rt") else null,
                     )
                 )
             }
@@ -721,6 +728,7 @@ object PracticeLog {
             audioFile = o.optString("audioFile", "").ifEmpty { null },
             audioStartMs = o.optLong("audioStartMs", 0L),
             audioSamples = o.optLong("audioSamples", 0L),
+            model = o.optString("model"),
             emissions = run {
                 val arr = o.optJSONArray("emissions") ?: org.json.JSONArray()
                 List(arr.length()) { i -> arr.optString(i) }

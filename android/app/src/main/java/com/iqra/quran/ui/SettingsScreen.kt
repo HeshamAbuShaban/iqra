@@ -105,6 +105,7 @@ fun SettingsScreen(
     val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
 
     var confirmClear by remember { mutableStateOf(false) }
+    var showLicences by remember { mutableStateOf(false) }
     val log = remember(tick) { PracticeLog.load(ctx) }
     // Same write-then-reread pattern as `tick`, for the audio prefs in their
     // own store: the getters below are keyed on this, and each control bumps
@@ -251,6 +252,21 @@ SwitchRow(
             // list of things it cannot see.
             // ----------------------------------------------------------------
             SettingsSection(stringResource(R.string.settings_section_recognition), "recognition", offsets) {
+                Text(stringResource(R.string.voice_title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(R.string.voice_subtitle),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                )
+                VoiceChooser()
+                SettingDivider()
+                SwitchRow(
+                    title = stringResource(R.string.settings_second_title),
+                    subtitle = stringResource(R.string.settings_second_subtitle),
+                    checked = remember(tick) { ReaderPrefs.listenTwice(ctx) },
+                    onChange = { ReaderPrefs.setListenTwice(ctx, it) },
+                )
+                SettingDivider()
                 Card(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     colors = CardDefaults.cardColors(
@@ -502,7 +518,7 @@ SwitchRow(
             }
 
             SettingsSection(stringResource(R.string.settings_section_your_data), "data", offsets) {
-                val statuses = remember { AssetPaths.allStatuses(ctx) }
+                val statuses = remember(tick) { AssetPaths.allStatuses(ctx) }
                 val missing = statuses.filter { !it.present }
                 val presentBytes = statuses.filter { it.present }.sumOf { it.actualBytes }
 
@@ -676,11 +692,37 @@ SwitchRow(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
+                TextButton(onClick = { showLicences = true }) {
+                    Text(stringResource(R.string.settings_licences), fontSize = 14.sp)
+                }
             }
 
             Spacer(Modifier.height(32.dp))
             }
         }
+    }
+
+    if (showLicences) {
+        val text = remember { ctx.assets.open("licences.txt").bufferedReader().use { it.readText() } }
+        AlertDialog(
+            onDismissRequest = { showLicences = false },
+            title = { Text(stringResource(R.string.settings_licences)) },
+            // English and Latin throughout, whichever way the screen reads.
+            text = {
+                Text(
+                    text,
+                    fontSize = 12.sp,
+                    style = androidx.compose.ui.text.TextStyle(
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Ltr,
+                    ),
+                    textAlign = TextAlign.Left,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showLicences = false }) { Text(stringResource(R.string.action_close)) }
+            },
+        )
     }
 
     if (confirmClear) {

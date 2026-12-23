@@ -134,6 +134,9 @@
     <string name="report_blame_half2">blamed in the word\'s second half</string>
     <string name="report_mistake_shape">%1$s of %2$s units said with a different sound, %3$s never said.</string>
     <string name="report_mistake_shape_clean">%1$s of %2$s units said with a different sound, none went unheard.</string>
+    <string name="report_slip_other">Heard “%1$s” where the text has “%2$s”</string>
+    <string name="report_slip_missing">“%1$s” was not heard</string>
+    <string name="report_slip_added">“%1$s” was added</string>
     <string name="report_heard">heard\ </string>
     <string name="report_stop_clip">Stop the clip</string>
     <string name="report_hear_clip">Hear the audio before this verdict</string>

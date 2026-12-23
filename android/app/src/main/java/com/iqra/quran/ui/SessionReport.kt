@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iqra.quran.data.PracticeLog
 import com.iqra.quran.data.QuranData
+import com.iqra.quran.ml.slips
 import com.iqra.quran.ui.theme.AccuracyRing
 import com.iqra.quran.ui.theme.AyahStrip
 import com.iqra.quran.ui.theme.CompareBars
@@ -1695,7 +1696,22 @@ private fun WordEvidence(
                 modifier = Modifier.padding(top = 3.dp),
             )
         }
-        if (isWrong) {
+        // What was said instead, where two listeners agree on it. That is the thing a
+        // reciter wants to know; where in the word the blame fell is for want of it.
+        if (isWrong && row.heard != null && row.right != null) {
+            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (slip in remember(row) { slips(row.heard, row.right) }.take(3)) {
+                    Text(
+                        when {
+                            slip.said.isEmpty() -> stringResource(R.string.report_slip_missing, slip.text)
+                            slip.text.isEmpty() -> stringResource(R.string.report_slip_added, slip.said)
+                            else -> stringResource(R.string.report_slip_other, slip.said, slip.text)
+                        },
+                        fontSize = 15.sp, color = c.ink,
+                    )
+                }
+            }
+        } else if (isWrong) {
             if (row.wu != null) {
                 Text(
                     when {

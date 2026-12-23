@@ -422,16 +422,10 @@ fun EngineConsoleScreen(
                                     // report (fresh process) loads it here. All
                                     // idempotent, none start a stream.
                                     val app = ctx.applicationContext
-                                    com.iqra.quran.ml.PhonemeMapper.ensureTable(
-                                        com.iqra.quran.data.AssetPaths.file(app, "ordered_quran_phonemes.json"))
-                                    runCatching {
-                                        com.iqra.quran.ml.PhonemeMapper.ensureWordTable(
-                                            app.assets.open("word_aligned_phonemes.json"))
-                                    }
-                                    com.iqra.quran.ml.PhonemeMapper.ensureUnits(
-                                        com.iqra.quran.data.AssetPaths.file(app, "tokens.txt"))
+                                    val text = com.iqra.quran.ml.VoiceModel.of(rec.model).text
+                                    if (!text.load { app.assets.open(it) }) return@runCatching null
                                     val exp = com.iqra.quran.ml.PhonemeMapper.expected(
-                                        parts[0].toInt(), parts[1].toInt())
+                                        parts[0].toInt(), parts[1].toInt(), text)
                                     if (exp == null) null else {
                                         val wtMs = (row?.wt ?: 0).toLong()
                                         val heardSlice = rec.emissions

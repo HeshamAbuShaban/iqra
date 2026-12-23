@@ -134,6 +134,9 @@
     <string name="report_blame_half2">وقع الخطأ في النصف الثاني من الكلمة</string>
     <string name="report_mistake_shape">نُطقت %1$s وحدات من أصل %2$s بصوت مختلف، ولم تُسمع %3$s.</string>
     <string name="report_mistake_shape_clean">نُطقت %1$s وحدات من أصل %2$s بصوت مختلف، ولم يسقط منها شيء.</string>
+    <string name="report_slip_other">سُمِع «%1$s» والنصّ «%2$s»</string>
+    <string name="report_slip_missing">لم يُسمَع «%1$s»</string>
+    <string name="report_slip_added">زِيد «%1$s»</string>
     <string name="report_heard">سُمِع:\ </string>
     <string name="report_stop_clip">إيقاف المقطع</string>
     <string name="report_hear_clip">استمع إلى الصوت الذي سبق هذا الحكم</string>

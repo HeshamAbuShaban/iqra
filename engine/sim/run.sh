@@ -35,6 +35,7 @@ fi
 
 home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
-"$JAVA" -Xmx1200m -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 ${SIM_OPTS:-} \
+"$JAVA" -Xmx1200m -XX:-OmitStackTraceInFastThrow -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 ${SIM_OPTS:-} \
+  ${SIM_PYTHON:+-Dsim.python="$SIM_PYTHON" -Dsim.ear="$here/ear.py"} ${SIM_MODELS:+-Dsim.models="$SIM_MODELS"} \
   -Dsim.home="$home" -Dsim.assets="$app/assets" -Dsim.records="$root/dashboard/records" \
   -cp "$engine:$phone:$fakes:$APP_CLASSES:$LIBS" MainKt "$@"
