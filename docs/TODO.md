@@ -3,7 +3,32 @@
 Canonical backlog for the recognition work. Update at commit boundaries;
 check items only when the shipped code proves them.
 
+## Where this sits — 23 December
+
+A doubtful word is heard twice before it turns red, the audio is never cut, and the
+recognizer is a choice (`docs/STATUS.md`, last section). None of it has been on a phone.
+In order:
+
+1. **One session on the phone with three slips made on purpose** (`docs/DEVICE_TESTS.md`,
+   item 5). Then the same page with the small Tilawa engine (item 6).
+2. **Real slips.** Every mistake the engine was scored on is a change in the text. Ten
+   minutes of a learner, with each slip written down, would say more than all of it. Then
+   the open question can be settled too: may a word count as right when the checker is
+   unsure and the recognizer hears it right the second time? (About half of the undecided
+   words.)
+3. **The first engine under the same test.** `engine/sim listen` needs its weights, and
+   its licence decides what may be published about it.
+4. **A plan that knows more than mistakes** (`docs/CORE_GAPS.md`): what is due, what was
+   never recited, what was peeked at in hide mode.
+5. The reader's long-press sheet: a range cannot be chosen while it is open, Share and
+   Copy take one ayah, and a chosen ayah is not marked. The rendering is frozen, so this
+   waits for its owner.
+6. `engine/sim check` in CI. It needs the app's classes from the Gradle build.
+
 ## Where this sits — 21 December
+
+*Item 1 is still to do. Item 3 is done: 27 of those openings were not judged, and now all
+are.*
 
 The lock follows the voice, verdicts come from an alignment that knows distance, and the
 history is a sum over sessions (`docs/STATUS.md`, last section). None of it has been on a

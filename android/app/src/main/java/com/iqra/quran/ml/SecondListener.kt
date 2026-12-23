@@ -158,7 +158,9 @@ class Doubt(
     }
 
     /** The part of [read] that stands where the word does, between its neighbours. */
-    internal fun inPlace(read: String): String {
+    internal fun inPlace(read: String): String = read.substring(placeIn(read))
+
+    internal fun placeIn(read: String): IntRange {
         val text = before + nearest + after
         // The fewest changes that turn the text into some stretch of what was read.
         val t = Array(text.length + 1) { i -> IntArray(read.length + 1) { if (i == 0) 0 else i } }
@@ -166,7 +168,7 @@ class Doubt(
             t[i][j] = minOf(t[i - 1][j - 1] + if (text[i - 1] == read[j - 1]) 0 else 1, t[i - 1][j] + 1, t[i][j - 1] + 1)
         }
         var i = text.length
-        var j = read.indices.map { it + 1 }.minByOrNull { t[i][it] } ?: return ""
+        var j = read.indices.map { it + 1 }.minByOrNull { t[i][it] } ?: return 0 until 0
         if (after.isEmpty()) j = read.length
         fun paired() = i > 0 && j > 0 && t[i][j] == t[i - 1][j - 1] + if (text[i - 1] == read[j - 1]) 0 else 1
         fun added() = j > 0 && t[i][j] == t[i][j - 1] + 1
@@ -177,7 +179,7 @@ class Doubt(
             if (paired()) { i--; j-- } else if (added()) j-- else i--
         }
         while (!paired() && added()) j--
-        return read.substring(if (before.isEmpty()) 0 else j, maxOf(to, j))
+        return (if (before.isEmpty()) 0 else j) until maxOf(to, j)
     }
 
     companion object {

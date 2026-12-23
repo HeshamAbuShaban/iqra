@@ -192,6 +192,8 @@ fun HomeScreen(
             }
         }
 
+        NoVoiceYet(onChoose = onSettings)
+
         // One search field for both surah names and ayah text.
         var q by remember { mutableStateOf("") }
         val focus = LocalFocusManager.current

@@ -36,7 +36,7 @@ and none of them was reachable by a token corpus.
 | False WRONG colouring | `WRONG_MIN_HEARD = 0.80` | 1454 → 876 WRONG on 20 Al-Baqarah surahs |
 | Conjunction waw accused at the table's other length | `PhonemeMapper.align` post-pass / `word_verdicts.align` | corpus 37 short surahs: WRONG 21→13, CORRECT 2,214→2,224; phone windows: 10 WRONG→CORRECT, 17 UNKNOWN→CORRECT, 0 new WRONG; `waw_conj_parity` |
 | Recogniser confidence was unreadable | `engine/replay/ctc_frames.py` | exact token parity 44/44 on 112.raw and 67/67 on 103.raw; 1258/1260 symbols on a 212 s session, the 2 misses are near-ties; `ctc_parity` (measurement tool, not yet a verdict input) |
-| 66% of the Quran silently uncoloured | word-aligned table, flat-identical units | `word_alignment_parity`, 31/6236 |
+| 66% of the Quran silently uncoloured | word-aligned table, flat-identical units; the last 31 ayat on 23 December | `word_alignment_parity`, 6236/6236 |
 | Stall invisible in every metric | `trailing_stall_sec`, `TraceResult.stuck` | surah 55's 99 s was scored "no stalls" |
 | Handoff never executed by any test | `handoff_boundary.py` | `lock_trace.py:61` said so for months |
 | Harness never drained the tail backlog | `simulate()` drain | 11 surahs repaired |
@@ -3113,6 +3113,10 @@ inventing accusations on device-CORRECT words (33 vs 41) and moving others to
 UNKNOWN/SKIPPED. Removing resets is not a fix; a longer tail is a candidate
 that needs a device A/B, not a shipped policy.
 
+*(23 December: this was wrong. The replay fed a stream that lost what the phone keeps.
+With real recitation through the app's own code, the resets were the largest source of
+false accusations. They are gone; see the last section.)*
+
 ## Frequent word accusations: inconsistent across takes (17 December)
 
 A dossier over 38 deduplicated device records (`#336` 25, `#384` 11, `#393`,
@@ -3227,6 +3231,9 @@ audio it has not decoded; a new stream does not have it. The replay "throws away
 stream", so its losses are its own. That two of its verdicts matched the phone's does not
 show that the reset caused them.
 
+*(23 December: the replay is still no evidence, but the resets did cause false
+accusations, for another reason. See the last section.)*
+
 ### Also fixed
 
 A start that fails, a refused microphone and a pause that outlived its session; the
@@ -3235,3 +3242,127 @@ reference reciter judged as the reader; deleting one session deleting most of th
 the report; a corrected word turning red again; a turn back to an earlier surah arming the
 next one; a repeat of a short ayah never counted; a long-press range that threw; the Live
 screen reading "Listening" while nothing listened; recordings in the cloud backup.
+
+## Heard twice, in one piece (23 December)
+
+The first look at the engine with real voices. `engine/sim listen` plays recitation from
+files through the app's own view-model, with the real recognizer, speech detector and
+word checker. The reciters make no mistakes, so 15% of the words are changed in the
+*text*, and the reciter is then wrong at places we know. Numbers here are from a
+**desktop** with real audio. Nothing below has been on a phone.
+
+The recognizer in these runs is `tilawa-v3-lite`. The gated model that is still the
+app's default could not be had here, so its numbers are not known.
+
+### What was wrong
+
+1. **The app cut its own audio.** Each lock move began a new stream in the middle of an
+   ayah, and played the last 1.5 seconds into it again. A model that hears the present by
+   what came before then misheard the words around the cut. In one surah of Al-Husary this
+   happened ten times.
+2. **A pause looked like a broken recognizer.** After four seconds without a sound the app
+   threw away what had just come in and began again: 0.14 seconds were cut from the next
+   word. After three such pauses it could say that the engine had stopped. The logs of the
+   25 `#336` records hold 26 of these. In one of them the app gave the engine up, and
+   sounds arrived for 13 more seconds.
+3. **One listener cannot tell a slip from a mishearing.** By the sounds alone they are the
+   same. So the rules that protect the reciter let four wrong letters in five pass, and
+   still accused right words.
+4. **The table of sounds divided 61 ayat wrongly.** In 31 of them 129 words were never
+   judged. In the other 30, 365 words were judged by the sounds of their neighbours.
+5. **`mushaf.json` had three misprints** (5:52:12, 11:13:3, 80:25:1), corrected against
+   Tanzil's text.
+6. **Two threads wrote one record.** A session ended while a poll was at work could keep
+   the record from half a minute before.
+
+### What changed
+
+- One stream hears the whole session. A new one begins only in a silence, and only when
+  the old one is long.
+- A word that was not heard right is put to a second model (Tilawa v5, 2.3 MB, in the
+  app). Nothing turns red unless the second model, and the first one in a second hearing
+  that starts elsewhere, find the same fault. `docs/CORE_LOGIC.md`, "Two listeners".
+- `word_forms.txt` holds each right way to say each word: joined, and stopped on.
+- The recognizer is a choice (`VoiceModel`). The two sizes of Tilawa v3 can be fetched in
+  Settings. The app's own model stays the default.
+
+### The numbers
+
+The reciters are eight published ones, six of them plain (murattal) and two melodic
+(mujawwad): surahs 1, 87 and 93 to 114 by six of them, and fifteen surahs by each of the
+other two.
+
+| | said right | `CORRECT` | `UNKNOWN` | `WRONG` | red, then taken back | mistakes | called `WRONG` | called `CORRECT` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Plain, before | 5,041 | 97.6% | 2.1% | 16 | 15 | 674 | 72% | 1.8% |
+| Plain, now | 5,041 | 98.5% | 1.5% | **0** | **0** | 674 | 73% | 1.3% |
+| Melodic, before | 1,382 | 91.4% | 7.5% | 10 | 1 | 190 | 41% | 6.3% |
+| Melodic, now | 1,382 | 91.2% | 8.3% | **0** | **0** | 190 | 33% | 3.7% |
+
+"Before" is not the last build. It already asks the second model, and its table is
+repaired; what differs is the stream and the last conditions for a red. With one listener
+alone, on much the same recitation (6,401 words), 19 were `WRONG`, 5% of 313 mistakes
+were caught, and 15% of them were called `CORRECT`.
+
+The rules were made on these recordings. So here are others: 2:1-49, 36 and 55 by one
+reciter, 19 and 18:1-39 by another, and 67 by six.
+
+| | said right | `CORRECT` | `UNKNOWN` | `WRONG` | red, then taken back | mistakes | called `WRONG` | called `CORRECT` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Plain, 97 minutes | 3,922 | 99.3% | 0.7% | **0** | 1 | 787 | 73% | 1.0% |
+| Melodic, 29 minutes | 542 | 94.6% | 5.4% | **0** | 1 | 124 | 41% | 4.0% |
+
+One rule was widened after the first run of these: two words were red for a second or two
+because the reciter had gone back, and now they are not. `WRONG` was 0 before that too.
+The two that are left stand next to a word that was changed in the text.
+
+By kind, plain and held out: a letter more in the text 89% caught, another vowel 81%, a
+long vowel for a short one 79%, another letter 72%, another word 43% and 12% shown as left
+out.
+
+Ordinary readers, held out: 138 clips from phones in which a Libyan reads 83:1-3, 1,794
+words. 97.6% are `CORRECT`, 2.3% `UNKNOWN`, one is `WRONG` and one `SKIPPED`. Nobody has
+labelled them. The larger model, on the untouched files, hears both as the app does.
+
+Published recitations were part of what Tilawa was trained on, and these are among them.
+Expect less from a voice it does not know, and from a noisy room.
+
+### Tried, and not shipped
+
+- *The two hearings must share one changed sound*, or *give the very same word*. The
+  first left a false red and lost 12 of 371 mistakes, the second lost 72.
+- *Count only changes that the recognizer heard too in the checker's answer.* It left
+  both false reds of the melodic reciters and cost 7 of 76 mistakes.
+- *Higher thresholds for the checker alone.* They lose more mistakes than false reds.
+- *More than 5.5 seconds for the checker.* It was trained on less than four, and then
+  called 2 of 7 right words wrong.
+- *`CORRECT` when the checker is unsure and the second hearing hears the word right.* It
+  would settle 51 of 115 undecided words, and no changed word. But the changes are in the
+  text: the reciter said what the mushaf has. A model that knows the mushaf may hear a
+  real slip as the right word, and these recordings cannot show that. It needs recordings
+  of real mistakes.
+- *The sounds of Tilawa's text in the first model's table.* That table must hold what
+  that model reports, and it reports other marks.
+
+### Not known
+
+- What the second hearing costs on a phone. In the 25 `#336` records a poll worked for 30
+  to 70 ms on 0.3 seconds of audio, so the four to seven seconds of a second hearing may
+  take half a second. The app does it for one word in a poll, and for the rest in the
+  next ones or in a silence. The checker takes at most three words in a poll.
+- How it does with real slips. Every mistake above is a change in the text. A set of
+  recordings with labelled mistakes would answer it (`QuranMB` is one, and gated).
+- How the default model does in any of this.
+
+### Also fixed
+
+A test that did not notice its last word until somebody spoke again; a scan of every
+verdict for every ayah at each poll; the history read from the disk at each step of a
+slider in Settings; a first screen that did not say that there is nothing to listen with.
+
+A word doubted because the reader went on into the next ayah without stopping; nine words
+whose expected sounds end in a way that nobody says (88:4:3); an exception in every poll
+of an ayah whose first words were not heard, which left the ayah unjudged for that poll;
+the diagnostics that never showed "speech"; `word_alignment_parity`, which could not
+fail; a download of a model that began again from nothing, and was never checked;
+`quran.json`, now checked against its SHA-256 before a build uses it.

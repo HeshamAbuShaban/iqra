@@ -118,6 +118,7 @@ class SecondListenerTest {
         assertEquals("one too many", setOf(1, 2), Doubt.changed(right, "جaهaلaنaمa"))
         assertEquals("one too many before it", setOf(-1, 0), Doubt.changed(right, "وaجaهaنaمa"))
         assertEquals("a long vowel cut short", setOf(0), Doubt.changed("قAلa", "قaلa"))
+        assertEquals("one lost and one too many leave the rest", setOf(0, 2, 3), Doubt.changed("قaدaمa", "دaمaرi"))
     }
 
     @Test

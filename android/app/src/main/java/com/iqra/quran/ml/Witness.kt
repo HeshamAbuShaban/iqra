@@ -48,6 +48,10 @@ class Witness(private val again: (FloatArray) -> List<String>?, private val list
     /** Words put to the listener since [newRound]: each costs a few hundredths of a second. */
     private var round = 0
 
+    /** Words the recogniser heard again since then. That is seconds of audio, and on a
+     *  phone about half a second of work, in which nothing else is judged. */
+    private var hearings = 0
+
     val present get() = listener() != null
 
     fun remember(audio: FloatArray) {
@@ -59,6 +63,7 @@ class Witness(private val again: (FloatArray) -> List<String>?, private val list
 
     fun newRound() {
         round = 0
+        hearings = 0
     }
 
     private fun cut(from: Long, to: Long): FloatArray? {
@@ -87,7 +92,7 @@ class Witness(private val again: (FloatArray) -> List<String>?, private val list
             if (earlier.any { ways ->
                     ways.any { it == said || said.length >= 5 && slip > 1 && Doubt.distance(it, said) == 1 }
                 }) return true
-            val piece = (said + follows).take(maxOf(said.length + 2, PIECE + 1))
+            val piece = (said + follows).take(maxOf(said.length, PIECE + 1))
             return said.isNotEmpty() && piece.length >= PIECE && piece in passage
         }
     }
@@ -112,12 +117,17 @@ class Witness(private val again: (FloatArray) -> List<String>?, private val list
         val it = known ?: put(w, sounds, at, place, word, listener, start, silent).also { asked[w.key] = it }
         if (it.opinion.answer != Answer.WRONG) return it.opinion
         // Right is said at once, and wrong only when nothing speaks against it.
+        val follows = plainOf(sounds.subList(last + 1, minOf(last + 1 + AROUND, sounds.size)))
         return when {
-            wentBack(w, word, it.opinion.said, plainOf(sounds.subList(last + 1, minOf(last + 1 + AROUND, sounds.size)))) ->
-                it.opinion.but(Answer.UNSURE)
+            // Going back a few words to take up the meaning. The app still waits for the
+            // next word then, and takes something from before for it. In 2:39 whoever goes
+            // back to أُو۟لَٰٓئِكَ أَصْحَٰبُ ٱلنَّارِ has said the first letter of that where هُمْ was next.
+            // Each of the two who listened may have heard it better.
+            w.before(word, follows) || w.before(it.opinion.said, follows) -> it.opinion.but(Answer.UNSURE)
             !certain(place, it.opinion, w.right, silent) -> it.opinion.but(Answer.WAIT)
+            it.stands == null && !silent && hearings > 0 -> it.opinion.but(Answer.WAIT)
             else -> {
-                val stands = it.stands ?: hearAgain(sounds, at, place, start, it.doubt, it.opinion.said)
+                val stands = it.stands ?: hearAgain(w, sounds, at, place, start, it.doubt, it.opinion.said)
                 it.stands = stands
                 if (stands) it.opinion else it.opinion.but(Answer.UNSURE)
             }
@@ -125,15 +135,6 @@ class Witness(private val again: (FloatArray) -> List<String>?, private val list
     }
 
     private fun Opinion.but(answer: Answer) = Opinion(answer, said, right, weight)
-
-    /**
-     * Did the reciter go back a few words to take up the meaning? The app still waits for
-     * the next word then, and takes something from before for it. In 2:39 whoever goes back
-     * to أُو۟لَٰٓئِكَ أَصْحَٰبُ ٱلنَّارِ has said the first letter of that where هُمْ was next. Either
-     * of the two who listened may have heard it better: the [word], or what was [said].
-     */
-    private fun wentBack(w: Word, word: String, said: String, follows: String) =
-        w.before(word, follows) || w.before(said, follows)
 
     /** Is this where the word was said, and all of what was said is its own? */
     private fun certain(place: Place, o: Opinion, right: List<String>, silent: Boolean): Boolean {
@@ -204,8 +205,9 @@ class Witness(private val again: (FloatArray) -> List<String>?, private val list
      * had lost the madd and the other the meem after it: two mishearings of a right word.
      */
     private fun hearAgain(
-        sounds: List<String>, at: (Int) -> Long, place: Place, start: Long, asked: Doubt, said: String,
+        w: Word, sounds: List<String>, at: (Int) -> Long, place: Place, start: Long, asked: Doubt, said: String,
     ): Boolean {
+        hearings++
         val first = place.sounds.first
         val last = place.sounds.last
         var b = first
@@ -216,10 +218,11 @@ class Witness(private val again: (FloatArray) -> List<String>?, private val list
         val read = plainOf(again(audio) ?: return false)
         val word = asked.heard
         val right = asked.nearest
-        val heard = Doubt(
+        val found = Doubt(
             word, asked.right, plainOf(sounds.subList(maxOf(b, first - AROUND), first)), plainOf(sounds.subList(last + 1, e + 1)),
-        ).inPlace(read)
-        if (!asked.isFault(heard)) return false
+        ).placeIn(read)
+        val heard = read.substring(found)
+        if (!asked.isFault(heard) || w.before(heard, read.substring(found.last + 1))) return false
         if (word.isEmpty()) return true
         val faults = Doubt.differences(right, word) + Doubt.differences(right, said)
         return Doubt.differences(right, heard).any { it in faults } &&
