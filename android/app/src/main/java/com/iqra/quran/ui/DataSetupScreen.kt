@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.sp
 import com.iqra.quran.R
 import com.iqra.quran.data.AssetPaths
 import com.iqra.quran.data.DataFetcher
+import com.iqra.quran.ml.VoiceModel
 import com.iqra.quran.ui.theme.LocalIqraColors
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 /**
@@ -62,7 +64,9 @@ import kotlinx.coroutines.launch
 fun DataSetupScreen(onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var statuses by remember { mutableStateOf(AssetPaths.allStatuses(ctx)) }
+    // A download that finishes, or another engine chosen, moves the tick.
+    val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
+    var statuses by remember(tick) { mutableStateOf(AssetPaths.allStatuses(ctx)) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf("") }
     var permGranted by remember { mutableStateOf(false) }
@@ -70,11 +74,11 @@ fun DataSetupScreen(onDone: () -> Unit) {
     LaunchedEffect(Unit) {
         permGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
             android.os.Environment.isExternalStorageManager()
-        statuses = AssetPaths.allStatuses(ctx)
     }
 
     val cs = MaterialTheme.colorScheme
     val gate = statuses.firstOrNull { !it.present && it.spec.kind == AssetPaths.Kind.GATED }
+    val nothingToHearWith = statuses.any { !it.present && it.spec.kind != AssetPaths.Kind.FETCHABLE }
     val downloadFailedMsg = stringResource(R.string.setup_download_failed)
 
     Column(
@@ -163,6 +167,21 @@ fun DataSetupScreen(onDone: () -> Unit) {
                     stringResource(R.string.setup_gate_text, AssetPaths.sharedRoot().absolutePath),
                     fontSize = 12.sp, color = cs.onSurface.copy(alpha = 0.75f)
                 )
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
+        // The one thing that kept a newcomer out: a model that cannot be downloaded. One
+        // that can is offered in the same place.
+        if (nothingToHearWith) {
+            Card2(cs) {
+                Text(stringResource(R.string.setup_free_title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.setup_free_text),
+                    fontSize = 12.sp, color = cs.onSurface.copy(alpha = 0.75f)
+                )
+                VoiceChooser(VoiceModel.all.filter { it.source != null })
             }
             Spacer(Modifier.height(14.dp))
         }

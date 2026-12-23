@@ -59,7 +59,7 @@ a user saw.
 
 ## The gate contract
 
-`engine/replay/run_checks.py` is the **only** source of truth. It runs 52 checks.
+`engine/replay/run_checks.py` is the **only** source of truth. It runs 53 checks.
 
 **Every check must be proven able to fail before its result is believed.** This
 is not a formality. Three checks were green while unable to report failure:
@@ -85,7 +85,7 @@ To add or trust a check:
 Run it: `engine/.venv-replay/bin/python engine/replay/run_checks.py`.
 Add `--only <name>` for one check. Some need token dumps under `engine/corpus/out/`.
 
-**52 checks.** A check that cannot fail measures nothing — see the failure
+**53 checks.** A check that cannot fail measures nothing — see the failure
 section below before trusting any of them.
 
 ## The failure that cost the most time
@@ -230,7 +230,12 @@ Research, survey and audit delegate well; judgement does not.
 ```
 android/app/src/main/java/com/iqra/quran/
   ml/PhonemeMapper.kt        the DP, the verdict rule. The heart.
-  ml/SherpaZipformer.kt      the recogniser wrapper (sherpa-onnx)
+  ml/Recogniser.kt           what the app may ask of a recogniser
+  ml/VoiceModel.kt           the models it can listen with, as data
+  ml/SherpaStream.kt         runs one of them (sherpa-onnx)
+  ml/SpokenText.kt           the text of the Quran in a model's own sounds
+  ml/SecondListener.kt       a doubtful word, put to a second model
+  ml/Witness.kt              which words are put to it, and what follows from the answer
   ml/SherpaVad.kt            voice activity detection, 250 ms feed poll
   ml/UnitAligner.kt          DP extracted for CI
   ui/PracticeViewModel.kt    lock policy, evidence windows, session records

@@ -44,7 +44,7 @@ A word the engine could not hear is counted as unheard, never as zero.
 
 50 passed, 0 failed, 0 skipped in 234s on 16 December 2026.
 
-- 52 checks: 44 run anywhere, 8 need the gated dumps.
+- 53 checks: 45 run anywhere, 8 need the gated dumps.
 - 31 mutations across 4 checks.
 
 | Surface | Checks | Mutants |

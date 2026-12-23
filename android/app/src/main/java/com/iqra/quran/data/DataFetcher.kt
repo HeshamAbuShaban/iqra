@@ -1,16 +1,21 @@
 package com.iqra.quran.data
 
 import android.content.Context
+import com.iqra.quran.ml.VoiceModel
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
  * Fetches the freely redistributable data files straight from their original
- * sources when they are missing. The acoustic model is gated upstream and is
- * deliberately NOT here - the user supplies that one by USB.
+ * sources when they are missing. The app's first voice model is gated upstream and is
+ * deliberately NOT here - the user supplies that one by USB. A model that may be
+ * redistributed is fetched by [fetchVoice].
  *
  * Downloads land in a .part file and are moved into place only on success, so an
  * interrupted transfer can never leave a truncated file that later looks valid.
@@ -40,7 +45,6 @@ object DataFetcher {
             download(spec.key, spec.fetchUrl, dest) { bytes ->
                 onProgress(Progress(done, total, spec.key, bytes, spec.bytes))
             }
-            AssetPaths.writeManifest(context, mapOf(spec.key to dest))
             done++
         }
 
@@ -54,43 +58,79 @@ object DataFetcher {
                     onProgress(Progress(total, total, "page %03d/%d".format(p, AssetPaths.PAGE_COUNT), bytes, 0))
                 }
             }
-            AssetPaths.writeManifest(context, emptyMap())
         }
     }
 
-    private fun download(
+    /**
+     * Fetch a voice model that may be redistributed, and make it ready to listen with.
+     *
+     * [onBytes] is told how much has arrived. Cancelling keeps what did, and the next
+     * call goes on from there.
+     */
+    suspend fun fetchVoice(context: Context, model: VoiceModel, onBytes: (Long) -> Unit) = withContext(Dispatchers.IO) {
+        val source = checkNotNull(model.source) { "${model.id} cannot be fetched" }
+        val (weights, tokens) = model.files(context)
+        val fetched = File(weights.parentFile, weights.name + ".fetched")
+        download(model.id, source.url, fetched, source.sha256) {
+            ensureActive()
+            onBytes(it)
+        }
+        // Built beside its place and moved there whole: a model half written would be
+        // found, loaded, and take the app down with it.
+        val packed = File(weights.parentFile, weights.name + ".packed")
+        model.install(fetched, packed, tokens)
+        check(packed.renameTo(weights)) { "could not keep $weights" }
+        fetched.delete()
+    }
+
+    /**
+     * Bring [url] to [dest]. With [sha256] the file is checked before it counts, and a
+     * transfer that broke off goes on where it stopped; without it there is no way to
+     * know that the two halves belong together, so it starts again.
+     */
+    internal fun download(
         label: String,
         url: String?,
         dest: File,
+        sha256: String? = null,
         onBytes: (Long) -> Unit,
     ) {
         if (url == null) return
         dest.parentFile?.mkdirs()
         val part = File(dest.parentFile, dest.name + ".part")
+        var got = if (sha256 != null && part.isFile) part.length() else 0L
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
             readTimeout = 60_000
             instanceFollowRedirects = true
+            if (got > 0L) setRequestProperty("Range", "bytes=$got-")
         }
         try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("HTTP ${conn.responseCode} for $label")
-            }
-            val total = conn.contentLengthLong
-            var got = 0L
-            conn.inputStream.use { ins ->
-                part.outputStream().use { outs ->
-                    val buf = ByteArray(1 shl 16)
-                    while (true) {
-                        val n = ins.read(buf)
-                        if (n <= 0) break
-                        outs.write(buf, 0, n)
-                        got += n
-                        if (total > 0) onBytes(got)
+            val code = conn.responseCode
+            // 416: there is nothing past what we have. The check below says whether that
+            // is because it is whole.
+            if (code != 416) {
+                if (code !in 200..299) throw IOException("HTTP $code for $label")
+                if (code != 206) got = 0L
+                val total = conn.contentLengthLong.let { if (it > 0L) got + it else -1L }
+                conn.inputStream.use { ins ->
+                    FileOutputStream(part, got > 0L).use { outs ->
+                        val buf = ByteArray(1 shl 16)
+                        while (true) {
+                            val n = ins.read(buf)
+                            if (n <= 0) break
+                            outs.write(buf, 0, n)
+                            got += n
+                            onBytes(got)
+                        }
                     }
                 }
+                if (total > 0L && got < total) throw IOException("$label broke off at $got of $total")
             }
-            if (total > 0 && got < total) throw IllegalStateException("short read for $label")
+            if (sha256 != null && AssetPaths.sha256(part) != sha256) {
+                part.delete()
+                throw IOException("$label did not arrive as it was sent")
+            }
             if (dest.exists()) dest.delete()
             if (!part.renameTo(dest)) {
                 part.copyTo(dest, overwrite = true)

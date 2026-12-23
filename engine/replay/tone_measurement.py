@@ -100,9 +100,9 @@ def check(vm=VM, live=LIVE):
     # On the decoding branch only: after the gate, and after the pause check.
     # The gate closes one look-ahead late, to let the last sounds through. That
     # audio is room, not voice, so it is fed and not measured.
-    decoding = re.search(r'_gateReason\.value = if \(flushing\) "silence" else "decoding"', v)
+    decoding = re.search(r'_gateReason\.value = if \(speaking\) "decoding" else "silence"', v)
     need(decoding is not None and
-         "if (!flushing) measureTone(fresh)" in v[decoding.end():decoding.end() + 400],
+         "if (speaking) measureTone(fresh)" in v[decoding.end():decoding.end() + 400],
          "tone is not measured on the branch where audio reaches the recogniser")
     # The one call site must not be guarded. Counting cannot see this: the
     # plausible edit guards the EXISTING call rather than adding a second one, so
@@ -119,7 +119,7 @@ def check(vm=VM, live=LIVE):
          "tone is measured before the pause check: the crest would reflect a voice "
          "the engine has been told to ignore")
 
-    pause = re.search(r"if \(listeningPaused\) \{(.*?)\n                \}", v, re.S)
+    pause = re.search(r"if \(listeningPaused\) \{(.*?)\n        \}", v, re.S)
     need(pause is not None and "measureTone" not in pause.group(1),
          "tone is measured while paused: audio the engine is deliberately not "
          "judging must not decide how that voice is drawn")
@@ -169,10 +169,10 @@ MUTANTS = [
     ("vm", "tone is measured from the recorder, not the judged audio",
      lambda s: s.replace("measureTone(fresh)", "measureTone(recorder.currentSamples())", 1)),
     ("vm", "tone is measured while paused",
-     lambda s: s.replace("                if (!flushing) measureTone(fresh)",
-                         "                if (listeningPaused) measureTone(fresh)", 1)),
+     lambda s: s.replace("if (speaking) measureTone(fresh)",
+                         "if (listeningPaused) measureTone(fresh)", 1)),
     ("vm", "tone is measured on the silence the gate lets through",
-     lambda s: s.replace("if (!flushing) measureTone(fresh)", "measureTone(fresh)", 1)),
+     lambda s: s.replace("if (speaking) measureTone(fresh)", "measureTone(fresh)", 1)),
     ("vm", "absolute band energy instead of a ratio",
      lambda s: s.replace("(toneHighEma / total).coerceIn(0f, 1f)", "toneHighEma", 1)),
     ("vm", "the filter stops being one-pole",

@@ -20,6 +20,13 @@ captures/
 # a liability - so `engine/replay/fetch_word_table_inputs.sh` pins the 149 MB
 # source by hash and `build_word_table.py` rebuilds these exact bytes.
 !/android/app/src/main/assets/word_aligned_phonemes.json
+# ...and what the second opinion needs: every right way to say each word
+# (`engine/words/build_forms.py`), and the small model that hears a doubtful word again
+# (`engine/checker/pack.py`; 2.3 MB, MIT). Without the first no session can start.
+!/android/app/src/main/assets/word_forms.txt
+!/android/app/src/main/assets/word_checker.onnx
+!/android/app/src/main/assets/word_checker.tokens.txt
+!/android/app/src/main/assets/licences.txt
 
 # Reverse-engineering working artifacts (kept local only)
 /re/
@@ -50,6 +57,9 @@ captures/
 # docs marked "simulated". What it builds stays out.
 !/engine/sim/
 /engine/sim/out/
+# What makes and repairs the word tables, and what packs the word checker.
+!/engine/words/
+!/engine/checker/
 # Recorded recitation clips for the hesitation harness: keep the format notes,
 # never the audio. The raw/ and *.wav stay ignored.
 !/engine/audio/

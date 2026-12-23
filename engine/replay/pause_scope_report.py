@@ -100,23 +100,22 @@ def live_check(live=LIVE_SRC, vm=VM_SRC, log=LOG_SRC, act=MAIN_SRC):
             "the pause control passes `paused` directly, so pressing it asks for "
             "the state that is already set and the guard swallows the call")
 
-    loop = re.search(r"while \(_recording\.value && gen == sessionGen\) \{", vm)
-    require(loop is not None, "the poll loop was not found to place pause in")
+    loop = re.search(r"private fun poll\(gen: Int, [^)]*\) \{", vm)
+    require(loop is not None, "the poll was not found to place pause in")
     if loop is not None:
         after = vm[loop.end():]
         pause_at = after.find("if (listeningPaused)")
         feed_at = after.find("runZipformerFrame(")
         require(pause_at != -1,
-                "the poll loop never checks listeningPaused: pause does not suspend judging")
-        require(feed_at != -1, "the poll loop no longer feeds the recogniser")
+                "the poll never checks listeningPaused: pause does not suspend judging")
+        require(feed_at != -1, "the poll no longer feeds the recogniser")
         if pause_at != -1 and feed_at != -1:
             require(pause_at < feed_at,
                     "the pause check comes AFTER the decoder is fed: a paused poll "
-                    "still judges, and a long pause can still trip the starvation "
-                    "watchdog and stamp DECODER_STARVATION at the reader's thumb")
+                    "still judges")
             branch = after[pause_at:after.find("}", pause_at)]
-            require("continue" in branch,
-                    "the pause branch does not `continue`: it falls through into judging")
+            require("return" in branch,
+                    "the pause branch does not `return`: it falls through into judging")
             require("gateClosedFrames" not in branch,
                     "the pause branch counts gateClosedFrames: a deliberate pause "
                     "would be reported to the user as a room too quiet")
@@ -152,7 +151,7 @@ def live_check(live=LIVE_SRC, vm=VM_SRC, log=LOG_SRC, act=MAIN_SRC):
     # What the other two lines mean. "I can't hear you" was fed whether the room was
     # silent as whether there was speech, so it never showed; "Let me think" was the
     # time since the last ayah began, so it stood over every long one.
-    shut = vm[vm.find("if (closed && !flushing) {"):][:1600]
+    shut = vm[vm.find("if (voice == null) {"):][:1600]
     require("vadSpeech = false" in shut,
             "a closed gate does not tell the screen that nobody is speaking")
     require("val silent = policy.vadSpeech == false" in live
@@ -308,7 +307,7 @@ MUTANTS = [
     ("live", "play pauses nothing",
      lambda s: s.replace("if (recording) vm.setPaused(!paused)", "vm.setPaused(!paused)", 1)),
     ("vm", "the gate reports silence as speech",
-     lambda s: s.replace("                        vadSpeech = false,", "                        vadSpeech = vadSilent,", 1)),
+     lambda s: s.replace("vadSpeech = false,", "vadSpeech = vadSilent,", 1)),
     ("live", "a breath reads as not being heard",
      lambda s: s.replace("            delay(QUIET_AFTER_MS)\n", "", 1)),
     ("live", "thinking means a long ayah",

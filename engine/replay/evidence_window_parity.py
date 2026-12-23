@@ -18,17 +18,17 @@ evidence" was drawn as "you got this wrong".
 THE SECOND FAILURE, WHICH THE FIRST FIX CAUSED
 ---------------------------------------------
 Fixing that needed arrival indices into the emission list. But
-`sherpa-onnx`'s `getResult()` returns tokens **since the last `reset()`**, and
-`resetAudioPipeline()` calls `resetStream()` on EVERY lock move - 19 times in one
-recorded session, 29 in another. So `res.symbols` restarts near zero once per
-ayah, the arrival indices pointed into a list that had been discarded, every
+`sherpa-onnx`'s `getResult()` returns tokens **since the last `reset()`**, and the
+stream was reset on EVERY lock move - 19 times in one recorded session, 29 in
+another. So `res.symbols` restarted near zero once per ayah, the arrival indices
+pointed into a list that had been discarded, every
 window computed `end <= from`, and **every word became UNKNOWN**. Six sessions
 recorded `0 CORRECT, 0 WRONG, 0 SKIPPED, 29-333 UNKNOWN` and the report showed no
 data at all. Offline reproduction: CORRECT yield collapses 29.5% -> 0.0%.
 
 The fix is a session-scoped emission log: arrivals index a list that no stream
-reset can invalidate. The stream still resets on lock moves - that is what keeps
-the lock responsive - but a reset no longer moves where anything lives.
+reset can invalidate. A lock move no longer resets the stream either; when one is
+reset, `two_witnesses.py` holds that no word is cut by it.
 
 WHAT IS ASSERTED
 ----------------
@@ -42,12 +42,8 @@ WHAT IS ASSERTED
 5. A handoff cannot fire while the surah being left is unfinished - unless the
    reciter swiped onto the next surah, which is intent.
 6. Only a USER page turn arms the intent handoff, never a programmatic scroll.
-7. A lock move's re-fed tail is drained, and the next arrival is written after
-   the append - so the tail's re-decode cannot enter the log or head the window.
-8. Tokens the streaming lookahead emits from the re-fed tail on later polls
-   are dropped by their stream-clock timestamp; draining alone catches only
-   the tokens ready at the move (measured: 154 device-only symbols over 29
-   moves in the #393 record, including a duplicate of 67:6's opening).
+7. A lock move leaves the stream alone. It used to reset it and play the last 1.5 s
+   again, and sounds of that replay were logged a second time.
 """
 import json
 import os
@@ -327,10 +323,9 @@ def check_sources():
     if not log_decl:
         failures.append(
             "PracticeViewModel.kt: no session-scoped emissionLog. sherpa's "
-            "getResult() returns tokens since the last reset(), and the stream is "
-            "reset on every lock move, so per-stream indices are invalidated ~19 "
-            "times per session. That made every ayahObs empty and every word "
-            "UNKNOWN - six sessions with 0 CORRECT.")
+            "getResult() returns tokens since the last reset(), so every new stream "
+            "invalidates per-stream indices. That made every ayahObs empty and "
+            "every word UNKNOWN - six sessions with 0 CORRECT.")
     else:
         if log_appends < 1:
             failures.append(
@@ -378,10 +373,9 @@ def check_sources():
     if "private val emissionLog" not in vm:
         failures.append(
             "PracticeViewModel.kt: no session-scoped emissionLog. sherpa's "
-            "getResult() returns tokens since the last reset(), and the stream is "
-            "reset on every lock move, so per-stream indices are invalidated ~19 "
-            "times per session. That made every ayahObs empty and every word "
-            "UNKNOWN - six sessions with 0 CORRECT.")
+            "getResult() returns tokens since the last reset(), so every new stream "
+            "invalidates per-stream indices. That made every ayahObs empty and "
+            "every word UNKNOWN - six sessions with 0 CORRECT.")
     # A passage that starts with nothing heard - a session, a tapped ayah - takes
     # the end of the log. Anything added to a per-stream cursor LOOKS absolute and
     # is not: measuring that form collapsed CORRECT from 94.8% to 3.6% in
@@ -394,7 +388,7 @@ def check_sources():
         failures.append(
             "PracticeViewModel.kt: arrivals are not absolute. They must be "
             "emissionBase + emissionLog.size - the end of the session log at that "
-            "instant. A per-stream index restarts near zero on every lock move.")
+            "instant. A per-stream index restarts near zero in every new stream.")
     # A lock MOVE takes the end of the ayah's own evidence, not the end of the
     # log. The lock is late by its confirming frames and the decoder's delay, and
     # on a short ayah that is long enough for the next one to have begun: stamped
@@ -403,14 +397,19 @@ def check_sources():
     # device records an ayah's first word went undecided 28.5% of the time against
     # 17.9% for the ones inside it.
     #
-    # One value, three uses, computed before the stream is recycled.
+    # One value, three uses.
     move = strip_comments(vm[vm.find("private fun advanceLockTo("):])
     move = move[:move.find("\n    }\n")]
     heard = move.find("val heardTo = evidenceEnd(activeSurah, next, sliceFrom)")
-    if heard < 0 or heard > move.find("SherpaZipformer.resetStream()"):
+    if heard < 0:
         failures.append(
             "PracticeViewModel.kt: a lock move does not find where the ayah's own "
-            "evidence ended before it recycles the stream.")
+            "evidence ended.")
+    if "Stream()" in move or "ear." in move:
+        failures.append(
+            "PracticeViewModel.kt: a lock move touches the recogniser. It happens in "
+            "the middle of a word, and that word is then heard without what came "
+            "before it.")
     for want, what in [
         ('ayahArrival["$activeSurah:$next"] = heardTo', "the next ayah's window opens"),
         ("sliceFrom = heardTo", "the lock's own evidence restarts"),
@@ -423,50 +422,6 @@ def check_sources():
     if "UnitAligner.endOf(" not in open(MAPPER, encoding="utf-8").read():
         failures.append("PhonemeMapper.kt: heardThrough no longer asks the kernel "
                         "where an ayah ends.")
-    # And the tail must be drained before the move returns. The fresh stream
-    # re-decodes the tail; those tokens are only state, never evidence. If the
-    # drain is removed they are appended on the next poll and the log grows a
-    # duplicate fragment per move.
-    tail = vm.find("SherpaZipformer.accept(tailBuf)")
-    if tail < 0:
-        failures.append("PracticeViewModel.kt: the lock move no longer re-feeds "
-                        "the tail; the decoder loses context across a move.")
-    else:
-        body = strip_comments(vm[tail:vm.find("fedTotal = refed", tail)])
-        if "SherpaZipformer.decodeReady()" not in body:
-            failures.append(
-                "PracticeViewModel.kt: the re-fed tail is not drained before the "
-                "move returns, so the decoder starts the next ayah a tail behind.")
-        # What the drain decodes past the cutoff is new speech. Counting it as
-        # consumed took it out of the log for good.
-        if "streamConsumed" in body:
-            failures.append(
-                "PracticeViewModel.kt: the drain marks sounds as logged that never "
-                "were; anything it decodes past the tail is lost.")
-    # The drain only consumes the tail tokens ready at the move. The streaming
-    # encoder's lookahead emits the tail's trailing tokens on later polls once
-    # fresh audio arrives. Those carry timestamps inside the re-fed tail and
-    # must be filtered from every result, or they are logged and judged as new
-    # evidence (measured: 154 device-only tokens over 29 moves on #393).
-    if not re.search(r"streamDropBeforeSec\s*=\s*\(\s*refed\s*/\s*16000f\s*-\s*0\.04f\s*\)", vm):
-        failures.append(
-            "PracticeViewModel.kt: the tail timestamp cutoff is not set to the "
-            "re-fed duration minus one 40 ms frame. Without it a delayed tail "
-            "token is indistinguishable from new audio.")
-    if not re.search(r"val res = SherpaZipformer\.decodeReady\(\)\?\.let \{\s*withoutReplayedTail\(it\)\s*\}", vm):
-        failures.append(
-            "PracticeViewModel.kt: decode results are not passed through "
-            "withoutReplayedTail; the delayed re-decode of the tail enters the "
-            "emission log and the next ayah's window.")
-    helper = vm.split("private fun withoutReplayedTail(")[-1][:1200] if "private fun withoutReplayedTail(" in vm else ""
-    if "r.timestamps[i] >= streamDropBeforeSec" not in helper:
-        failures.append(
-            "PracticeViewModel.kt: withoutReplayedTail does not filter tokens by "
-            "their stream-clock timestamp against streamDropBeforeSec.")
-    if ("private var streamDropBeforeSec = 0f" not in vm):
-        failures.append(
-            "PracticeViewModel.kt: streamDropBeforeSec is missing; the tail filter "
-            "has no per-stream boundary.")
     if ("val aObs = ayahObs(activeSurah, a)" not in vm
             and "var aObs = ayahObs(activeSurah, a)" not in vm):
         failures.append(

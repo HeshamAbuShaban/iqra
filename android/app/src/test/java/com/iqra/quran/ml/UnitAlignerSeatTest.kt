@@ -63,6 +63,18 @@ class UnitAlignerSeatTest {
         assertArrayEquals(intArrayOf(40, 41, 42), seat(qry, ref))
     }
 
+    @Test
+    fun `what has not been said yet is not looked for in what was`() {
+        // 9 is the fourth unit and the last. Only the first four were said.
+        val ref = intArrayOf(1, 2, 3, 9, 4, 5, 6, 7, 9)
+        assertArrayEquals(intArrayOf(0, 1, 2, 3, -1, -1, -1, -1, -1), seat(intArrayOf(1, 2, 3, 9), ref))
+        // Nor when a sound was misheard as one that only comes much later.
+        val long = IntArray(17) { it + 1 }
+        assertEquals(-1, seat(intArrayOf(1, 2, 3, 17), long)[16])
+        // Once the end is said it is found, whatever was left out before it.
+        assertArrayEquals(intArrayOf(0, 1, 2, 3, -1, -1, 4, 5, 6), seat(intArrayOf(1, 2, 3, 9, 6, 7, 9), ref))
+    }
+
     // ---- what a verdict needs to see ------------------------------------------
 
     @Test

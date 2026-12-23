@@ -83,16 +83,15 @@ The APK is small on purpose. Heavy data lives in a shared folder on the phone:
 
 ```
 /sdcard/Iqra/
-  manifest.json               name → sha256 → bytes
   pages/001.png … 604.png     standard Madinah mushaf, 1024 × 1656
   ayahinfo_1024.db            88,246 per-word glyph boxes
-  model.int8.onnx             acoustic model   (gated upstream)
-  tokens.txt                  model unit inventory
-  ordered_quran_phonemes.json canonical phoneme table
   silero_vad.onnx             voice activity detector
+  model.int8.onnx             listening engine   (gated upstream)
+  tokens.txt                  its unit inventory
+  tilawa-v3-*.onnx            listening engines the app can download instead (MIT)
 ```
 
-The **Data setup** screen lists every file with its size and integrity and downloads what it can. The acoustic model is gated by its authors and cannot be fetched automatically - copy it in once by USB or a file manager. `adb push` of the folder will not work: Android creates those directories root-owned without traversal permission. Use the file manager or a USB connection.
+The **Data setup** screen lists every file with its size and downloads what it can. The app listens with one engine at a time, chosen in **Settings**. Its first engine, by Quran-Lab, is gated by its authors and cannot be fetched automatically - copy it in once by USB or a file manager. The two Tilawa engines (25 and 68 MB) are free to share, and the app downloads them itself. `adb push` of the folder will not work: Android creates those directories root-owned without traversal permission. Use the file manager or a USB connection.
 
 `scripts/fetch_assets.sh` populates the text tables in `android/app/src/main/assets`. Page images and the glyph database are staged to `.iqra-stage/` for copying to the phone.
 
@@ -116,7 +115,7 @@ Recognition is only trustworthy if it is measured. The policy is a faithful Pyth
 engine/.venv-replay/bin/python engine/replay/run_checks.py
 ```
 
-- **52 checks** today. The model-free subset runs in CI in seconds; the full local run with corpus dumps takes about two minutes.
+- **53 checks** today. The model-free subset runs in CI in seconds; the full local run with corpus dumps takes about two minutes.
 - **Every check must be shown able to fail before its result is believed.** New checks are fault-injected: break the thing they guard, watch them go red, revert.
 - Checks that need the gated model report **SKIPPED**, loudly. A skipped check is not a pass.
 - A number is never reported without naming its producer, and harness results are never quoted as device results.

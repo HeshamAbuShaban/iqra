@@ -48,7 +48,7 @@ CHECKS = [
     ("ui_state_parity", "none",
      "every reader remember() keys the navigation values it reads"),
     ("word_alignment_parity", "none",
-     "how many ayat get no word verdict, and that it is not getting worse"),
+     "every word of the mushaf has its own sounds, and its text is the verified one"),
     ("search_parity", "none",
      "search tables match the validated dual-reading behaviour"),
     ("ring_buffer", "none",
@@ -158,6 +158,9 @@ CHECKS = [
     ("mistake_kind_parity", "none",
      "a WRONG row can say what kind of mistake it charged, from the one "
      "traceback, to the record and the report"),
+    ("two_witnesses", "none",
+     "a red needs both listeners and a certain place, and one thread changes a session "
+     "at a time"),
 ]
 
 # Scripts that need a dump argument rather than running bare.

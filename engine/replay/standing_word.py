@@ -188,14 +188,16 @@ def main() -> int:
     if "newMap[" in paint or "WordStatus" in paint:
         bad.append("the marker is read off the verdicts again; a missed word holds it back")
     code = re.sub(r"//[^\n]*", "", vm)
-    gate = code[code.find("FOLLOW_TAIL, FOLLOW_TAIL * 3 / 4"):]
+    gate = code[code.find("FOLLOW_TAIL, HERE_MIN"):]
     gate = gate[:gate.find("val backAyah = lockedAyah - 1")]
     for want, why in [
         (r"it\.identity >= FOLLOW_IDENTITY && it\.lead >= FOLLOW_LEAD",
          "the lock moves on a place that does not lead"),
+        (r"val voice = place\?\.takeIf \{ heardHere\(\) >= FOLLOW_TAIL \* 3 / 4 \}",
+         "the lock moves on a handful of sounds"),
         (r"if \(strayFrames >= FOLLOW_FRAMES\) followVoiceTo\(target\)",
          "one frame moves the lock"),
-        (r"val stillHere = voice != null && voice\.ayah == lockedAyah\s*"
+        (r"val stillHere = place != null && place\.ayah == lockedAyah\s*"
          r"if \(nextCov >= ADVANCE_COVERAGE && !stillHere\)",
          "the lock leaves an ayah that is still being recited"),
         (r"if \(!stillHere &&\s*nextCov < ADVANCE_COVERAGE &&[\s\S]{0,120}?PINNED_ESCAPE_MS",
@@ -205,12 +207,12 @@ def main() -> int:
             bad.append(why)
     if "lockedAyah == lockAtDecision && repeatAyah == null" not in code:
         bad.append("the lock follows the voice off an ayah the reader chose to repeat")
-    hook = code[code.find("val rep = repeatAyah"):code.find("val window = _activeWindow.value")]
+    hook = code[code.find("val rep = repeatAyah"):code.find("val newMap = judgeWindow(silent)")]
     if not re.search(r"hereCov >= ADVANCE_COVERAGE &&\s*PhonemeMapper\.judge\(obs, hereExp\)"
                      r"\.wordCoverage\.last\(\) >= REPEAT_LAST_WORD", hook):
         bad.append("a repeat pass is not ended by hearing the ayah's last word")
     if "sliceFrom = evidenceEnd(activeSurah, rep.second, sliceFrom)" not in hook \
-            or "resetAudioPipeline()" in hook:
+            or "Stream()" in hook:
         bad.append("the next pass does not start where this one ended; whatever was "
                    "already said of it is lost")
     if "e.unitWord[unit]" not in function(mapper, "fun locate(tail: List<String>, surah"):

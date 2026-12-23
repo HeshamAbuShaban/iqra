@@ -80,6 +80,20 @@ object Room {
     var fromAudio = true
     var next = 0
 
+    /** Real audio at 16 kHz, and when its first sample is heard. */
+    var wave: FloatArray? = null
+        private set
+    var waveAt = 0L
+        private set
+
+    /** How loud the room is when nobody speaks (RMS). */
+    var hiss = 0f
+
+    fun play(recording: FloatArray, at: Long) {
+        wave = recording
+        waveAt = at
+    }
+
     fun load(said: List<Sound>) {
         sounds = said.sortedBy { it.at }
         next = 0
