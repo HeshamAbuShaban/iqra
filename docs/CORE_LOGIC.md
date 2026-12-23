@@ -936,6 +936,8 @@ is a fraction of.
 | False verdicts on ayah-final words are mostly gone | 16 of 18 → 3 of 11 in your sessions |
 | You cannot browse away a recitation's statistics | 3 gate checks |
 | Fewer accusations on the phone's own recordings | The sounds of the 25 `#336` records, through the code before and after 21 December: WRONG 160 → 139, CORRECT 7,334 → 7,351, UNKNOWN 1,875 → 1,836 |
+| A word said right is not called wrong | **Real recitation, desktop**, 23 December: 10,887 words by eight published reciters, none red in the end and two for a moment. |
+| Most mistakes are found | The same recitation against a text with mistakes put into it: 73% turn red in plain recitation, 33% to 41% in melodic. One in a hundred is called right, in melodic four. |
 | A whole Al-Baqarah is judged to its end | **Simulated.** Every word the app can judge, 6,102. The log trim used to empty the log at 12,000 symbols. |
 
 ### Not achieved
