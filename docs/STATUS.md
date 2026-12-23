@@ -3278,7 +3278,9 @@ app's default could not be had here, so its numbers are not known.
 ### What changed
 
 - One stream hears the whole session. A new one begins only in a silence, and only when
-  the old one is long.
+  the old one is long. Checked sample by sample against the recording, Al-Husary's 93:
+  what the recognizer was not given is ten stretches between ayat, all of them silent, and
+  nothing was given twice. Before, 1.5 seconds were played again at ten places.
 - A word that was not heard right is put to a second model (Tilawa v5, 2.3 MB, in the
   app). Nothing turns red unless the second model, and the first one in a second hearing
   that starts elsewhere, find the same fault. `docs/CORE_LOGIC.md`, "Two listeners".
