@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Regression test for the dead-stream bug: only the first Recite ever worked.
 
-ensureVoice() used to begin with `if (zipformerOn) return true`, and
-zipformerOn was never cleared. stopRecite() releases the native stream, and
+ensureVoice() used to begin with `if (engineOn) return true`, and
+engineOn was never cleared. stopRecite() releases the native stream, and
 jumpToPage() calls stopRecite(), so from the second session onwards the app
 reported itself ready for a stream that no longer existed: accept() failed
-silently, fedTotal still climbed, and the lock sat on a correct anchor that
+silently, the count of audio fed still climbed, and the lock sat on a correct anchor that
 could never advance.
 
 The assertions read the Kotlin source rather than restating it, so the fix
@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VM = ROOT / "android/app/src/main/java/com/iqra/quran/ui/PracticeViewModel.kt"
-SH = ROOT / "android/app/src/main/java/com/iqra/quran/ml/SherpaZipformer.kt"
+SH = ROOT / "android/app/src/main/java/com/iqra/quran/ml/SherpaStream.kt"
 
 
 class Recognizer:
@@ -65,7 +65,7 @@ def check_sources(failures):
     # 1. The readiness guard must ask about a live stream, not just the flag.
     #    Non-greedy: hasStream() brings its own parentheses.
     #    `ensureVoice` answers with what went wrong, so "ready" is null.
-    guard = re.search(r"if \(zipformerOn.*?\) return null", vm)
+    guard = re.search(r"if \(engineOn.*?\) return null", vm)
     if not guard:
         failures.append("could not find the ensureVoice() readiness guard")
     else:
@@ -74,18 +74,18 @@ def check_sources(failures):
                 f"readiness guard {guard.group(0)!r} does not check for a live "
                 "stream - the dead-stream bug returns"
             )
-        if guard.group(0) == "if (zipformerOn) return null":
-            failures.append("readiness guard is still the bare `if (zipformerOn)`")
+        if guard.group(0) == "if (engineOn) return null":
+            failures.append("readiness guard is still the bare `if (engineOn)`")
 
     # 2. Nothing may clear the flag as a substitute for asking about the stream.
     #    (The declaration itself initialises it to false; that is not a clear.)
     for line in vm.splitlines():
         s = line.strip()
-        if re.match(r"(private\s+)?(var|val)\s+zipformerOn\b", s):
+        if re.match(r"(private\s+)?(var|val)\s+engineOn\b", s):
             continue
-        if re.search(r"\bzipformerOn\s*=\s*false\b", s):
+        if re.search(r"\bengineOn\s*=\s*false\b", s):
             failures.append(
-                f"zipformerOn is cleared by hand ({s!r}); readiness should be "
+                f"engineOn is cleared by hand ({s!r}); readiness should be "
                 "decided by hasStream(), not by a flag that can drift"
             )
 
@@ -97,12 +97,12 @@ def check_sources(failures):
     if not start or "release()" not in start.group(1):
         failures.append("startStream() does not release() the stream it replaces")
 
-    # 4. fedTotal must only advance on audio the recogniser really took.
+    # 4. Only audio the recogniser really took counts as heard.
     if not re.search(r"fun accept\(samples: FloatArray\): Boolean", sh):
         failures.append("accept() does not report whether audio was accepted")
-    frame = re.search(r"val fedThisFrame = SherpaZipformer\.accept\(fresh\)", vm)
-    if not frame:
-        failures.append("fedTotal is no longer gated on accept() succeeding")
+    if not re.search(r"var fedThisFrame = ear\.accept\(fresh\)[\s\S]{0,200}?if \(fedThisFrame\) \{\s*sessionFed \+= fresh\.size", vm) \
+            or vm.count("sessionFed +=") != 1:
+        failures.append("audio is counted as heard whether or not accept() took it")
 
 
 def check_start_and_pause(failures):
@@ -138,7 +138,7 @@ def check_start_and_pause(failures):
                         "and says nothing")
     undo = body("private fun abandonStart(")
     for need, why in [("stopSessionTee()", "the WAV open"),
-                      ("SherpaZipformer.closeStream()", "the decoder stream allocated"),
+                      ("ear.closeStream()", "the decoder stream allocated"),
                       ("discardSessionFiles()", "an empty session in the history"),
                       ("sessionActive = false", "the view-model believing it is recording"),
                       ("_engineHint.value = hint", "the reader without a reason")]:
@@ -152,14 +152,15 @@ def check_start_and_pause(failures):
         if need not in pause:
             failures.append(f"clearPause does not restore `{need}`")
 
-    # The bundled word table covers every ayah and is what expected() reads
-    # first. The downloaded one is its fallback; requiring both refused to start
-    # over a file nobody would have read.
+    # The model and the text must come from the same choice, made before the live
+    # stream is looked at: a stream of the model used last is not the one chosen now.
     voice = body("private fun ensureVoice(")
-    if not re.search(r"ensureWordTable\([\s\S]{0,120}?\}\.getOrDefault\(false\) \|\| "
-                     r"PhonemeMapper\.ensureTable\(", voice):
-        failures.append("the engine refuses to start without the fallback phoneme "
-                        "table even though the bundled one is present")
+    chosen = voice.find("Voice.choose(app)")
+    if chosen < 0 or chosen > voice.find("ear.hasStream()"):
+        failures.append("a session may start on the model used last instead of the one chosen")
+    if "PhonemeMapper.use(VoiceModel.chosen(app).text)" not in voice:
+        failures.append("the text is not written in the sounds of the model that listens; "
+                        "nothing it hears could match")
 
 
 def simulate(failures):

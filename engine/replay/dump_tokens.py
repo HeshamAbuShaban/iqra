@@ -5,7 +5,7 @@ This is the AUDIO -> TOKENS front end only. All matching, scoring and lock
 logic lives in the Kotlin engine-core module, which consumes the JSON this
 writes. Nothing about recognition policy is duplicated here.
 
-Mirrors the app's SherpaZipformer config exactly:
+Mirrors the app's config (`SherpaStream.kt`) exactly:
   OnlineModelConfig(zipformer2Ctc=..., tokens=..., numThreads=max(1, procs/2))
   OnlineRecognizerConfig(decodingMethod="greedy_search", enableEndpoint=false)
 

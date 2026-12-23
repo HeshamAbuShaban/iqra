@@ -37,11 +37,19 @@ class VadModelConfig(
     var numThreads: Int = 1,
 )
 
-/** Speech until `minSilenceDuration` of quiet has passed, as Silero reports it. */
+/** Speech until `minSilenceDuration` of quiet has passed, as Silero reports it. The real
+ *  detector when there is real audio. */
 class Vad(assetManager: AssetManager? = null, private val config: VadModelConfig) {
     private var quiet = Int.MAX_VALUE / 2
+    private val real = Ear.on && config.sileroVadModelConfig.let {
+        Ear.detector(it.model, it.threshold, it.minSilenceDuration, it.minSpeechDuration)
+    }
 
     fun acceptWaveform(samples: FloatArray) {
+        if (real) {
+            quiet = if (Ear.speech(samples)) 0 else Int.MAX_VALUE / 2
+            return
+        }
         val end = samples.indexOfLast { it > 0.05f }
         quiet = if (end >= 0) samples.size - 1 - end else quiet + samples.size
     }
@@ -53,7 +61,7 @@ class Vad(assetManager: AssetManager? = null, private val config: VadModelConfig
 }
 
 /** Audio by the time it was captured, in the order it was fed. */
-class OnlineStream {
+class OnlineStream(internal val real: Int = -1) {
     internal class Piece(val at: Long, val fromMs: Long, val size: Int)
 
     internal val pieces = ArrayList<Piece>()
@@ -64,17 +72,21 @@ class OnlineStream {
     internal val times = ArrayList<Float>()
 
     fun acceptWaveform(samples: FloatArray, sampleRate: Int) {
+        if (real >= 0) return Ear.accept(real, samples)
         // Everything the app feeds ends where its last read ended: the fresh
         // samples, and the tail it plays again after a lock move.
         pieces.add(Piece(fed, AudioRecorder.lastReadMs - samples.size / 16, samples.size))
         fed += samples.size
     }
 
-    fun release() {}
+    fun release() {
+        if (real >= 0) Ear.release(real)
+    }
 }
 
 /**
- * sherpa-onnx's streaming recognizer, with a perfect ear and none of the model.
+ * sherpa-onnx's streaming recognizer, with a perfect ear and none of the model. When
+ * there is real audio it is the real one, by way of `ear.py`.
  *
  * Checked against `online-stream.cc` and `online-recognizer-ctc-impl.h`: a chunk
  * is 48 frames and needs 61; `reset()` moves the start and discards no audio, so
@@ -85,14 +97,19 @@ class OnlineRecognizer(assetManager: AssetManager? = null, val config: OnlineRec
     private val chunk = 48 * 160L
     private val needed = 61 * 160L
 
-    fun createStream(hotwords: String = "") = OnlineStream()
+    private val real = Ear.on && config.modelConfig.let { Ear.model(it.zipformer2Ctc.model, it.tokens) }
+
+    fun createStream(hotwords: String = "") = OnlineStream(if (real) Ear.stream() else -1)
 
     fun isReady(s: OnlineStream): Boolean =
-        if (Room.fromAudio) s.processed + needed < s.fed - s.start
+        if (s.real >= 0) Ear.ready(s.real)
+        else if (Room.fromAudio) s.processed + needed < s.fed - s.start
         else s.processed + chunk <= s.fed - s.start || (Room.due() && s.processed < s.fed - s.start)
 
     fun decode(s: OnlineStream) {
-        if (Room.fromAudio) {
+        if (s.real >= 0) {
+            Ear.decode(s.real)
+        } else if (Room.fromAudio) {
             val from = s.start + s.processed
             val to = from + chunk
             val heard = ArrayList<Pair<Long, String>>()
@@ -123,15 +140,52 @@ class OnlineRecognizer(assetManager: AssetManager? = null, val config: OnlineRec
         Clock.now += Room.decodeMs
     }
 
-    fun getResult(s: OnlineStream) = OnlineRecognizerResult(
+    fun getResult(s: OnlineStream) = if (s.real >= 0) Ear.result(s.real) else OnlineRecognizerResult(
         s.units.joinToString(" "), s.units.toTypedArray(), s.times.toFloatArray(), FloatArray(0))
 
     fun reset(s: OnlineStream) {
+        if (s.real >= 0) return Ear.reset(s.real)
         s.start += if (Room.fromAudio) s.processed else s.fed - s.start
         s.processed = 0
         s.units.clear()
         s.times.clear()
     }
 
+    fun release() {}
+}
+
+// ---- one word at a time ------------------------------------------------------
+
+class FeatureConfig(var sampleRate: Int = 16000, var featureDim: Int = 80, var dither: Float = 0f)
+class OfflineZipformerCtcModelConfig(var model: String = "")
+class OfflineModelConfig(
+    var zipformerCtc: OfflineZipformerCtcModelConfig = OfflineZipformerCtcModelConfig(),
+    var numThreads: Int = 1,
+    var tokens: String = "",
+)
+class OfflineRecognizerConfig(
+    var featConfig: FeatureConfig = FeatureConfig(),
+    var modelConfig: OfflineModelConfig = OfflineModelConfig(),
+    var decodingMethod: String = "greedy_search",
+)
+class OfflineRecognizerResult(val text: String, val tokens: Array<String>)
+
+class OfflineStream {
+    internal var audio = FloatArray(0)
+    fun acceptWaveform(samples: FloatArray, sampleRate: Int) { audio = samples }
+    fun release() {}
+}
+
+/** Only there when there is real audio: a simulated voice has nothing to hear twice. */
+class OfflineRecognizer(assetManager: AssetManager?, private val config: OfflineRecognizerConfig) {
+    init {
+        check(Ear.on) { "no audio to listen to" }
+        val assets = System.getProperty("sim.assets")
+        Ear.checker("$assets/${config.modelConfig.zipformerCtc.model}", "$assets/${config.modelConfig.tokens}")
+    }
+
+    fun createStream() = OfflineStream()
+    fun decode(s: OfflineStream) {}
+    fun getResult(s: OfflineStream) = Ear.check(s.audio).let { OfflineRecognizerResult("", it.split(" ").toTypedArray()) }
     fun release() {}
 }

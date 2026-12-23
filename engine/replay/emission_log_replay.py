@@ -5,9 +5,10 @@ WHY THIS IS A SEPARATE TOOL
 ---------------------------
 `word_window_yield.py` measures the lock policy over token DUMPS - clean gold
 audio, no stream resets inside a session. The app is not like that:
-`resetAudioPipeline()` / `resetStream()` run on every lock move and every
-starvation recovery, and sherpa's `getResult()` returns tokens **since the last
-`reset()`**. Two previous fixes passed the dump-based harness and left the screen
+a stream can begin again inside one, and sherpa's `getResult()` returns tokens
+**since the last `reset()`**. Until 23 December 2026 that was at every lock move and
+every starvation recovery, and the fixture is from then. Now it is at a silence, once
+the stream is long. The rule for the log is the same. Two previous fixes passed the dump-based harness and left the screen
 with no colouring at all, because that harness never sees a reset.
 
 So this tool replays the poll-by-poll `(symbols, lock)` the phone actually wrote,

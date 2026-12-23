@@ -656,7 +656,7 @@ is the right order of magnitude for an escape hatch.
 The engine needs four files in `/sdcard/Iqra`, two of them gated and never
 committed: `model.int8.onnx` (72,705,392 bytes) and `tokens.txt` from the local
 weights, plus `ordered_quran_phonemes.json` and `silero_vad.onnx` (643,854
-bytes). `SherpaZipformer.filesPresent` only checks existence and non-zero
+bytes). `SherpaZipformer.filesPresent` (now `VoiceModel.present`) only checks existence and non-zero
 length, and an empty `manifest.json` means no hash gate, so an adb push is
 enough - the app will not try to re-download them. This is the last step that
 cannot be done from here: it needs a voice.

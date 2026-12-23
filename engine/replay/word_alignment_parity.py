@@ -1,131 +1,82 @@
 #!/usr/bin/env python3
-"""How many ayat get NO word-level colouring, and why.
+"""Every word of the mushaf has its own sounds, and its own letters.
 
-Reported on device: "some ayat are not masked with colouring ... ayat 7, 8 and 10
-from al-Baqarah", reproducible from any starting page, while the ayat either side
-behave normally.
+Three files must agree about each of the 77,429 words:
 
-Cause, confirmed: the recognition phoneme table segments an ayah into words on
-PHONEME-PHRASE boundaries, and the Mushaf segments it into ORTHOGRAPHIC words.
-The two disagree, and `PracticeViewModel` refuses to judge an ayah whose counts
-differ:
+  mushaf.json                  the words as printed
+  word_aligned_phonemes.json   the units the recogniser reports for each
+  word_forms.txt               the ways each may rightly be said
 
-    val pw = PhonemeMapper.expected(activeSurah, a) ?: continue
-    if (pw.wordCount != ws.size) continue      // <- the whole ayah is skipped
+Until December 2026 they did not. 31 ayat had another number of words in the table than
+in the mushaf, and `PracticeViewModel` judged none of their words. In 30 more, a sound
+had slipped into a neighbouring word: from 2:284's first word on, every word of the ayah
+was judged by the first sound of the next. The version of this check that ran then
+returned 0 whatever it found, and in CI it was skipped.
 
-Skipped means every word of that ayah gets no status at all, so it renders as
-UNSTARTED: no highlight, no colouring, nothing. Not an error state, which is why
-it was invisible until someone looked for it.
+`engine/words/repair_table.py` put the boundaries right. The first two files came from
+one source and the third from another, so where they agree, neither has slipped.
 
-The disagreement is systematic and it is NOT random drift. The table's entries
-correspond one-to-one with the Mushaf's words except where a WAQF MARK sits
-between two words - the phonemiser drops the mark and merges them. For 2:7:
-
-  table  8: 'غِشَااوَتُوووَلَهُم'
-  mushaf 8: 'غِشَـٰوَةٌۭ ۖ'   9: 'وَلَهُمْ'
-
-One table entry covers two Mushaf words, so 11 != 12 and the ayah is dropped.
-Where the table is FINER than the Mushaf (2:1: 2 vs 1) it has split instead.
-
-So the counts cannot be reconciled by counting. Repairing this properly means
-aligning table entries to Mushaf words through an orthography the phonemiser has
-deliberately altered - alef was dropped or turned into l, shadda became a doubled
-letter - and then deciding what verdict two words sharing one entry should get.
-A boundary in the wrong place does not merely mis-colour, it puts a WRONG verdict
-on the wrong word, which is the exact failure this whole feature is meant to
-remove. That is a piece of work to do deliberately, not at speed.
-
-Until then this check exists so the number is stated rather than discovered:
-it is the difference between "the app is broken" and "66% of the Quran cannot be
-word-judged, for a known reason".
-
-Model-free: two JSON files, no model, no audio.
-
-Run: engine/.venv-replay/bin/python engine/replay/word_alignment_parity.py
+The text itself is pinned by a digest. It was compared word by word with the Tanzil
+Uthmani text; three words differed and were corrected (5:52, 11:13, 80:25). A letter
+changed in the mushaf by any later edit fails here.
 """
+import hashlib
 import json
 import re
-from collections import Counter, defaultdict
+import sys
+import unicodedata
+from collections import defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-TABLE = ROOT / "engine/shootout/weights/zipformer/ordered_quran_phonemes.json"
-WORD_TABLE = ROOT / "android/app/src/main/assets/word_aligned_phonemes.json"
-MUSHAF = ROOT / "android/app/src/main/assets/mushaf.json"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "words"))
+from words import ASSETS, TABLE, forms, spell  # noqa: E402
 
-# At most this fraction of the Quran may be unjudgeable. It is 66% today. The
-# bound exists so a change that makes it WORSE fails the gate; lowering it needs a
-# deliberate fix, not an accident.
-MAX_UNJUDGEABLE = 0.70
+TEXT_SHA = "20cceb111cde85478657af1891813abe6f7fab046b523b994614edbf513d3153"
+
+
+def printed():
+    """ "surah:ayah" -> its words as the mushaf prints them, without verse numbers."""
+    out = defaultdict(list)
+    for page in json.load(open(ASSETS / "mushaf.json", encoding="utf-8")):
+        for line in page["lines"]:
+            for w in line.get("words", []):
+                text = re.sub(r"[\s٠-٩۩۞\u200f]", "", unicodedata.normalize("NFC", w["word"]))
+                out[w["location"].rsplit(":", 1)[0]].append(text)
+    return out
 
 
 def main() -> int:
-    if not (TABLE.is_file() and MUSHAF.is_file()):
-        print(f"SKIP: need {TABLE.name} and {MUSHAF.name}")
-        return 0
-    table = json.load(open(TABLE, encoding="utf-8"))
-    mushaf = json.load(open(MUSHAF, encoding="utf-8"))
-
-    # The phrase-segmented table is what the app used to read. If the
-    # word-aligned table is present, report against BOTH: the old number is the
-    # defect being fixed, the new one is what is actually in use.
-    if WORD_TABLE.is_file():
-        wt = json.load(open(WORD_TABLE, encoding="utf-8"))
-
-    mwords = defaultdict(list)
-    mcount = Counter()
-    for page in mushaf:
-        for line in page.get("lines", []):
-            for w in (line.get("words") or []):
-                sur, ay, _ = w["location"].split(":")
-                mwords[(int(sur), int(ay))].append(w["word"])
-                mcount[(int(sur), int(ay))] += 1
-
-    bad_new = [k for k in mcount if len(wt.get(f"{k[0]}:{k[1]}", [])) != mcount[k]]
-    print(f"word-aligned table present: {len(wt)} ayat")
-    print(f"  ayat still unjudgeable   : {len(bad_new)} of {len(mcount)} "
-          f"({100 * len(bad_new) / len(mcount):.2f}%)")
-    if bad_new[:5]:
-        print(f"  e.g. {bad_new[:5]}")
-    if not bad_new:
-        print("  PASS: every ayah's word count now matches the mushaf")
-    return 0
-
-    # A waqf mark on a word is what makes the phonemiser merge it with the next.
-    WAQF = re.compile(r"[ۖ-ۭ﷾﷿]")
-    unjudgeable = []
-    direction = Counter()
-    for key in sorted(mwords):
-        entry = table.get(f"{key[0]}:{key[1]}")
-        if not entry:
+    mushaf, table, right = printed(), json.load(open(TABLE, encoding="utf-8")), forms()
+    failures = []
+    if not (mushaf.keys() == table.keys() == right.keys()) or len(mushaf) != 6236:
+        failures.append(f"ayat: mushaf {len(mushaf)}, table {len(table)}, forms {len(right)}")
+    words = 0
+    for key, text in mushaf.items():
+        have, ways = table.get(key, []), right.get(key, [])
+        if not (len(text) == len(have) == len(ways)):
+            failures.append(f"{key}: {len(text)} words printed, {len(have)} in the table, {len(ways)} in the forms")
             continue
-        n_table = len(entry.get("aya_phonemes_list") or [])
-        n_mushaf = len(mwords[key])
-        if n_table == n_mushaf:
-            continue
-        unjudgeable.append(key)
-        direction["table finer" if n_table > n_mushaf else "table coarser"] += 1
-
-    total = len(mwords)
-    frac = len(unjudgeable) / total if total else 0.0
-    print(f"ayahs: {total}")
-    print(f"word-level colouring skipped: {len(unjudgeable)} ({100 * frac:.1f}%)")
-    print(f"  {dict(direction)}")
-
-    named = [k for k in unjudgeable if k in ((2, 7), (2, 8), (2, 10))]
-    if named:
-        print(f"  still skipped, including the reported 2:7/2:8/2:10: {named}")
-
-    if frac > MAX_UNJUDGEABLE:
-        print("FAIL")
-        print(f"  {100 * frac:.1f}% of the Quran is unjudgeable, above the "
-              f"{100 * MAX_UNJUDGEABLE:.0f}% bound. Something changed in the "
-              "phoneme table or the mushaf asset and made it worse.")
+        for i, (units, way) in enumerate(zip(have, ways)):
+            words += 1
+            # Vowels may differ: the table writes some as the recogniser was taught to.
+            # The consonants are the word's own, or a neighbour's have slipped in. The
+            # last one may be the nun or the ta of a word that is not stopped on.
+            heard = re.sub("[aiuAIU]", "", spell(units)) if units else ""
+            if not any(re.sub("[aiuAIU]", "", w) in (heard, heard.replace("ت", "ه")) for w in way) \
+                    and re.sub("[aiuAIUں]", "", way[0]) != heard.replace("ں", "") \
+                    and key not in ("8:72", "8:74", "27:1"):
+                failures.append(f"{key}:{i + 1} is written {spell(units)}, and is said {way[0]}")
+    digest = hashlib.sha256(json.dumps(sorted(mushaf.items()), ensure_ascii=False).encode()).hexdigest()
+    if digest != TEXT_SHA:
+        failures.append(f"the text of mushaf.json changed: {digest}")
+    for f in failures[:12]:
+        print("FAIL", f)
+    if failures:
+        print(f"{len(failures)} failures")
         return 1
-    print("PASS: stated and bounded. This is a known, quantified gap - it is "
-          "NOT a pass in the sense that word colouring works.")
+    print(f"PASS: {words} words in {len(mushaf)} ayat, each with its own sounds; the text is the one that was verified")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

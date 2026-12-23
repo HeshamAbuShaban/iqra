@@ -394,6 +394,15 @@ object ReaderPrefs {
     fun keepAwake(ctx: Context): Boolean = prefs(ctx).getBoolean("keepAwake", true)
     fun setKeepAwake(ctx: Context, v: Boolean) = write(ctx) { putBoolean("keepAwake", v) }
 
+    /** Which model listens: the id of a [com.iqra.quran.ml.VoiceModel]. */
+    fun voiceModel(ctx: Context): String = prefs(ctx).getString("voiceModel", "").orEmpty()
+    fun setVoiceModel(ctx: Context, id: String) = write(ctx) { putString("voiceModel", id) }
+
+    /** Whether a doubtful word is heard again by a second engine. See
+     *  [com.iqra.quran.ml.SecondListener]. */
+    fun listenTwice(ctx: Context): Boolean = prefs(ctx).getBoolean("listenTwice", true)
+    fun setListenTwice(ctx: Context, v: Boolean) = write(ctx) { putBoolean("listenTwice", v) }
+
     // ---- change notification --------------------------------------------
 
     /**
