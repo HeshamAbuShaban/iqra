@@ -254,7 +254,8 @@ A word is `WRONG` only when **all** of these are true:
    vowel, and the first or last sound beside a silence can be lost. Neither is one.
 7. **The recognizer hears the word once more, from a place a little before, and finds the
    same fault in it.** A slip is in the audio, and it comes out alike each time. What was
-   misheard comes out right the second time, or wrong in another way.
+   misheard comes out right the second time, or wrong in another way. This takes longest,
+   so the app does it for one word in each pass, and for all that wait in a silence.
 8. The second listener finds fault with a letter that the recognizer did not hear right
    either. When each of them doubts a different letter, both misheard. In 79:34, with a
    madd of four seconds, one of them lost the madd and the other the `م` after it.

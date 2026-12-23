@@ -11,7 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -106,7 +108,12 @@ fun SettingsScreen(
 
     var confirmClear by remember { mutableStateOf(false) }
     var showLicences by remember { mutableStateOf(false) }
-    val log = remember(tick) { PracticeLog.load(ctx) }
+    // Counted off the main thread, and again only after a clear: a slider moves `tick`
+    // many times a second, and each time the whole history was read.
+    var cleared by remember { mutableStateOf(0) }
+    val sessions by produceState(0, cleared) {
+        value = withContext(Dispatchers.IO) { PracticeLog.load(ctx).size }
+    }
     // Same write-then-reread pattern as `tick`, for the audio prefs in their
     // own store: the getters below are keyed on this, and each control bumps
     // it, which is what makes a write visible without leaving the screen.
@@ -557,16 +564,16 @@ SwitchRow(
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.settings_practice_history), fontSize = 15.sp)
                         Text(
-                            when (log.size) {
+                            when (sessions) {
                                 0 -> stringResource(R.string.settings_nothing_recorded)
                                 1 -> stringResource(R.string.settings_one_session)
-                                else -> stringResource(R.string.settings_n_sessions, log.size)
+                                else -> stringResource(R.string.settings_n_sessions, sessions)
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         )
                     }
-                    if (log.isNotEmpty()) {
+                    if (sessions > 0) {
                         TextButton(onClick = onOpenProgress) { Text(stringResource(R.string.settings_view)) }
                         TextButton(onClick = { confirmClear = true }) {
                             Icon(
@@ -731,14 +738,15 @@ SwitchRow(
             title = { Text(stringResource(R.string.settings_clear_history_title)) },
             text = {
                 Text(
-                    stringResource(R.string.settings_clear_history_text, log.size)
+                    stringResource(R.string.settings_clear_history_text, sessions)
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     PracticeLog.clear(ctx)
-                    // clear() writes behind the store's back; the tick is what makes `log` re-read.
+                    // clear() writes behind the store's back; the other screens watch its tick.
                     ReaderPrefs.refresh()
+                    cleared++
                     confirmClear = false
                 }) { Text(stringResource(R.string.settings_clear), color = MaterialTheme.colorScheme.error) }
             },
