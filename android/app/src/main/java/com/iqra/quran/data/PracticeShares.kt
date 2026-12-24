@@ -40,6 +40,16 @@ class SessionShare(
     val missed: List<String>,
     /** Words it ended on CORRECT that some session had missed before. */
     val recovered: List<String>,
+    /**
+     * "surah:ayah" -> [correct, wrong, skipped, unknown] as this session had
+     * them; null when the share was folded before the field existed.
+     *
+     * [reached] says WHERE a session went; this says how it went there. It is
+     * what lets a clean pass be told from a silence: an ayah the model never
+     * heard right is not an ayah the reciter said right, and counting it as a
+     * pass would print a consolidation the evidence does not hold.
+     */
+    val perAyah: Map<String, IntArray>? = null,
 ) {
     /** Words the engine decided. A skipped or unheard word is not a decision. */
     val judged: Int get() = correct + wrong
@@ -58,6 +68,13 @@ object PracticeShares {
 
     /** Clean recitations since the last miss after which a word is done with. */
     const val RECOVERED_AFTER = 2
+
+    /**
+     * Consecutive clean sessions after which an ayah counts as consolidated.
+     * Three is the memoriser's own rule of thumb, and the number the report's
+     * line prints against; it is a label, never a verdict.
+     */
+    const val CONSOLIDATED_AFTER = 3
 
     class Miss(
         val key: String,
@@ -103,6 +120,65 @@ object PracticeShares {
      */
     fun urgency(times: Int, daysSince: Long, cleanSince: Int): Float =
         times * (1f + kotlin.math.ln(1f + daysSince.coerceAtLeast(0L))) / (1 + cleanSince)
+
+    /**
+     * "surah:ayah" -> consecutive sessions that reached the ayah with at least
+     * one of its words decided right and none of them wrong, walking the
+     * shares oldest first. [CONSOLIDATED_AFTER] of them is a consolidated
+     * ayah. Every rule here exists because the easy version of this number
+     * would lie:
+     *
+     *  - a session that judged no word at all is not recitation and is
+     *    skipped whole - the same rule [days] uses;
+     *  - an ayah reached but with nothing decided right is skipped, not
+     *    counted: the model's silence is not the reciter's cleanliness, and
+     *    it does not break a streak either, because it is no evidence at all;
+     *  - a wrong word breaks the streak to zero - the one thing a share can
+     *    always prove, from [SessionShare.missed] as well as the counts;
+     *  - a share folded before per-ayah counts existed ([SessionShare.perAyah]
+     *    null) breaks the streak of every ayah it is known to have reached:
+     *    the record that could prove those sessions clean is gone, and
+     *    unverifiable is not clean. A share that cannot say what it reached
+     *    (the oldest folds) changes nothing at all. Old history therefore
+     *    under-counts rather than over-counts;
+     *  - order is taken from the shares' own clocks, so the caller's list
+     *    order can never change the answer.
+     */
+    fun cleanPasses(shares: Collection<SessionShare>): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        val ordered = shares.sortedWith(compareBy({ it.startedAt }, { it.flushedAt }))
+        for (s in ordered) {
+            if (!s.counts) continue
+            // "surah:ayah:word" -> "surah:ayah". A miss speaks for its ayah
+            // even when the share carries no per-ayah counts.
+            val wrongAyah = HashSet<String>()
+            for (w in s.missed) wrongAyah.add(w.substringBeforeLast(':'))
+            val pa = s.perAyah
+            if (pa == null) {
+                for (k in wrongAyah) out[k] = 0
+                // Known to have come, counts gone with the record: the chain
+                // cannot stand on this session. `reached` empty means the
+                // fold predates knowing - nothing to attribute, nothing to do.
+                for ((sn, runs) in s.reached) {
+                    for (i in 0 until runs.size / 2) {
+                        for (a in runs[2 * i]..runs[2 * i + 1]) out["$sn:$a"] = 0
+                    }
+                }
+                continue
+            }
+            for ((k, v) in pa) {
+                when {
+                    v.getOrElse(1) { 0 } > 0 || k in wrongAyah -> out[k] = 0
+                    v.getOrElse(0) { 0 } > 0 -> out[k] = (out[k] ?: 0) + 1
+                    // nothing decided right: no evidence, no count, no break
+                }
+            }
+            // A miss whose ayah carries no counts entry should not exist (both
+            // come from the same record); if one ever does, it still breaks.
+            for (k in wrongAyah) if (k !in pa) out[k] = 0
+        }
+        return out
+    }
 
     /** Distinct ayat of [surah] visited in any session. */
     fun reached(shares: Collection<SessionShare>, surah: Int): Int {

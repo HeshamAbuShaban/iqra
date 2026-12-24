@@ -49,6 +49,8 @@
     <!-- Ayah card -->
     <string name="report_pass_clean">%1$d مروراً · الأخيرُ منها نظيف</string>
     <string name="report_pass_dirty">%1$d مروراً · لا مروراً نظيفاً بعد</string>
+    <string name="report_clean_streak">%1$d جلسةً نظيفةً متتالية</string>
+    <string name="report_consolidated">مُثبَّت · %1$d جلسةً نظيفةً متتالية</string>
     <string name="report_ayah_by_ayah">آية فآية</string>
     <string name="report_legend_clean">سليمة</string>
     <string name="report_legend_wrong">كلمة خاطئة</string>

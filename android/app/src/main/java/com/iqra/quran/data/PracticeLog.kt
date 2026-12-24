@@ -591,7 +591,12 @@ object PracticeLog {
         // Oldest first, so a partial fold is still a prefix rather than a hole.
         files.sortedBy { it.name }.forEach { f ->
             val flushed = f.lastModified()
-            if ((agg.shares[f.name]?.flushedAt ?: -1L) >= flushed) return@forEach
+            val have = agg.shares[f.name]
+            // Re-fold a share that predates the per-ayah counts: the record is
+            // still on the phone, so its counts can still be read once. A
+            // share whose record was pruned stays as it is - unverifiable,
+            // never guessed.
+            if (have != null && have.flushedAt >= flushed && have.perAyah != null) return@forEach
             val r = try { parseRecord(f.name, f.readText()) } catch (e: Exception) {
                 Log.w(TAG, "unreadable session record ${f.name}", e); null
             }
@@ -634,6 +639,9 @@ object PracticeLog {
             missed = r.missed,
             recovered = r.wordRows
                 .filter { it.st == "CORRECT" && it.key in missedBefore }.map { it.key },
+            // Four slots, like surahs: the record's fifth (the ayah's own word
+            // count) is the session's denominator, not the share's business.
+            perAyah = r.perAyah.mapValues { (_, v) -> v.copyOf(4) },
         )
     }
 
@@ -802,7 +810,20 @@ object PracticeLog {
             reached = intsByKey(o.optJSONObject("r")),
             missed = strings(o.optJSONArray("m")),
             recovered = strings(o.optJSONArray("g")),
+            // Absent is null - the share predates the field and must stay
+            // unverifiable; an empty object is an empty map and is known.
+            perAyah = o.optJSONObject("p")?.let { intsByAyahKey(it) },
         )
+    }
+
+    /** "surah:ayah" -> counts, as [saveAgg] writes them. */
+    private fun intsByAyahKey(o: JSONObject): Map<String, IntArray> {
+        val out = HashMap<String, IntArray>()
+        o.keys().forEach { k ->
+            val a = o.optJSONArray(k) ?: return@forEach
+            out[k] = IntArray(a.length()) { a.optInt(it) }
+        }
+        return out
     }
 
     /**
@@ -905,6 +926,15 @@ object PracticeLog {
                         )))
                         put("s", byKey(s.surahs)); put("r", byKey(s.reached))
                         put("m", JSONArray(s.missed)); put("g", JSONArray(s.recovered))
+                        // Only when the fold knew the counts: a null written
+                        // as an empty object would read as "known empty" and
+                        // stop [ingest] from ever re-folding the record that
+                        // could repair it.
+                        s.perAyah?.let { pa ->
+                            put("p", JSONObject().apply {
+                                pa.forEach { (k, v) -> put(k, JSONArray(v.toList())) }
+                            })
+                        }
                     })
                 }
             })
@@ -1196,6 +1226,19 @@ object PracticeLog {
 
     /** Sessions worth remembering is a judgement; the caller decides by opening one. */
     fun record(ctx: Context, name: String): Record? = recordByName(ctx, name)
+
+    /**
+     * "surah:ayah" -> consecutive clean sessions, from the durable shares.
+     * See [PracticeShares.cleanPasses] for what counts and what never does.
+     *
+     * Ingests first, so the session whose report is open counts itself: the
+     * line under an ayah is the streak AFTER this recitation, not before it.
+     * Like [summarise], a read for the UI belongs off the main thread.
+     */
+    fun cleanPasses(ctx: Context): Map<String, Int> {
+        ingest(ctx)
+        return PracticeShares.cleanPasses(loadAgg(ctx).shares.values)
+    }
 
     // ---- day keys --------------------------------------------------------
 
