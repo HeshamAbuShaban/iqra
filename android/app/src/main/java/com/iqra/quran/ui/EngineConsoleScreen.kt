@@ -51,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 
 private const val NIGHT_CAP = 1400
@@ -110,8 +111,44 @@ fun EngineConsoleScreen(
     // its live state is cleared, its record is the truth. What the record
     // cannot replay (the lock walk, the gate history) is honestly absent
     // rather than invented.
-    val rec = remember(recordName) {
-        recordName?.let { com.iqra.quran.data.PracticeLog.record(ctx, it) }
+    //
+    // The record is parsed off the main thread (SessionReport's pattern): a
+    // long session's JSON is not frame work. `rec` stays a plain val so every
+    // smart cast below keeps working, and it is derived against the route's
+    // own name - a previous record never shows while another one loads, and
+    // going back to LIVE drops the record in the same frame, not one effect
+    // later.
+    var loadedName by remember { mutableStateOf<String?>(null) }
+    var loadedRec by remember { mutableStateOf<com.iqra.quran.data.PracticeLog.Record?>(null) }
+    LaunchedEffect(recordName) {
+        val name = recordName
+        if (name == null) {
+            loadedName = null
+            loadedRec = null
+        } else {
+            val r = withContext(Dispatchers.IO) {
+                com.iqra.quran.data.PracticeLog.record(ctx, name)
+            }
+            loadedRec = r
+            loadedName = name
+        }
+    }
+    val recReady = recordName != null && loadedName == recordName
+    val rec = if (recReady) loadedRec else null
+    val recordLoading = recordName != null && !recReady
+    // The record's hero reads the phoneme table on a word's first tap; a
+    // process that opened a record without running a session first would
+    // parse the 2.7 MB table (and the forms) on the main thread at that
+    // tap. Warm them here, off the main thread, the moment a record is open.
+    // Both loads are idempotent, so a session that already ran them makes
+    // this a no-op, and the hero's own load stays as the honest fallback.
+    LaunchedEffect(rec) {
+        val r = rec ?: return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val app = ctx.applicationContext
+            val text = com.iqra.quran.ml.VoiceModel.of(r.model).text
+            runCatching { text.load { app.assets.open(it) } }
+        }
     }
     val statusMapR = remember(rec) {
         rec?.wordRows?.filter { it.st != "SKIPPED" }?.associate { it.key to it.st } ?: emptyMap()
@@ -236,10 +273,17 @@ fun EngineConsoleScreen(
                 maxAyah = 1,
             )
         }
+    } else if (recordLoading) {
+        // While the record reads, the night is empty - not the previous
+        // live session's samples wearing the record's label.
+        remember { NightData(1L, emptyList(), emptyList(), emptyList(), emptyList(), 1) }
     } else liveNight
     val nightSrc = if (rec != null) "record emissions" else "live mic and verdicts"
 
     var selKey by remember { mutableStateOf<String?>(null) }
+    // A selection belongs to one record: switching records (or back to LIVE)
+    // must not leave the hero pointed at another session's word key.
+    LaunchedEffect(recordName) { selKey = null }
     val mushaf by vm.mushaf.collectAsStateWithLifecycle()
     val recordSurah = rec?.surahNow ?: 0
     val scopeAyahs: List<Int> = if (rec != null) {
@@ -347,7 +391,11 @@ fun EngineConsoleScreen(
             // ---- the reading: words landing ----
             item {
                 ConsoleBand(lcG, stringResource(R.string.console_reading_title), "session verdicts") {
-                    if (scopeAyahs.isEmpty()) {
+                    if (recordLoading) {
+                        // The record is still being read: say so rather than
+                        // flashing the idle live state or a stale one.
+                        EmptyNote(lcG, stringResource(R.string.console_record_loading))
+                    } else if (scopeAyahs.isEmpty()) {
                         EmptyNote(lcG, stringResource(R.string.console_no_session))
                     } else {
                         val lineSurah = if (rec != null) recordSurah else scopeSurah
