@@ -203,13 +203,14 @@ class PracticeSharesTest {
         ))
         assertEquals(1, unproven.getValue(ayah))
         // Cannot even say it came - the oldest folds carry no reached at all:
-        // nothing known about it changes nothing.
+        // nothing known about it changes nothing: counted, it would be 3;
+        // broken, 1. It is 2.
         val unattributable = PracticeShares.cleanPasses(listOf(
             share(1, perAyah = mapOf(ayah to pa(15))),
             share(2),
             share(3, perAyah = mapOf(ayah to pa(15))),
         ))
-        assertEquals(3, unattributable.getValue(ayah))
+        assertEquals("neither counted nor broken", 2, unattributable.getValue(ayah))
     }
 
     @Test
