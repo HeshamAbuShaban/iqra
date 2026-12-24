@@ -256,6 +256,7 @@
     <string name="console_heard_meta">وحدة في سجل الجلسة: %1$d · الأساس %2$d · الأحدث عند %3$d م.ث</string>
     <string name="console_reading_title">التلاوة، وبقعها</string>
     <string name="console_no_session">لا تسميع جارٍ</string>
+    <string name="console_record_loading">يُقرأ سجلّ الجلسة…</string>
     <string name="console_spot_waqf">موضع وقف</string>
     <string name="console_spot_final">نهاية غير مسموعة</string>
     <string name="console_spot_low">دليل رقيق</string>
