@@ -123,6 +123,10 @@ fun SessionReportScreen(
     val clip = LocalClipboardManager.current
     var rec by remember { mutableStateOf<PracticeLog.Record?>(null) }
     var loaded by remember { mutableStateOf(false) }
+    // ayah -> consecutive clean sessions across the durable history, read
+    // beside the record so the report can name the ayat that have consolidated
+    // and those still counting. See PracticeShares.cleanPasses.
+    var streaks by remember { mutableStateOf(emptyMap<String, Int>()) }
     // The Recognition "diagnostics" switch promises to show engine state in the
     // report; make it true by default there. A pref that nothing reads is a
     // silent no-op, and the report is the promised place for it.
@@ -130,11 +134,13 @@ fun SessionReportScreen(
     var copied by remember { mutableStateOf(false) }
 
     LaunchedEffect(recordName) {
-        rec = withContext(Dispatchers.IO) {
+        val pair = withContext(Dispatchers.IO) {
             // The words are named from the mushaf's own index; see ayahWords.
             com.iqra.quran.data.Mushaf.load(ctx)
-            PracticeLog.record(ctx, recordName)
+            PracticeLog.record(ctx, recordName) to PracticeLog.cleanPasses(ctx)
         }
+        rec = pair.first
+        streaks = pair.second
         loaded = true
     }
 
@@ -360,7 +366,7 @@ fun SessionReportScreen(
                     item { ObserverCard(c, onOpenObserver) }
                     item { ConsoleCard(c, onOpenConsole) }
                 }
-                if (r.perAyah.isNotEmpty()) item { AyahCard(r, c) }
+                if (r.perAyah.isNotEmpty()) item { AyahCard(r, c, streaks) }
                 item { BreakdownCard(r, c) }
                 item { MissesCard(r, data, c) }
                 if (r.v >= 2 && r.wordRows.any { it.st == "WRONG" && it.wu != null }) {
@@ -772,8 +778,14 @@ private fun ayahPasses(r: PracticeLog.Record): Map<String, AyahPasses> {
     return out
 }
 
+/**
+ * The ayah-by-ayah card: this session's verdicts per ayah, the record's own
+ * within-session passes when the frame ring carries them, and [streaks] -
+ * the cross-session clean count from the durable history. Three layers, one
+ * honesty rule: none of them is a verdict, and none of them counts silence.
+ */
 @Composable
-private fun AyahCard(r: PracticeLog.Record, c: IqraColors) {
+private fun AyahCard(r: PracticeLog.Record, c: IqraColors, streaks: Map<String, Int>) {
     // In recitation order, one outcome per ayah: the ayah's WORST verdict, because a
     // single mistake inside a mostly-correct ayah is the thing worth seeing.
     // Sort by surah FIRST, then ayah. The key is "surah:ayah", and a session
@@ -827,6 +839,21 @@ private fun AyahCard(r: PracticeLog.Record, c: IqraColors) {
                     if (p.lastClean) stringResource(R.string.report_pass_clean, p.visits)
                     else stringResource(R.string.report_pass_dirty, p.visits),
                     fontSize = 9.sp, color = c.inkFaint,
+                    modifier = Modifier.padding(start = 64.dp, top = 1.dp),
+                )
+            }
+            // Across sessions, not within this one: consecutive sessions that
+            // reached this ayah with a word of it decided right and none
+            // wrong. Zero says nothing - the row's own counts already carry
+            // this session's outcome. Consolidated at three, in gold: the
+            // memoriser's own line, never a score.
+            val streak = streaks[key] ?: 0
+            if (streak > 0) {
+                val held = streak >= com.iqra.quran.data.PracticeShares.CONSOLIDATED_AFTER
+                Text(
+                    if (held) stringResource(R.string.report_consolidated, streak)
+                    else stringResource(R.string.report_clean_streak, streak),
+                    fontSize = 9.sp, color = if (held) c.gold else c.inkFaint,
                     modifier = Modifier.padding(start = 64.dp, top = 1.dp),
                 )
             }

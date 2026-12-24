@@ -18,14 +18,21 @@ class PracticeSharesTest {
         recovered: List<String> = emptyList(),
         surahs: Map<Int, IntArray> = mapOf(67 to intArrayOf(correct, wrong, 0, unknown)),
         reached: Map<Int, IntArray> = emptyMap(),
+        perAyah: Map<String, IntArray>? = null,
     ) = SessionShare(
         flushedAt = at, startedAt = at, dayKey = day,
         correct = correct, wrong = wrong, skipped = 0, unknown = unknown,
         ayat = 1, letters = 0L, ayatDone = 0, wpm = 90.0, durationSec = 60, surah = 67,
         surahs = surahs, reached = reached, missed = missed, recovered = recovered,
+        perAyah = perAyah,
     )
 
     private val word = "67:15:9"
+    private val ayah = "67:15"
+
+    /** [correct] and [wrong] of one ayah as a share carries them. */
+    private fun pa(correct: Int, wrong: Int = 0, skipped: Int = 0, unknown: Int = 0) =
+        intArrayOf(correct, wrong, skipped, unknown)
 
     @Test
     fun `a miss is counted once for each session it was missed in`() {
@@ -110,5 +117,112 @@ class PracticeSharesTest {
         ))
         assertArrayEquals(intArrayOf(15, 3, 1, 3, 2), by.getValue(67))
         assertArrayEquals("nothing judged is not a session of it", intArrayOf(4, 0, 0, 9, 1), by.getValue(68))
+    }
+
+    // ---- clean passes: the consolidation count ---------------------------
+
+    @Test
+    fun `three clean sessions in a row consolidate an ayah`() {
+        val streaks = PracticeShares.cleanPasses(listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            share(2, perAyah = mapOf(ayah to pa(15))),
+            share(3, perAyah = mapOf(ayah to pa(14))),
+        ))
+        assertEquals(3, streaks.getValue(ayah))
+        assertEquals(3, PracticeShares.CONSOLIDATED_AFTER)
+        val four = PracticeShares.cleanPasses(listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            share(2, perAyah = mapOf(ayah to pa(15))),
+            share(3, perAyah = mapOf(ayah to pa(15))),
+            share(4, perAyah = mapOf(ayah to pa(15))),
+        ))
+        assertEquals(4, four.getValue(ayah))
+    }
+
+    @Test
+    fun `a wrong word breaks the streak, and the next clean session starts at one`() {
+        val streaks = PracticeShares.cleanPasses(listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            share(2, perAyah = mapOf(ayah to pa(15))),
+            share(3, perAyah = mapOf(ayah to pa(12, wrong = 1)), missed = listOf(word)),
+            share(4, perAyah = mapOf(ayah to pa(15))),
+        ))
+        assertEquals("the miss wiped two clean sessions", 1, streaks.getValue(ayah))
+    }
+
+    @Test
+    fun `a session that never came to the ayah leaves the streak standing`() {
+        val streaks = PracticeShares.cleanPasses(listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            share(2, perAyah = mapOf(ayah to pa(15))),
+            share(3, perAyah = mapOf("67:16" to pa(10))),
+            share(4, perAyah = mapOf(ayah to pa(15))),
+        ))
+        assertEquals(3, streaks.getValue(ayah))
+    }
+
+    @Test
+    fun `an ayah nothing was decided right of is no evidence at all`() {
+        val streaks = PracticeShares.cleanPasses(listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            // reached, but every word of it unheard or skipped: not a pass,
+            // and not a break either - the record cannot say either way.
+            share(2, perAyah = mapOf(ayah to pa(0, skipped = 3, unknown = 12))),
+            share(3, perAyah = mapOf(ayah to pa(15))),
+        ))
+        assertEquals("the silence neither counted nor wiped", 2, streaks.getValue(ayah))
+    }
+
+    @Test
+    fun `a session that judged nothing at all is not recitation`() {
+        val streaks = PracticeShares.cleanPasses(listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            share(2, correct = 0, wrong = 0, unknown = 30,
+                perAyah = mapOf(ayah to pa(15))),
+            share(3, perAyah = mapOf(ayah to pa(15))),
+        ))
+        assertEquals("the empty session was skipped whole", 2, streaks.getValue(ayah))
+    }
+
+    @Test
+    fun `a share from before the counts can break a streak but never make one`() {
+        val broken = PracticeShares.cleanPasses(listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            share(2, perAyah = mapOf(ayah to pa(15))),
+            // folded before per-ayah counts existed; its missed list still proves a miss
+            share(3, missed = listOf(word)),
+            share(4, perAyah = mapOf(ayah to pa(15))),
+        ))
+        assertEquals(1, broken.getValue(ayah))
+        // Reached the ayah but the counts are gone with the record: the chain
+        // cannot stand on a session nobody can prove clean.
+        val unproven = PracticeShares.cleanPasses(listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            share(2, reached = mapOf(67 to intArrayOf(15, 15))),
+            share(3, perAyah = mapOf(ayah to pa(15))),
+        ))
+        assertEquals(1, unproven.getValue(ayah))
+        // Cannot even say it came - the oldest folds carry no reached at all:
+        // nothing known about it changes nothing.
+        val unattributable = PracticeShares.cleanPasses(listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            share(2),
+            share(3, perAyah = mapOf(ayah to pa(15))),
+        ))
+        assertEquals(3, unattributable.getValue(ayah))
+    }
+
+    @Test
+    fun `the order clean passes are read in changes nothing`() {
+        val shares = listOf(
+            share(1, perAyah = mapOf(ayah to pa(15))),
+            share(2, perAyah = mapOf(ayah to pa(13, wrong = 1)), missed = listOf(word)),
+            share(3, perAyah = mapOf(ayah to pa(15))),
+            share(4, perAyah = mapOf(ayah to pa(15))),
+        )
+        val want = PracticeShares.cleanPasses(shares)
+        assertEquals(want, PracticeShares.cleanPasses(shares.reversed()))
+        assertEquals(want, PracticeShares.cleanPasses(shares.shuffled()))
+        assertEquals("one miss, then two clean: the streak is two", 2, want.getValue(ayah))
     }
 }
