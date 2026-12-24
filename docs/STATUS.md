@@ -3368,3 +3368,57 @@ of an ayah whose first words were not heard, which left the ayah unjudged for th
 the diagnostics that never showed "speech"; `word_alignment_parity`, which could not
 fail; a download of a model that began again from nothing, and was never checked;
 `quran.json`, now checked against its SHA-256 before a build uses it.
+
+## An ayah's clean sessions, and a record read off the main thread (24 December)
+
+Two things a memoriser asked for, and one the instruments needed.
+
+**The report says an ayah's clean sessions in a row.** Under each ayah of the
+ayah-by-ayah card, when the history knows it: consecutive sessions that *reached*
+the ayah with at least one of its words decided right and none wrong. Three
+prints "consolidated", in gold. The rules are the whole feature, because the
+easy version of this number would lie:
+
+- a session that judged no word at all is not recitation and is skipped whole;
+- an ayah the model never heard right is evidence of nothing - it neither adds
+  a pass nor breaks one (the model's silence is not the reciter's cleanliness);
+- a wrong word breaks the streak to zero, from the share's `missed` as well as
+  its counts;
+- a share folded before the per-ayah counts existed breaks the chains of the
+  ayat it is *known* to have reached - the record that could prove those
+  sessions clean is gone - but can never add to one, so old history
+  under-counts rather than over-counts;
+- order comes from the shares' own clocks, so the caller's list order cannot
+  change the answer.
+
+Report-only: no verdict, no score, nothing the engine decides changes. The
+durable share now keeps the record's own per-ayah counts (four slots, as
+surahs carry them), written only when the fold knew them; shares whose records
+are still on the phone are re-folded once so recent history counts from the
+first open of a report. One session is one repetition: the record still carries
+no within-session repeat, and spaced repetition still waits on that.
+
+**The console reads a finished record off the main thread.** It parsed the
+record's JSON during composition; it now reads on IO like the report, says it
+is reading while it does, never flashes a previous record or the idle live
+state (the record shown is always the one the route names, and going back to
+LIVE drops it in the same frame), scopes the selected word to one record, and
+warms the 2.7 MB phoneme table and the forms off the main thread the moment a
+record opens - a first tap in a fresh process used to parse them on the spot.
+
+**A red CI step says why, where every client can read it.** The run logs live
+on a host this sandbox cannot reach, so a failed JVM step arrived as "exit code
+1" and nothing else. It re-emits Kotlin compile errors and JUnit failure
+messages as annotations now, keeping gradle's own status. This was built after
+the first run of the new tests went red on one wrong expectation of mine - the
+unattributable share in `PracticeSharesTest` reads two, not three, because it
+changes nothing - and the reason was unreadable. The extract was proven by
+feeding it a failing JUnit XML: it printed the assertion message as an error
+annotation.
+
+**Measured.** Harness, this sandbox: `python3 engine/replay/run_checks.py` -
+0 failed, 8 skipped (the model-gated ones). CI on the branch: Measurement gate,
+Alignment kernel (JVM, the seven new `PracticeSharesTest` cases among them),
+APK build, identity verify, artifact upload - all green; release steps skipped
+because it was dispatched, not pushed to main. **None of this has been on a
+phone.**
