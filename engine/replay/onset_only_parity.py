@@ -97,29 +97,34 @@ def main() -> int:
     if wv.wrong_only_at_onset([False] * 5, [0, 1, 2, 3, 4], [0] * 5, 1)[0]:
         bad.append("an unaffected word was flagged")
 
-    # 6. Kotlin guard wiring: exact condition, unconditional, demotes, emits kind.
+    # 6. Shared Kotlin guard wiring: exact condition, unconditional, demotes,
+    #    and the session maps its reason to its own advisory kind.
+    mapper = (ROOT / "android/app/src/main/java/com/iqra/quran/ml/PhonemeMapper.kt").read_text(encoding="utf-8")
     guard = re.search(
-        r"if \(s == WordStatus\.WRONG &&\s*"
-        r"al\.wrongAtWordStart\.getOrElse\(i\) \{ false \} &&\s*"
+        r"if \(al\.wrongAtWordStart\.getOrElse\(i\) \{ false \} &&\s*"
         r"al\.wordSubstituted\.getOrElse\(i\) \{ 0 \} == 1 &&\s*"
         r"al\.wordMissed\.getOrElse\(i\) \{ 0 \} == 0\s*\) \{(.*?)\}",
-        VM, re.S)
+        mapper, re.S)
     if guard is None:
-        bad.append("PracticeViewModel.kt: the ONSET_ONLY guard is missing or "
+        bad.append("PhonemeMapper.kt: the ONSET_ONLY guard is missing or "
                    "its condition changed; it must require wrongAtWordStart, "
                    "wordSubstituted == 1, and wordMissed == 0")
     else:
         body = "\n".join(l.strip() for l in guard.group(1).splitlines()
                          if not l.strip().startswith("//"))
-        if "s = WordStatus.UNKNOWN" not in body:
+        if "WordStatus.UNKNOWN" not in body:
             bad.append("the ONSET_ONLY guard does not demote to UNKNOWN")
-        if "s = WordStatus.WRONG" in body:
+        if "Settled(WordStatus.WRONG" in body or "s = WordStatus.WRONG" in body:
             bad.append("the ONSET_ONLY guard writes WRONG; it must only remove blame")
-        if "addAdvisory(key, AdvisoryKind.ONSET_ONLY)" not in body:
-            bad.append("the ONSET_ONLY guard does not emit its own advisory kind")
-        if "ReaderPrefs" in VM[guard.start():guard.end()]:
+        if "Guard.ONSET_ONLY" not in body:
+            bad.append("the ONSET_ONLY guard does not identify its own guard")
+        if "ReaderPrefs" in mapper[guard.start():guard.end()]:
             bad.append("the ONSET_ONLY guard is behind a setting; it must be "
                        "unconditional because the class is unrepresentable")
+    if "PhonemeMapper.Guard.ONSET_ONLY -> AdvisoryKind.ONSET_ONLY" not in VM:
+        bad.append("the ONSET_ONLY guard does not emit its own advisory kind")
+    if "else -> defend(WordStatus.WRONG, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored)" not in mapper:
+        bad.append("the second listener bypasses the ONSET_ONLY guard")
     if VM.find("AdvisoryKind.ONSET_ONLY") >= 0:
         if VM.index("AdvisoryKind.ONSET_ONLY") >= VM.index("wrongStreak[key] = streak"):
             bad.append("AdvisoryKind.ONSET_ONLY is not before the wrong streak")

@@ -81,11 +81,16 @@ def main() -> int:
             return False
         code = [l.strip() for l in block.splitlines() if not l.strip().startswith("//")]
         body = "\n".join(code)
-        return "s = WordStatus.UNKNOWN" in body and "s = WordStatus.WRONG" not in body
+        return ("WordStatus.UNKNOWN" in body
+                and "Settled(WordStatus.WRONG" not in body
+                and "s = WordStatus.WRONG" not in body)
 
-    waqf_block = block_after(VM, "isWaqfJunction(key) &&")
-    final_block = block_after(VM, "hasOptionalFinal(key) &&")
-    unanchored_block = block_after(VM, "ReaderPrefs.unanchoredNeverAccuses(getApplication()) &&")
+    # The guards now live beside the alignment.  The session still owns the
+    # preference facts and publishes the returned guard's advisory before the
+    # common wrong-streak latch.
+    waqf_block = block_after(MAPPER, "waqfStop &&")
+    final_block = block_after(MAPPER, "optionalFinal &&")
+    unanchored_block = block_after(MAPPER, "if (unanchored")
 
     # The verdict rule's general advisory guard: a WRONG needs a contradiction
     # on a SCORED unit, so an advisory unit can make the word "uttered" but can
@@ -113,14 +118,14 @@ def main() -> int:
          and "wrongStartOf" not in addadvisory_fn()
          and "sessionStatuses" not in addadvisory_fn()
          and "_verdictTimeline" not in addadvisory_fn()),
-        ("waqf downgrade before streak", VM.index("MISSED_RULING_POSSIBLE") < VM.index("wrongStreak[key] = streak")),
-        ("waqf downgrade writes UNKNOWN", re.search(r"s = WordStatus\.UNKNOWN\s+addAdvisory\(key, AdvisoryKind\.MISSED_RULING_POSSIBLE\)", VM) is not None),
+        ("waqf downgrade before streak", VM.index("advisoryFor(key, settled.guard)") < VM.index("wrongStreak[key] = streak")),
+        ("waqf downgrade writes UNKNOWN", re.search(r"Settled\(WordStatus\.UNKNOWN, Guard\.WAQF_STOP\)", MAPPER) is not None),
         ("waqf guard demotes the verdict", demotes_to_unknown(waqf_block)),
         ("optional-final guard demotes the verdict", demotes_to_unknown(final_block)),
         ("junctions same surah+ayah", "n.surah == flats[i].surah && n.verse == flats[i].verse" in VM),
-        ("waqf needs wrongAtWordStart", "al.wrongAtWordStart.getOrElse(i) { false }" in VM),
-        ("optional-final needs wrongAtWordEnd", "al.wrongAtWordEnd.getOrElse(i) { false }" in VM),
-        ("optional-final guard is unconditional", "hasOptionalFinal(key) &&" in VM),
+        ("waqf needs wrongAtWordStart", "al.wrongAtWordStart.getOrElse(i) { false }" in MAPPER),
+        ("optional-final needs wrongAtWordEnd", "al.wrongAtWordEnd.getOrElse(i) { false }" in MAPPER),
+        ("optional-final guard is unconditional", "val optionalFinal = hasOptionalFinal(key)" in VM and "if (optionalFinal &&" in MAPPER),
         ("optional-final emits its own kind", "AdvisoryKind.UNMODELLED_FINAL" in VM),
         # Un-anchored head: measured on the user's circling experiment, 17
         # October. Surah 107 was recited first while the lock sat on 106:1,
@@ -149,6 +154,8 @@ def main() -> int:
         ("session record carries advisories", '\\"advisories\\":[' in VM and '\\"kind\\":\\"' in VM),
         ("enum separate from WordStatus", "enum class AdvisoryKind" in ADVISORY and "WordStatus" not in ADVISORY),
         ("all emissions present", all(f"AdvisoryKind.{k}" in VM for k in ("NO_AUDIO_WINDOW", "LOW_EVIDENCE", "DECODER_STARVATION", "MISSED_RULING_POSSIBLE", "UNANCHORED_AUDIO", "QALQALAH_FORM"))),
+        ("second listener cannot originate blame", "Guard.NO_CHARGE" in MAPPER and "PhonemeMapper.settleSecond(" in VM),
+        ("NO_CHARGE stays on the advisory channel", "PhonemeMapper.Guard.NO_CHARGE -> AdvisoryKind.LOW_EVIDENCE" in VM),
         ("settings expose advisory rows", "AdvisoryAlarm" in SETTINGS and "AdvisoryDisplay" in SETTINGS),
         # A session record that browsed its way to zero. endSession used to call
         # resetSessionCounters(), and endSession also runs for every page jump

@@ -96,26 +96,29 @@ def main() -> int:
         bad.append("the shipped default is not the tolerant one; the madd "
                    "equivalence would ship inert")
 
-    # 6. the Kotlin guard: exists, unconditional, demotes, emits its own kind.
+    # 6. the shared Kotlin guard: exists, unconditional, demotes, and the
+    #    session maps its reason to its own advisory kind.
     vm = (UI / "PracticeViewModel.kt").read_text(encoding="utf-8")
-    if "al.wrongAtMadd.getOrElse(i) { false }" not in vm:
-        bad.append("the verdict path does not read wrongAtMadd; the guard is "
+    if "al.wrongAtMadd.getOrElse(i) { false }" not in kts:
+        bad.append("the shared verdict path does not read wrongAtMadd; the guard is "
                    "not wired")
     if "AdvisoryKind.MADD_FREE" not in vm:
         bad.append("the madd guard does not emit AdvisoryKind.MADD_FREE")
-    # The guard block must write UNKNOWN and never WRONG (demotes_to_unknown).
+    # The guard block must return UNKNOWN and never WRONG (demotes_to_unknown).
     m = re.search(r"al\.wrongAtMadd\.getOrElse\(i\)\s*\{\s*false\s*\}\s*\)\s*\{(.*?)\}",
-                  vm, re.S)
+                  kts, re.S)
     if m is None:
         bad.append("could not read the madd guard block")
     else:
         body = [l.strip() for l in m.group(1).splitlines()
                 if not l.strip().startswith("//")]
         body = "\n".join(body)
-        if "s = WordStatus.UNKNOWN" not in body:
+        if "WordStatus.UNKNOWN" not in body:
             bad.append("the madd guard does not demote to UNKNOWN")
-        if "s = WordStatus.WRONG" in body:
+        if "Settled(WordStatus.WRONG" in body or "s = WordStatus.WRONG" in body:
             bad.append("the madd guard writes WRONG; it must only remove blame")
+    if "PhonemeMapper.Guard.MADD_FREE -> AdvisoryKind.MADD_FREE" not in vm:
+        bad.append("the madd guard reason is not mapped to its advisory")
     # wrongAtMadd must be produced by align, not guessed - and the assignment
     # must fire UNCONDITIONALLY. A `false && isMaddUnit(...)` still contains the
     # substring, so a bare `in` check is satisfied by a mention (rule 11: a
