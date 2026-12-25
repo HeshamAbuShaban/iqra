@@ -119,6 +119,13 @@ two of audio and says how likely each sound is, moment by moment. It works with 
 recogniser, because both sides are written in plain sounds. `ml/WordChecker.kt` is the
 one that ships.
 
+Settlement is shared in `ml/PhonemeMapper.kt`: `defend` applies the guards and
+`settleSecond` applies the second listener's answer without letting it originate a
+charge. `PracticeViewModel` supplies the session facts and then publishes the advisory,
+charge capture, lock, and streak once for either path. Keep pure settlement cases in
+`ml/SettleSecondTest.kt`; when moving these rules, retarget the model-free replay gates
+rather than leaving assertions on deleted VM-side guard blocks.
+
 Before anybody recites to a new model, put real recitation through it:
 
 ```

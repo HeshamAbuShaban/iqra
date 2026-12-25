@@ -164,6 +164,13 @@ MUTANTS = {
     "the second listener is not asked": lambda s: s.replace("val settled = if (opinion != null) {", "val settled = if (false) {", 1),
     "one accuses where two could be asked":
         lambda s: s.replace("                if (opinion == null && s == WordStatus.WRONG && witness.present) s = WordStatus.UNKNOWN\n", "", 1),
+    "the lock no longer gates a charge": lambda s: s.replace(
+        "if (s == WordStatus.WRONG && a != lockedAyah) s = WordStatus.SKIPPED",
+        "if (false) s = WordStatus.SKIPPED", 1),
+    "the streak no longer latches": lambda s: s.replace(
+        "if (a == lockedAyah && s == WordStatus.WRONG) {", "if (false) {", 1),
+    "the guard advisory is lost": lambda s: s.replace(
+        "                advisoryFor(key, settled.guard)\n", "", 1),
     "nobody hears it again": lambda s: s.replace("Witness(again = { ear.hear(it) })", "Witness(again = { listOf() })", 1),
     "a poll goes on after the end": lambda s: s.replace("        if (gen != sessionGen) return\n        // Everything", "        // Everything", 1),
     "a poll without the lock": lambda s: s.replace("    @Synchronized\n    private fun poll(", "    private fun poll(", 1),
