@@ -4351,157 +4351,26 @@ private fun computeWindow(): List<Int> {
     }
 
     /**
-     * The verdict on a word when only the recogniser has heard it.
+     * The first listener's own verdict and any guard that shaped it.
      *
-     * It hears wrongly now and then, so every rule here takes blame away and none adds
-     * any. The price is silence on most real mistakes: see [secondOpinion].
+     * The guards are [PhonemeMapper.defend]'s, shared with the second
+     * listener's path. The lock and the streak belong to the caller, which
+     * applies them after either listener has settled the word.
      */
     private fun heardAlone(
-        a: Int, i: Int, al: PhonemeMapper.Alignment, key: String, needWrong: Int,
-    ): WordStatus {
-        var s = al.statuses.getOrElse(i) { WordStatus.SKIPPED }
+        al: PhonemeMapper.Alignment, i: Int, key: String,
+        waqfStop: Boolean, optionalFinal: Boolean,
+        qalqalahEnabled: Boolean, unanchored: Boolean,
+    ): PhonemeMapper.Settled {
+        val s = al.statuses.getOrElse(i) { WordStatus.SKIPPED }
         if (s == WordStatus.UNKNOWN && al.unitsMatched > 0) {
-            // The window held audio, yet phrasing came back unclear:
-            // the engine heard the word either way, and cannot
-            // claim perfection for it. A verdict the engine did
-            // NOT produce is an advisory, never an accusation.
+            // Audio was heard, but phrasing is unclear. This is a note, not
+            // an accusation and not a reason to invent a terminal verdict.
             addAdvisory(key, AdvisoryKind.LOW_EVIDENCE)
         }
-        // Waqf stop at a marked junction: stopping is a second
-        // legal reading, and the expected table encodes only the
-        // join. When the mismatch sits at the next word's first
-        // unit, "stopped on the mark" and "read it wrongly" are
-        // the same observation, so the blame must stop too - and
-        // the alarm must start. Never escalates.
-        if (s == WordStatus.WRONG &&
-            ReaderPrefs.waqfNeverAccuses(getApplication()) &&
-            isWaqfJunction(key) &&
-            al.wrongAtWordStart.getOrElse(i) { false }
-        ) {
-            s = WordStatus.UNKNOWN
-            addAdvisory(key, AdvisoryKind.MISSED_RULING_POSSIBLE)
-        }
-        // The word ends in a letter the register does not require
-        // to be sounded, and the mismatch is at that last letter.
-        // The table asserts a sound the reciter is free not to make,
-        // so it cannot be evidence of an error - only of a difference
-        // the engine cannot represent. Same shape as the waqf guard
-        // above: blame is removed, never added.
-        if (s == WordStatus.WRONG &&
-            hasOptionalFinal(key) &&
-            al.wrongAtWordEnd.getOrElse(i) { false }
-        ) {
-            s = WordStatus.UNKNOWN
-            addAdvisory(key, AdvisoryKind.UNMODELLED_FINAL)
-        }
-        // The word's first contradiction is on a free-choice madd.
-        // The register lists several legal lengths at ~19% of madd
-        // sites and the table asserts one, so a reciter who chose a
-        // different legal realisation is charged on a sound the
-        // engine cannot represent - madd length must never decide a
-        // verdict. Same shape as the optional-final guard above:
-        // blame removed, never added.
-        if (s == WordStatus.WRONG &&
-            al.wrongAtMadd.getOrElse(i) { false }
-        ) {
-            s = WordStatus.UNKNOWN
-            addAdvisory(key, AdvisoryKind.MADD_FREE)
-        }
-        // Qalqalah form: every contradiction is a charged unit
-        // whose expectation is a MARKED qalqalah unit (U+0687)
-        // answered by the same letter body WITHOUT the mark. The
-        // table asserts the bounce; the recogniser cannot always
-        // hear it inside an otherwise-passing word. Measured: 59 of
-        // 2,115 corpus charges removed, zero added. Blame removed,
-        // never added; any other substitution still accuses; a
-        // different letter body still accuses. Behind a consumed
-        // setting. Same shape as the madd guard above.
-        if (s == WordStatus.WRONG &&
-            ReaderPrefs.qalqalahFormNeverAccuses(getApplication()) &&
-            al.wrongAtQalqalahForm.getOrElse(i) { false }
-        ) {
-            s = WordStatus.UNKNOWN
-            addAdvisory(key, AdvisoryKind.QALQALAH_FORM)
-        }
-        // An ayah whose previous ayah has no arrival has no
-        // anchor: its window's left edge is the log's start,
-        // where any earlier audio can sit - another surah's
-        // recitation, the tail of talk before the session.
-        // Measured twice: the circling experiment (17 October)
-        // charged 106:1:1 against 107's audio, and the page-602
-        // walk on the guard build itself charged 106:1:1 at
-        // wu=1000 - the DP misplaced the word's LAST unit after
-        // matching four units at the window's tail, so a guard
-        // requiring wrongAtWordStart would not have fired. The
-        // window is unattributable at its leading edge, and a DP
-        // over a contaminated window can place a mismatch
-        // anywhere: any wrong from it is removed, not just the
-        // opening unit. Same shape as the waqf guard: blame
-        // removed, never added.
-        if (s == WordStatus.WRONG &&
-            ReaderPrefs.unanchoredNeverAccuses(getApplication()) &&
-            ayahArrival["$activeSurah:${a - 1}"] == null
-        ) {
-            s = WordStatus.UNKNOWN
-            addAdvisory(key, AdvisoryKind.UNANCHORED_AUDIO)
-        }
-        // The only contradiction is the word's OPENING unit, and
-        // every other unit matched. A lone onset disagreement is
-        // the shape the recogniser produces when the first sound
-        // is weak, clipped or carried over from the previous word:
-        // on `67:15:9` three sessions charged the onset with three
-        // different heard tokens while six of seven units matched
-        // every time, and the reciter confirmed the word was said
-        // correctly. A later contradiction still accuses; a second
-        // substitution or a missed unit in the same word is not
-        // this class. Blame removed, never added; no setting,
-        // because the class itself is unrepresentable.
-        if (s == WordStatus.WRONG &&
-            al.wrongAtWordStart.getOrElse(i) { false } &&
-            al.wordSubstituted.getOrElse(i) { 0 } == 1 &&
-            al.wordMissed.getOrElse(i) { 0 } == 0
-        ) {
-            s = WordStatus.UNKNOWN
-            addAdvisory(key, AdvisoryKind.ONSET_ONLY)
-        }
-        // Remember WHERE the mismatch began, before the streak
-        // below can demote this frame's WRONG to SKIPPED. Written
-        // per verdict, so the record can say it after the fact.
-        if (s == WordStatus.WRONG) {
-            al.wrongStartFrac.getOrNull(i)?.let { wrongStartOf[key] = it }
-            al.wordSubstituted.getOrNull(i)?.let { sub ->
-                al.wordMissed.getOrNull(i)?.let { miss ->
-                    al.wordUnitsTotal.getOrNull(i)?.let { tot ->
-                        mistakeShapeOf[key] = MistakeShape(sub, miss, tot)
-                    }
-                }
-            }
-        }
-        if (s == WordStatus.WRONG) {
-            // WRONG is only claimed for the ayah the lock is on, and
-            // only for as long as it persists (see the streak below).
-            //
-            // There is deliberately no model-confidence test here
-            // any more. sherpa-onnx returns an EMPTY ys_probs for
-            // streaming CTC with greedy_search - the beam decoders
-            // that populate it are unreachable for this model - so
-            // the old `conf < 0.5f` was permanently true and the
-            // whole WRONG verdict was silently dead code on device.
-            // A gate that can never pass is worse than no gate: it
-            // looks like a safety measure while disabling a
-            // feature. The replacement is the streak plus an
-            // alignment that word_rule_sweep.py measures at zero
-            // collateral over 154 real word observations.
-            if (a != lockedAyah) s = WordStatus.SKIPPED
-        }
-        if (a == lockedAyah && s == WordStatus.WRONG) {
-            val streak = (wrongStreak[key] ?: 0) + 1
-            wrongStreak[key] = streak
-            if (streak < needWrong) s = WordStatus.SKIPPED
-        } else {
-            wrongStreak.remove(key)
-        }
-        return s
+        return PhonemeMapper.defend(
+            s, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored,
+        )
     }
 
     /**
@@ -4556,21 +4425,21 @@ private fun computeWindow(): List<Int> {
         }
     }
 
-    private fun settledBy(o: Witness.Opinion, key: String, al: PhonemeMapper.Alignment, i: Int): WordStatus {
-        wrongStreak.remove(key)
-        return when (o.answer) {
-            Witness.Answer.WAIT, Witness.Answer.UNSURE -> WordStatus.UNKNOWN
-            // Most of the word came through and the rest was misheard. A word of which
-            // little was heard may still hold a slip nobody noticed.
-            Witness.Answer.RIGHT ->
-                if (al.wordCoverage.getOrElse(i) { 0f } >= HEARD_ENOUGH) WordStatus.CORRECT else WordStatus.UNKNOWN
-            Witness.Answer.WRONG -> if (o.said.isEmpty()) WordStatus.SKIPPED else {
-                al.wrongStartFrac.getOrNull(i)?.takeIf { it >= 0f }?.let { wrongStartOf[key] = it }
-                mistakeShapeOf[key] = MistakeShape(
-                    al.wordSubstituted.getOrElse(i) { 0 }, al.wordMissed.getOrElse(i) { 0 }, al.wordUnitsTotal.getOrElse(i) { 0 })
-                WordStatus.WRONG
-            }
+    /** Put a guard's reason on the word's advisory channel. */
+    private fun advisoryFor(key: String, guard: PhonemeMapper.Guard?) {
+        if (guard == null) return
+        val kind = when (guard) {
+            PhonemeMapper.Guard.WAQF_STOP -> AdvisoryKind.MISSED_RULING_POSSIBLE
+            PhonemeMapper.Guard.OPTIONAL_FINAL -> AdvisoryKind.UNMODELLED_FINAL
+            PhonemeMapper.Guard.MADD_FREE -> AdvisoryKind.MADD_FREE
+            PhonemeMapper.Guard.QALQALAH_FORM -> AdvisoryKind.QALQALAH_FORM
+            PhonemeMapper.Guard.UNANCHORED -> AdvisoryKind.UNANCHORED_AUDIO
+            PhonemeMapper.Guard.ONSET_ONLY -> AdvisoryKind.ONSET_ONLY
+            // The first alignment did not carry a charge. There is no new
+            // verdict kind for that; the note says that evidence is weak.
+            PhonemeMapper.Guard.NO_CHARGE -> AdvisoryKind.LOW_EVIDENCE
         }
+        addAdvisory(key, kind)
     }
 
     /**
@@ -4581,6 +4450,11 @@ private fun computeWindow(): List<Int> {
         _activeWindow.value = computeWindow()
         val window = _activeWindow.value
         val needWrong = wrongLatchFrames()
+        // Read each preference once per poll, not once per word. These are
+        // in-memory reads; the same facts are supplied to both listeners.
+        val waqfNeverAccuses = ReaderPrefs.waqfNeverAccuses(getApplication())
+        val qalqalahEnabled = ReaderPrefs.qalqalahFormNeverAccuses(getApplication())
+        val unanchoredNeverAccuses = ReaderPrefs.unanchoredNeverAccuses(getApplication())
         witness.newRound()
         // The paint map is the SESSION's verdicts, not the current window's.
         //
@@ -4781,7 +4655,38 @@ private fun computeWindow(): List<Int> {
                 }
                 val key = keyOf(ws[i])
                 val opinion = secondOpinion(a, i, al, key, silent)
-                var s = if (opinion != null) settledBy(opinion, key, al, i) else heardAlone(a, i, al, key, needWrong)
+                val waqfStop = waqfNeverAccuses && isWaqfJunction(key)
+                val optionalFinal = hasOptionalFinal(key)
+                val unanchored = unanchoredNeverAccuses &&
+                    ayahArrival["$activeSurah:${a - 1}"] == null
+                val settled = if (opinion != null) {
+                    PhonemeMapper.settleSecond(
+                        opinion, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored,
+                    )
+                } else {
+                    heardAlone(al, i, key, waqfStop, optionalFinal, qalqalahEnabled, unanchored)
+                }
+                advisoryFor(key, settled.guard)
+                var s = settled.status
+                // Both paths now share the charge bookkeeping, lock and
+                // persistence latch. A second answer can remove a charge or
+                // acquit one, but cannot originate one.
+                if (s == WordStatus.WRONG) {
+                    al.wrongStartFrac.getOrNull(i)?.takeIf { it >= 0f }?.let { wrongStartOf[key] = it }
+                    mistakeShapeOf[key] = MistakeShape(
+                        al.wordSubstituted.getOrElse(i) { 0 },
+                        al.wordMissed.getOrElse(i) { 0 },
+                        al.wordUnitsTotal.getOrElse(i) { 0 },
+                    )
+                }
+                if (s == WordStatus.WRONG && a != lockedAyah) s = WordStatus.SKIPPED
+                if (a == lockedAyah && s == WordStatus.WRONG) {
+                    val streak = (wrongStreak[key] ?: 0) + 1
+                    wrongStreak[key] = streak
+                    if (streak < needWrong) s = WordStatus.SKIPPED
+                } else {
+                    wrongStreak.remove(key)
+                }
                 // Where two can be asked, one alone accuses nobody.
                 if (opinion == null && s == WordStatus.WRONG && witness.present) s = WordStatus.UNKNOWN
             // Retain a verdict the reciter has already earned.
@@ -5492,10 +5397,6 @@ private fun computeWindow(): List<Int> {
 
         /** An ayah passed over counts as recited when this much of it was heard. */
         private const val PASSED_AYAH_HEARD = 0.50f
-
-        /** Share of a word the recogniser must have heard as written before a second
-         *  opinion on the rest may call the word right. */
-        private const val HEARD_ENOUGH = 0.50f
 
         /** Words a reciter may go back to take up the meaning again. */
         private const val GOES_BACK = 12

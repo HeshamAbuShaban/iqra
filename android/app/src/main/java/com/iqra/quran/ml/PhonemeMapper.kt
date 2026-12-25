@@ -917,4 +917,143 @@ object PhonemeMapper {
             missingAtStart, missingAtEnd,
         )
     }
+
+    /**
+     * How much of a word must have been heard before its answer may be called
+     * right: most of the word came through and the rest was misheard, but a
+     * word of which little was heard may still hold a slip nobody noticed.
+     * Read by [settleSecond].
+     */
+    const val HEARD_ENOUGH = 0.50f
+
+    /**
+     * A guard that takes blame away from a red verdict. The session turns each
+     * one into the advisory note on the word; none of them ever adds blame.
+     * Shared by BOTH listeners' paths so the guards cannot drift apart.
+     */
+    enum class Guard {
+        /** Stopped at a marked waqf junction, where stopping is a second legal reading. */
+        WAQF_STOP,
+        /** The mismatch sits on a final letter the register does not require to be sounded. */
+        OPTIONAL_FINAL,
+        /** The word's first contradiction is on a free-choice madd. */
+        MADD_FREE,
+        /** Every contradiction is a marked qalqalah answered by its plain form. */
+        QALQALAH_FORM,
+        /** The window's leading audio is unattributable (no arrival anchors it). */
+        UNANCHORED,
+        /** The only contradiction is the word's opening unit; the rest matched. */
+        ONSET_ONLY,
+        /**
+         * The first alignment carries no charge of its own: its own scoring
+         * would not call this word wrong, so the second listener alone may not
+         * either (#406). A mention is not a guard; this one is.
+         */
+        NO_CHARGE,
+    }
+
+    /** What an answer became, and the guard that shaped it, if any. */
+    data class Settled(val status: WordStatus, val guard: Guard?)
+
+    /**
+     * The guards that may take a charge away, for either listener's answer.
+     *
+     * [status] arrives red or not; everything here can do is return UNKNOWN
+     * with the reason, never the other way: blame removed, never added. The
+     * facts only a session knows - a pref, a waqf mark, an arrival - are
+     * passed in, so this stays a pure function of the alignment and those
+     * facts and can be tested without a device.
+     *
+     * - Waqf stop at a marked junction: stopping is a second legal reading,
+     *   and the expected table encodes only the join. When the mismatch sits
+     *   at the next word's first unit, "stopped on the mark" and "read it
+     *   wrongly" are the same observation (measured: the 17 October circling
+     *   experiment and the waqf builds before it).
+     * - Optional final: the table asserts a sound the reciter is free not to
+     *   make; measured on the user's own 6 July sessions, 5 of 16 WRONG
+     *   verdicts sat on exactly these words. Narrow on purpose: the mismatch
+     *   must be at the word's LAST unit.
+     * - Free-choice madd: the register lists several legal lengths at ~19% of
+     *   madd sites and the table asserts one; a different legal realisation
+     *   is charged on a sound the engine cannot represent.
+     * - Qalqalah form: every contradiction is a charged unit whose expectation
+     *   is a MARKED qalqalah unit (U+0687) answered by the same letter body
+     *   without the mark. Measured: 59 of 2,115 corpus charges removed, zero
+     *   added.
+     * - Unanchored window: an ayah whose previous ayah has no arrival has no
+     *   anchor, so its leading audio is unattributable. Measured twice: the
+     *   circling experiment charged 106:1:1 against 107's audio; the page-602
+     *   walk charged 106:1:1 at wu=1000 with the mismatch at the LAST unit,
+     *   so a guard requiring wrongAtWordStart would not have fired.
+     * - Onset only: the word's first sound is weak, clipped or carried over
+     *   from the previous word. On 67:15:9 three sessions charged the onset
+     *   with three different heard tokens while six of seven units matched
+     *   every time, and the reciter confirmed the word was said correctly. A
+     *   second substitution or a missed unit in the same word is not this
+     *   class.
+     */
+    fun defend(
+        status: WordStatus, al: Alignment, i: Int,
+        waqfStop: Boolean, optionalFinal: Boolean,
+        qalqalahEnabled: Boolean, unanchored: Boolean,
+    ): Settled {
+        if (status != WordStatus.WRONG) return Settled(status, null)
+        if (waqfStop && al.wrongAtWordStart.getOrElse(i) { false }) {
+            return Settled(WordStatus.UNKNOWN, Guard.WAQF_STOP)
+        }
+        if (optionalFinal && al.wrongAtWordEnd.getOrElse(i) { false }) {
+            return Settled(WordStatus.UNKNOWN, Guard.OPTIONAL_FINAL)
+        }
+        if (al.wrongAtMadd.getOrElse(i) { false }) {
+            return Settled(WordStatus.UNKNOWN, Guard.MADD_FREE)
+        }
+        if (qalqalahEnabled && al.wrongAtQalqalahForm.getOrElse(i) { false }) {
+            return Settled(WordStatus.UNKNOWN, Guard.QALQALAH_FORM)
+        }
+        if (unanchored) {
+            return Settled(WordStatus.UNKNOWN, Guard.UNANCHORED)
+        }
+        if (al.wrongAtWordStart.getOrElse(i) { false } &&
+            al.wordSubstituted.getOrElse(i) { 0 } == 1 &&
+            al.wordMissed.getOrElse(i) { 0 } == 0
+        ) {
+            return Settled(WordStatus.UNKNOWN, Guard.ONSET_ONLY)
+        }
+        return Settled(status, null)
+    }
+
+    /**
+     * What the SECOND listener's answer may become for word [i].
+     *
+     * The listener confirms or refutes the first alignment; it may never
+     * originate a charge the first alignment's own scoring does not carry.
+     * #406 (67:16:2 and 67:22:6, user's device report): a word the first
+     * listener could not accuse - its status is not WRONG - turned red here,
+     * and every guard in [defend] was skipped. A red now needs BOTH: the
+     * first alignment already accusing, and no guard taking it away.
+     */
+    fun settleSecond(
+        o: Witness.Opinion, al: Alignment, i: Int,
+        waqfStop: Boolean, optionalFinal: Boolean,
+        qalqalahEnabled: Boolean, unanchored: Boolean,
+    ): Settled = when (o.answer) {
+        // An answer that is no answer decides nothing.
+        Witness.Answer.WAIT, Witness.Answer.UNSURE -> Settled(WordStatus.UNKNOWN, null)
+        // Most of the word came through and the rest was misheard. A word of
+        // which little was heard may still hold a slip nobody noticed.
+        Witness.Answer.RIGHT -> Settled(
+            if (al.wordCoverage.getOrElse(i) { 0f } >= HEARD_ENOUGH) WordStatus.CORRECT else WordStatus.UNKNOWN,
+            null,
+        )
+        Witness.Answer.WRONG -> when {
+            // Nothing said: no verdict, and no charge to weigh.
+            o.said.isEmpty() -> Settled(WordStatus.SKIPPED, null)
+            // #406: the first alignment does not accuse this word, so a
+            // second listener alone may not either. 67:16:2 differs only on
+            // an advisory unit; 67:22:6 falls through to the onset guard.
+            al.statuses.getOrElse(i) { WordStatus.SKIPPED } != WordStatus.WRONG ->
+                Settled(WordStatus.UNKNOWN, Guard.NO_CHARGE)
+            else -> defend(WordStatus.WRONG, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored)
+        }
+    }
 }
