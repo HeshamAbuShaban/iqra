@@ -78,9 +78,15 @@ class SettleSecondTest {
 
     @Test
     fun `an empty said word is SKIPPED before any charge guard`() {
-        val result = settle(Witness.Answer.WRONG, alignment(status = WordStatus.UNKNOWN), said = "")
-        assertEquals(WordStatus.SKIPPED, result.status)
-        assertNull(result.guard)
+        val alignments = listOf(
+            alignment(status = WordStatus.UNKNOWN, substituted = 0, missed = 0),
+            alignment(status = WordStatus.WRONG, wrongStart = true, substituted = 1, missed = 0),
+        )
+        for (al in alignments) {
+            val result = settle(Witness.Answer.WRONG, al, said = "", waqfStop = true)
+            assertEquals(WordStatus.SKIPPED, result.status)
+            assertNull(result.guard)
+        }
     }
 
     @Test

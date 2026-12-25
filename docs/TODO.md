@@ -3,20 +3,22 @@
 Canonical backlog for the recognition work. Update at commit boundaries;
 check items only when the shipped code proves them.
 
-## Where this sits — 24 December
+## Where this sits — Phase 1 settlement
 
 The report says an ayah's clean sessions in a row - three is "consolidated",
 counted from the durable shares with silence counted as nothing - and the
 console reads a finished record off the main thread instead of during a frame
-(`docs/STATUS.md`, last section). A red CI step now prints its reason as an
-annotation, which is how a wrong expectation in the new tests was found after
-the first run went red. Gate 0 failed / 8 skipped in the sandbox, CI green;
-**none of it on a phone**. In order:
+(`docs/STATUS.md`, last section). The Phase 1 refactor now shares settlement and
+guards between the recognizer and second listener, with pure JVM fixtures and
+retargeted model-free gates. CI has gone red then green for that code and test
+work on PR #2 (runs `51724608262` and `51725077657`); the final hardening commit
+is checked by the same build. **No phone run or #406 reproduction has been
+obtained.** In order:
 
 1. The 23 December list stands: one phone session with three slips made on
-   purpose (`docs/DEVICE_TESTS.md`, item 5), then the small Tilawa engine on
-   the same page (item 6); real labelled slips; the gated model under the same
-   test.
+   purpose (`docs/DEVICE_TESTS.md`, item 5), including the device-unverified
+   67:16:2/67:22:6 settlement handoff; then the small Tilawa engine on the same
+   page (item 6); real labelled slips; the gated model under the same test.
 2. **A plan that knows more than mistakes** (`docs/CORE_GAPS.md`) is now
    narrower: what is due, what was never recited, what was peeked at in hide
    mode. Consolidation is no longer part of it - that ships in the report.

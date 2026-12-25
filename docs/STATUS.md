@@ -3422,3 +3422,31 @@ Alignment kernel (JVM, the seven new `PracticeSharesTest` cases among them),
 APK build, identity verify, artifact upload - all green; release steps skipped
 because it was dispatched, not pushed to main. **None of this has been on a
 phone.**
+
+## Phase 1 settlement refactor — shared second-listener settlement
+
+The recognizer and second listener now share `PhonemeMapper.defend` and
+`PhonemeMapper.settleSecond`. The session still owns the preference, waqf and
+arrival facts; it publishes the returned advisory and applies charge capture,
+lock, and persistence streak once for either listener. The retention block was
+not changed. `SettleSecondTest.kt` pins the pure settlement fixtures, including
+the 67:16:2 `NO_CHARGE` case and the 67:22:6 `ONSET_ONLY` case.
+
+### Validation and limits
+
+- **Red:** the source-only refactor at `ae553c7` was CI run `51724608262`. It
+  failed the measurement gate because the old checks still looked for the
+  removed VM-side guard blocks. That is the red half of the red/green sequence.
+- **Green:** commit `9720db1`, CI run `51725077657`, passed the asset-backed
+  measurement gate, JVM tests (including `SettleSecondTest.kt`), debug APK
+  build, identity verification, and artifact upload. The final hardening and
+  documentation commit is checked by the same PR #2 build.
+- **Sandbox:** the 43 non-asset model-free checks passed with 0 failed and 0
+  skipped when the asset-dependent `search_parity` was excluded. A full local
+  run instead stopped at missing ignored `quran.json`; the pinned release
+  download was blocked by the sandbox's network redirect. The eight
+  model-gated checks remain skips, not passes. CI fetched the asset and ran the
+  complete measurement gate.
+- **Phone:** no adb, device, or new #406 reproduction has been obtained. The
+  two words above are deterministic JVM fixtures and a device handoff, not a
+  measured phone result. `docs/DEVICE_TESTS.md` item 5 remains device-unverified.
