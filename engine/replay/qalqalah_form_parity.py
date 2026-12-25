@@ -169,11 +169,13 @@ def main() -> int:
     if "isQalqalahFormSubstitution(flat[k], emitted[qi])" not in kts:
         bad.append("wrongAtQalqalahForm is not computed from flat[k] + the answering emission")
 
-    # verdict guard: reads flag, consumed setting, demotes UNKNOWN, emits kind, never WRONG
-    if "al.wrongAtQalqalahForm.getOrElse(i) { false }" not in VM:
-        bad.append("the verdict path does not read wrongAtQalqalahForm; the guard is not wired")
-    if "s == WordStatus.WRONG &&" not in VM or "al.wrongAtQalqalahForm.getOrElse(i) { false }" not in VM:
-        bad.append("the QALQALAH_FORM guard is not preconditioned on s==WORDSTATUS.WRONG + flag")
+    # Shared verdict guard: reads the flag, is preconditioned on WRONG, and
+    # demotes to UNKNOWN without adding blame.  The session consumes the
+    # setting and maps the returned reason to its advisory kind.
+    if "al.wrongAtQalqalahForm.getOrElse(i) { false }" not in kts:
+        bad.append("the shared verdict path does not read wrongAtQalqalahForm; the guard is not wired")
+    if "if (status != WordStatus.WRONG) return Settled(status, null)" not in kts:
+        bad.append("the QALQALAH_FORM guard is not preconditioned on WRONG")
     if VM.index("AdvisoryKind.QALQALAH_FORM") >= VM.index("wrongStreak[key] = streak"):
         bad.append("QALQALAH_FORM is not before the wrong streak")
     if VM.index("AdvisoryKind.QALQALAH_FORM") >= VM.index("archiveVerdict(key, s)"):
@@ -181,22 +183,24 @@ def main() -> int:
     if "ReaderPrefs.qalqalahFormNeverAccuses(getApplication())" not in VM:
         bad.append("the QALQALAH_FORM guard does not consume qalqalahFormNeverAccuses; "
                    "a toggle nothing reads is a false UI")
-    if "AdvisoryKind.QALQALAH_FORM" not in VM:
+    if "PhonemeMapper.Guard.QALQALAH_FORM -> AdvisoryKind.QALQALAH_FORM" not in VM:
         bad.append("the guard does not emit AdvisoryKind.QALQALAH_FORM")
     m = re.search(r"al\.wrongAtQalqalahForm\.getOrElse\(i\)\s*\{\s*false\s*\}\s*\)\s*\{(.*?)\}",
-                  VM, re.S)
+                  kts, re.S)
     if m is None:
         bad.append("could not read the QALQALAH_FORM guard block")
     else:
         body = "\n".join(l.strip() for l in m.group(1).splitlines()
                          if not l.strip().startswith("//"))
-        if "s = WordStatus.UNKNOWN" not in body:
+        if "WordStatus.UNKNOWN" not in body:
             bad.append("the QALQALAH_FORM guard does not demote to UNKNOWN")
-        if "s = WordStatus.WRONG" in body:
+        if "Settled(WordStatus.WRONG" in body or "s = WordStatus.WRONG" in body:
             bad.append("the QALQALAH_FORM guard writes WRONG; it must only remove blame")
-        if "s = WordStatus.SKIPPED" in body:
+        if "Settled(WordStatus.SKIPPED" in body or "s = WordStatus.SKIPPED" in body:
             bad.append("the QALQALAH_FORM guard writes SKIPPED; it must demote to UNKNOWN, "
                        "and SKIPPED (no evidence) is not UNKNOWN (no verdict on contradicted audio)")
+    if "else -> defend(WordStatus.WRONG, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored)" not in kts:
+        bad.append("the second listener bypasses the QALQALAH_FORM guard")
 
     # AdvisoryKind + consumed pref + settings row
     if "QALQALAH_FORM" not in ADVISORY:

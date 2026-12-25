@@ -29,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 VM = (ROOT / "android/app/src/main/java/com/iqra/quran/ui/PracticeViewModel.kt").read_text(encoding="utf-8")
+PM = (ROOT / "android/app/src/main/java/com/iqra/quran/ml/PhonemeMapper.kt").read_text(encoding="utf-8")
 
 # What the screen may call while a session runs, and what it changes or reads there.
 FROM_THE_SCREEN = [
@@ -47,7 +48,7 @@ def body(src, name):
     return m.group(0) if m else ""
 
 
-def check(src):
+def check(src, mapper_src=PM):
     bad = []
 
     def need(cond, why):
@@ -55,6 +56,7 @@ def check(src):
             bad.append(why)
 
     v = code(src)
+    p = code(mapper_src)
 
     # 1. everything once, and in one piece
     need("recorder.reset()" not in v,
@@ -93,12 +95,30 @@ def check(src):
     need("place.sounds.any(::taken)" in second and "emissionWord[from + n]" in second,
          "a sound that settled one word can accuse another")
     need("claim(key, a, i, al)" in v, "no word ever claims its sounds")
-    settled = body(v, "settledBy")
-    need(re.search(r"Witness\.Answer\.WAIT, Witness\.Answer\.UNSURE -> WordStatus\.UNKNOWN", settled),
+    # Settlement lives beside the alignment, not in two copies of the session's
+    # guard blocks.  The session chooses which listener answered; the mapper
+    # applies the same value and guard rules to either path.
+    settled = body(p, "settleSecond")
+    need(re.search(r"Witness\.Answer\.WAIT, Witness\.Answer\.UNSURE -> Settled\(WordStatus\.UNKNOWN, null\)", settled),
          "an answer that is no answer decides a word")
-    need("HEARD_ENOUGH" in settled, "a word of which nothing was heard can be called right")
-    need(re.search(r"var s = if \(opinion != null\) settledBy\(opinion, key, al, i\) else heardAlone\(", v),
+    need("HEARD_ENOUGH" in settled and "al.wordCoverage.getOrElse(i)" in settled,
+         "a word of which nothing was heard can be called right")
+    need(re.search(r"val settled = if \(opinion != null\) \{\s*PhonemeMapper\.settleSecond\(", v)
+         and re.search(r"\} else \{\s*heardAlone\(", v),
          "the verdict no longer comes from both listeners, or from the first alone when there is no second")
+    need("al.statuses.getOrElse(i) { WordStatus.SKIPPED } != WordStatus.WRONG" in settled
+         and "Guard.NO_CHARGE" in settled,
+         "the second listener can originate a charge the first alignment did not carry")
+    need("else -> defend(WordStatus.WRONG, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored)" in settled,
+         "the second listener bypasses the shared guards")
+    window = body(v, "judgeWindow")
+    need("var s = settled.status" in window
+         and "if (s == WordStatus.WRONG && a != lockedAyah) s = WordStatus.SKIPPED" in window
+         and "if (a == lockedAyah && s == WordStatus.WRONG)" in window,
+         "the lock and persistence streak no longer apply to both listeners")
+    need(window.find("advisoryFor(key, settled.guard)") >= 0
+         and window.find("advisoryFor(key, settled.guard)") < window.find("wrongStreak[key] = streak"),
+         "a guard's advisory is published after the wrong streak")
 
     need(re.search(r"if \(opinion == null && s == WordStatus\.WRONG && witness\.present\) s = WordStatus\.UNKNOWN", v),
          "the recogniser alone can turn a word red though a second listener is there")
@@ -141,9 +161,7 @@ MUTANTS = {
     "a recogniser that listens is started again": lambda s: s.replace("        if (broken) {\n", "        if (true) {\n", 1),
     "red ahead of the lock": lambda s: s.replace("if (a > lockedAyah && opinion", "if (a > lockedAyah + 1 && opinion", 1),
     "borrowed sounds accuse": lambda s: s.replace("        if (place.sounds.any(::taken)) return null\n", "", 1),
-    "unsure is wrong": lambda s: s.replace("Witness.Answer.WAIT, Witness.Answer.UNSURE -> WordStatus.UNKNOWN",
-                                           "Witness.Answer.WAIT, Witness.Answer.UNSURE -> WordStatus.WRONG", 1),
-    "the second listener is not asked": lambda s: s.replace("if (opinion != null) settledBy(opinion, key, al, i) else ", "", 1),
+    "the second listener is not asked": lambda s: s.replace("val settled = if (opinion != null) {", "val settled = if (false) {", 1),
     "one accuses where two could be asked":
         lambda s: s.replace("                if (opinion == null && s == WordStatus.WRONG && witness.present) s = WordStatus.UNKNOWN\n", "", 1),
     "nobody hears it again": lambda s: s.replace("Witness(again = { ear.hear(it) })", "Witness(again = { listOf() })", 1),
@@ -152,6 +170,19 @@ MUTANTS = {
     "ending without the lock": lambda s: s.replace("    @Synchronized\n    fun stopRecite(", "    fun stopRecite(", 1),
     "the last word is lost": lambda s: s.replace("        if (sessionRan && _recording.value) hearTheRest()\n", "", 1),
 }
+# These faults are in the mapper, so they are planted in PM rather than in the
+# session.  The same check must reject them; otherwise the new shared API would
+# have source assertions that cannot fail.
+PM_MUTANTS = {
+    "unsure is wrong": lambda s: s.replace(
+        "Witness.Answer.WAIT, Witness.Answer.UNSURE -> Settled(WordStatus.UNKNOWN, null)",
+        "Witness.Answer.WAIT, Witness.Answer.UNSURE -> Settled(WordStatus.WRONG, null)", 1),
+    "the second listener can originate a charge": lambda s: s.replace(
+        "al.statuses.getOrElse(i) { WordStatus.SKIPPED } != WordStatus.WRONG", "false", 1),
+    "the second listener bypasses the guards": lambda s: s.replace(
+        "else -> defend(WordStatus.WRONG, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored)",
+        "else -> Settled(WordStatus.WRONG, null)", 1),
+}
 survived = []
 for label, mutate in MUTANTS.items():
     mutated = mutate(VM)
@@ -159,9 +190,16 @@ for label, mutate in MUTANTS.items():
         survived.append(f"{label}: mutation changed nothing")
     elif not check(mutated):
         survived.append(f"{label}: SURVIVED")
+for label, mutate in PM_MUTANTS.items():
+    mutated = mutate(PM)
+    if mutated == PM:
+        survived.append(f"{label}: mutation changed nothing")
+    elif not check(VM, mutated):
+        survived.append(f"{label}: SURVIVED")
 if survived:
     print("FAIL two_witnesses (assertions that cannot fail)")
     for s in survived:
         print("   -", s)
     sys.exit(1)
-print(f"PASS two_witnesses: a red needs both listeners and a certain place; {len(MUTANTS)} planted faults are all caught")
+print(f"PASS two_witnesses: a red needs both listeners and a certain place; "
+      f"{len(MUTANTS) + len(PM_MUTANTS)} planted faults are all caught")

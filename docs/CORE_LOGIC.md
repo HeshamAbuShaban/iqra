@@ -233,7 +233,10 @@ or what was heard? The rules are in `Witness` and `SecondListener`, plain Kotlin
 tests.
 
 - The right word fits better: the word is `CORRECT`, if at least half of it was heard.
-- Something else fits better: the word can become `WRONG`. See the list below.
+- Something else fits better: the word can become `WRONG` only when the first
+  alignment already carries a charge for that word. Otherwise it is `UNKNOWN`
+  with `LOW_EVIDENCE`; the second listener cannot originate blame. See the list
+  below and the shared settlement rules under "Two listeners".
 - It is close, or the audio fits nothing well: `UNKNOWN`.
 
 A word is `WRONG` only when **all** of these are true:
@@ -265,8 +268,26 @@ recitation, 21% with melodic). `STATUS.md`, last section, has what all of them t
 reach. The answers are also in the record, so a red can be argued with.
 
 The second listener works with whatever recognizer is in use, because it gets only audio
-and plain sounds. You can turn it off in Settings. Without it, or when it has no answer,
-the old rules below decide, and with it there but without an answer nothing turns red.
+and plain sounds. You can turn it off in Settings. Without it, the recognizer's status
+goes through the same guards below. With it present but no opinion, a new recognizer-only
+`WRONG` is suppressed; `WAIT`/`UNSURE` becomes `UNKNOWN`, and a `WRONG` with empty `said`
+becomes `SKIPPED`. A second `WRONG` needs a first-alignment `WRONG`; it cannot originate
+one. After either path, a new red must still pass the lock and persistence-streak rules.
+
+Phase 1 makes that settlement shared rather than duplicated in the session. The first
+path calls `PhonemeMapper.defend`; the second calls `PhonemeMapper.settleSecond`, which
+uses the same guard function when the first alignment is `WRONG`. The session publishes
+the returned guard's advisory and applies its charge capture, lock, and streak once for
+either listener. The deterministic #406 handoff fixtures are:
+
+- **67:16:2:** first status `UNKNOWN` (an advisory-only contradiction), second answer
+  `WRONG` → `UNKNOWN` / `NO_CHARGE`, published as `LOW_EVIDENCE`.
+- **67:22:6:** first status `WRONG` with an onset-only contradiction, second answer
+  `WRONG` → `UNKNOWN` / `ONSET_ONLY`.
+
+`SettleSecondTest.kt` also covers mid-word substitution, an all-match conflict, `RIGHT`,
+`WAIT`/`UNSURE`, empty `said`, and the waqf fact. These are model-free fixtures and a
+phone handoff, **not a new reproduction of #406 on a device**.
 
 ### The last sound of an ayah
 
@@ -286,9 +307,12 @@ the app must not accuse at a mark.
 
 ### The three rules that protect you
 
-These are for a verdict that rests on the recognizer alone. The second listener needs
-none of them. Its sounds have no madd length and no qalqalah mark, `word_forms.txt` holds
-each word also as stopped on, and a soft first sound has its own condition above.
+The first alignment supplies the status for these rules. A second `WRONG` cannot create
+a charge that the first alignment did not carry; when that status is `WRONG`, the same
+guards below apply to either listener's path. The second listener's
+own `RIGHT`, `WAIT`, and `UNSURE` answers still settle as described above. Its sounds
+have no madd length or qalqalah mark, `word_forms.txt` holds each word also as stopped
+on, and a soft first sound has its own condition above.
 
 **1. A word must be heard before it can be wrong, and the contradiction must be scored.**
 A word is WRONG only when the app heard at least 80% of that word's own units.
@@ -397,7 +421,7 @@ paint red, and never show up in hide mode.
 | `ONSET_ONLY` | The word's only contradiction is its opening unit; the rest matched, so it is not accused. |
 | `UNANCHORED_AUDIO` | No previous ayah anchors the window, so its leading audio cannot be attributed. |
 | `NO_AUDIO_WINDOW` | The engine had no audio for the word. |
-| `LOW_EVIDENCE` | The engine heard a contradiction, but it does not have enough evidence. |
+| `LOW_EVIDENCE` | The engine heard a contradiction but lacks enough evidence, or the second listener has no first-listener charge to confirm. |
 | `DECODER_STARVATION` | The recognizer broke at this word, and the app started it again. |
 | `UNSUPPORTED_REALISATION` | Not in use. No code writes it. |
 
