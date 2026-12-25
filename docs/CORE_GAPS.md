@@ -40,7 +40,7 @@ without penalty-shame, hearing themselves — is almost entirely absent:
 | The memoriser needs | Today |
 |---|---|
 | Sabaq / sabqi / manzil rotation (daily new, 7–15 days recent, weekly older) | **Absent — zero occurrences in code.** No portion concept, no goal, no daily werd |
-| Consolidation = survives 3 consecutive correct repetitions | **Absent** — the judgement unit is a pass, and a verdict is final per session; repetition is not a concept the engine or the record carries |
+| Consolidation = survives 3 consecutive correct repetitions | **Built as a report line (24 December)** — consecutive sessions that reached the ayah with a word decided right and none wrong; three prints "consolidated" (`PracticeShares.cleanPasses`, seven cases in `PracticeSharesTest`). One session is one repetition: the engine still carries no within-session repeat, and shares folded before the counts existed can break a chain but never add to it |
 | Re-emission (gap + partial re-read + continue) read as normal recovery | **Inverted** — stall policy treats it as a defect; the lock refuses backwards while a memoriser moves backwards by nature |
 | Listening back to one's own recitation | **Partial** — the session WAV is kept and sliced per mistake in the report; there is no whole-session listen-back seat |
 | Peek accounting in memorisation mode | **Absent** — hide reveals on a word's own verdict; a peek is never recorded, so memorisation-mode honesty (what did you LOOK at vs SAY) is unmeasured |
@@ -78,7 +78,8 @@ letter→class table exists (the census), and the corpus rates are measured
 
 - **The reader bounce** — page publishes reverse direction around a turn
   (every 19-October record); needs a repro on the current build.
-- **The gated long jump** — 2 measured events where the jump skipped an ayah
+- **The gated long jump** (replaced on 21 December by following the voice, which
+  needs a device session) — 2 measured events where the jump skipped an ayah
   (nextCov = 0.50 both times).
 - **Noise cost** — pollSec degraded 0.299 → 0.556 under noise; the work-poll
   counter exists to name it on the next noisy session.
@@ -100,11 +101,17 @@ letter→class table exists (the census), and the corpus rates are measured
    report-only ("your revision queue: these ayat, ranked by misses ×
    recency"), then a muraja'ah session shape that walks the weak ayat under
    hide mode. This is the first feature that serves the memoriser instead of
-   the tilawah reader.
-2. **Repetition + consolidation tracking** — count consecutive correct
-   passes per ayah across a session and across sessions; surface in the
-   report ("this ayah: 3 clean passes — consolidated"). Report-only; no
-   verdict change; the prerequisite for any spaced repetition later.
+   the tilawah reader. **The queue is built** — `RevisionPlanCard` on the
+   practice surface, ranked by `PracticeShares.urgency`, with a button that
+   starts the ayah and its neighbours. What it still cannot say: what is due,
+   what was never recited, what was peeked; and the muraja'ah session shape
+   does not exist.
+2. **Repetition + consolidation tracking** — **built across sessions (24
+   December)**: `PracticeShares.cleanPasses` counts consecutive clean
+   sessions per ayah and the report's ayah card prints the line, three being
+   consolidated. Report-only; no verdict change. Still missing: a repetition
+   *within* a session (the record carries one verdict per word per session),
+   which is the prerequisite spaced repetition still waits on.
 3. **Peek accounting in hide mode** — record peeks (word/ayah scope) as
    honest events, never as red; the memorisation-mode truth the competitor
    already keeps.

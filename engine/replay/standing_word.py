@@ -1,354 +1,232 @@
 #!/usr/bin/env python3
 """
-The standing word must follow the RECITER, not the clock and not the verdicts.
+The standing word is where the voice is, and so is the lock.
 
-Three cursors were being confused in one value. The verdict walk asked "which
-word has a terminal verdict and what is the first unjudged word after it"; the
-timer asked "which word does the newest emission carry"; and the ahya boundary
-asked "has the lock moved". None of them is a position. The consequences were
-reported on device: the highlight sat on the ayah behind the voice while the
-next ayah was being recited, it stayed on the last JUDGED word through a pause,
-and a repeat could not move it back without a lock move to announce it.
+The marker used to be pieced together. A verdict walk asked which word is the
+first not yet correct; a timer asked which ayah had the newest sound; the lock
+said which ayah to look in. None of them is a position, and each failed in its
+own way on the phone: the highlight sat on the ayah behind the voice, stayed on
+the last JUDGED word, and could not be moved back by a repeat.
 
-The tracker (`heardWordOf` / `heardAtOf`) is a per-ayah position cursor. It is
-written from the alignment's own `emitWord` - which expected word each emission
-was actually charged to - and its time is stored in SESSION seconds so that a
-stream reset cannot invert the comparison. The pointer then prefers the ayah
-with the newest position evidence, and only falls back to `timedKey`, the
-verdict walk and the last-word rest when there is no tracker data.
+The lock had the same blind spot. It asks how much of the NEXT ayah has been
+heard, so once it was two ayat behind it could not answer: the sounds it needed
+were spent. It stood there while the reciter went on, and nothing recited after
+that was judged.
 
-What must hold:
+Both now ask the text. The last sounds heard are matched against the ayat around
+the lock, and the place that explains them is where the voice is. What must hold,
+run below over the real phoneme table:
 
-  1. the tracker is written from `emitWord`, not from verdicts;
-  2. its timestamp is session-clock (`streamBaseSec + ...`), because stream
-     timestamps restart at zero and would read as older after a reset;
-  3. recency is measured on the STREAM clock (`fedTotal / 16000f`), because
-     `audioSec` is the session clock and made every post-reset emission stale;
-  4. the pointer ayah is the one with the newer position, and a fresh locked
-     position outranks a stale next-ayah verdict;
-  5. `timedKey` may only speak for the LOCKED ayah; it must not drag the
-     pointer into a different ayah;
-  6. the verdict walk and the last-word rest remain behind the tracker;
-  7. tracker state is dropped with the anchors it indexes: session clear,
-     surah change, retention prune and backward move.
-  8. the repeat counter is credited per PASS - a lock move past the target, or
-     the target's CURRENT slice reaching the lock's own coverage bar - never
-     lock attendance, which is already true the moment the counter is armed.
-     The session clock advances only over audio the old stream consumed, not
-     over the tail it replays.
+  1. at every word of a passage, the last sounds find that word;
+  2. they still find it when the recogniser gets one sound in ten wrong, and
+     never move the marker far when they cannot;
+  3. a phrase the passage repeats does not move the LOCK, because no place leads;
+  4. a place that explains the sounds badly moves nothing;
+  5. a repeated ayah counts a pass when, and only when, it was recited to its end
+     - including an ayah of six sounds, and one repeated without a pause.
 
 Run: python3 engine/replay/standing_word.py
 """
 
+import json
+import random
 import re
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VM = (HERE.parent.parent / "android" / "app" / "src" / "main" / "java" /
-      "com" / "iqra" / "quran" / "ui" / "PracticeViewModel.kt")
+APP = HERE.parent.parent / "android" / "app" / "src" / "main"
+VM = APP / "java/com/iqra/quran/ui/PracticeViewModel.kt"
+MAPPER = APP / "java/com/iqra/quran/ml/PhonemeMapper.kt"
+TABLE = APP / "assets/word_aligned_phonemes.json"
 
 
-def fn(src, name):
-    m = re.search(r"private fun %s\(" % name, src)
-    if not m:
-        return ""
-    depth = 0
-    for i in range(m.start(), len(src)):
-        if src[i] == "{":
-            depth += 1
-        elif src[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[m.start():i + 1]
-    return ""
+def constant(src, name):
+    m = re.search(r"private const val %s = ([0-9.]+)f?" % name, src)
+    return float(m.group(1)) if m else None
 
 
-def choose(locked_at, ahead_at, ahead_verdict, last_move):
-    """The pointer ayah, mirroring the Kotlin decision table."""
-    # Freshness is its own guard. A backward move clears the next ayah's
-    # position, so a newer timestamp there means the reciter really went on.
-    ahead_tracker = (
-        ahead_at is not None
-        and (locked_at is None or ahead_at > locked_at)
-    )
-    locked_now = (
-        locked_at is not None
-        and (ahead_at is None or locked_at >= ahead_at)
-    )
-    # Verdicts alone still need a forward move: they say a word was judged,
-    # not that the voice is there now.
-    ahead_verdict = ahead_verdict and last_move >= 0
-    ahead_evidence = (ahead_verdict or ahead_tracker) and not locked_now
-    return "ahead" if ahead_evidence else "locked"
+def function(src, sig):
+    i = src.find(sig)
+    return re.sub(r"//[^\n]*", "", src[i:src.find("\n    }\n", i)]) if i >= 0 else ""
 
 
-# The repeat counter is credited per PASS, not per poll. `startRepeat` anchors
-# the lock to the target, so `locked >= target` was already true when the
-# counter was armed and drained a repetition every poll. The other reading,
-# `locked > target`, never fires for the reciter this feature exists for: they
-# repeat the same ayah, so the lock never leaves it.
-REPEAT_START_COVERAGE = 0.25
-ADVANCE_COVERAGE = 0.60
+def locate(tail, text):
+    """UnitAligner.locate, line for line."""
+    prev = [0] * (len(text) + 1)
+    for i, q in enumerate(tail, 1):
+        cur = [i] + [0] * len(text)
+        for j, t in enumerate(text, 1):
+            cur[j] = min(prev[j - 1] + (q != t), prev[j] + 1, cur[j - 1] + 1)
+        prev = cur
+    return prev
 
 
-def repeat_pass(lock, target, awaiting, coverage, obs_empty, at_end):
-    """-> (pass_complete, awaiting_after). Mirrors the Kotlin repeat hook."""
-    if lock < target:
-        return False, awaiting
-    if lock > target:
-        return True, awaiting
-    # On the target: the first slice after arming must fall back to near
-    # silence before coverage can count, or the finished pass counts twice.
-    if awaiting and (obs_empty or coverage <= REPEAT_START_COVERAGE):
-        awaiting = False
-    # Coverage alone is not the end. The newest emission must be charged to
-    # the ayah's last word, or a 60%-through recitation is reset mid-pass and
-    # its tail is fed into the next one.
-    if not awaiting and at_end and coverage >= ADVANCE_COVERAGE:
-        return True, awaiting
-    return False, awaiting
+class Passage:
+    def __init__(self, table, surah, first, last):
+        self.units, self.where, self.into = [], [], []
+        for a in range(first, last + 1):
+            words = table["%d:%d" % (surah, a)]
+            n = sum(len(w) for w in words)
+            k = 0
+            for i, w in enumerate(words):
+                for u in w:
+                    k += 1
+                    self.units.append(u)
+                    self.where.append((a, i))
+                    self.into.append(k / n)
+
+    def place(self, tail):
+        """((ayah, word), into, identity, lead), as PhonemeMapper.locate."""
+        cost = locate(tail, self.units)
+        best = min(range(1, len(cost)), key=lambda j: cost[j])
+        rival = min([len(tail)] + [cost[j] for j in range(1, len(cost))
+                                   if abs(j - best) > len(tail) // 2])
+        return (self.where[best - 1], self.into[best - 1],
+                1 - cost[best] / len(tail), (rival - cost[best]) / len(tail))
 
 
 def main() -> int:
-    src = VM.read_text(encoding="utf-8")
+    vm = VM.read_text(encoding="utf-8")
+    mapper = MAPPER.read_text(encoding="utf-8")
+    table = json.load(open(TABLE, encoding="utf-8"))
     bad = []
 
-    # 1. the tracker is written from the alignment's own word mapping.
-    if "private val heardWordOf = HashMap<String, Int>()" not in src:
-        bad.append("the per-ayah heard-word tracker is gone; the pointer has "
-                   "no position cursor of its own")
-    tracker = re.search(
-        r"val hw = al\.emitWord\[lastRel\][\s\S]{0,900}?"
-        r"heardWordOf\[\"\$activeSurah:\$a\"\] = hw", src)
-    if not tracker:
-        bad.append("the tracker is not written from `emitWord`; anything else "
-                   "is a verdict or a clock, not where the voice is")
+    k = {n: constant(vm, n) for n in (
+        "STAND_TAIL", "STAND_MIN", "STAND_IDENTITY", "FOLLOW_TAIL", "FOLLOW_IDENTITY",
+        "FOLLOW_LEAD", "FOLLOW_FRAMES", "REPEAT_LAST_WORD", "ADVANCE_COVERAGE")}
+    missing = [n for n, v in k.items() if v is None]
+    if missing:
+        print("FAIL: constants gone:", missing)
+        return 1
+    stand, least = int(k["STAND_TAIL"]), int(k["STAND_MIN"])
+    follow = int(k["FOLLOW_TAIL"])
 
-    # 2. session-clock timestamp. A stream clock restarts at zero; an old
-    #    value then looks newer for the rest of the session.
-    if not re.search(
-        r"heardAtOf\[\"\$activeSurah:\$a\"\]\s*=\s*\n?\s*streamBaseSec \+ aTs\[lastRel\]",
-        src,
-    ):
-        bad.append("the tracker stores STREAM time; after a reset the next "
-                   "ayah's position reads as older and the marker stops "
-                   "following the voice")
+    # 1 and 2. The marker, word by word, clean and with a sound in ten misheard.
+    rng = random.Random(7)
+    for noise in (0.0, 0.10):
+        looked = near = far = 0
+        for s, a, b in [(67, 1, 8), (78, 1, 16), (18, 1, 6), (112, 1, 4), (114, 1, 6), (2, 6, 12)]:
+            p = Passage(table, s, a, b)
+            order = {w: i for i, w in enumerate(dict.fromkeys(p.where))}
+            heard = [rng.choice(p.units) if rng.random() < noise else u for u in p.units]
+            for end in range(least, len(heard) + 1):
+                where, _, identity, _ = p.place(heard[max(0, end - stand):end])
+                if identity < k["STAND_IDENTITY"]:
+                    continue
+                off = abs(order[where] - order[p.where[end - 1]])
+                looked += 1
+                near += off <= 1
+                far += off > 3
+        print("note: with %d%% of sounds misheard the marker is within a word of the "
+              "voice %.1f%% of the time, more than three away %.1f%%"
+              % (noise * 100, 100 * near / looked, 100 * far / looked))
+        if near / looked < 0.93 or far / looked > 0.04:
+            bad.append("the marker does not follow the voice")
 
-    # 3. recency against the stream clock, not the session clock.
-    if not re.search(
-        r"timedWord\(al\.emitWord, aTs, fedTotal / 16000f\)", src):
-        bad.append("timedWord is given session time (`audioSec`) while the "
-                   "timestamps are stream-relative; every post-reset emission "
-                   "then fails the recency test and the pointer falls back to "
-                   "the verdict walk")
+    # 3. The lock needs a lead. 55's refrain is one text in many places.
+    p = Passage(table, 55, 13, 25)
+    refrain = [i for i, w in enumerate(p.where) if w[0] == 18]
+    _, _, identity, lead = p.place(p.units[refrain[0]:refrain[-1] + 1])
+    if identity < k["FOLLOW_IDENTITY"] or lead >= k["FOLLOW_LEAD"]:
+        bad.append("a refrain moves the lock: identity %.2f, lead %.2f" % (identity, lead))
+    # ... and text that is NOT repeated does have one, or the lock could never move.
+    p = Passage(table, 2, 6, 20)
+    _, _, identity, lead = p.place(p.units[200:200 + follow])
+    if identity < k["FOLLOW_IDENTITY"] or lead < k["FOLLOW_LEAD"]:
+        bad.append("plain text does not lead: identity %.2f, lead %.2f" % (identity, lead))
+    # 4. Another surah's sounds explain nothing here.
+    other = Passage(table, 12, 4, 8).units
+    worst = max(p.place(other[i:i + follow])[2] for i in range(0, 120, 8))
+    if worst >= k["FOLLOW_IDENTITY"]:
+        bad.append("unrelated recitation moves the lock: identity %.2f" % worst)
 
-    # 4. the decision table, executed. These are the four states that matter:
-    #    reciting the locked ayah, moving on before the lock, a repeat whose
-    #    stale next-ayah verdict must not win, and a real backward move.
-    cases = [
-        ((10.0, None, False, 1), "locked", "no evidence ahead"),
-        ((10.0, 12.0, False, 1), "ahead", "voice is already in the next ayah"),
-        ((12.0, 10.0, True, 1), "locked", "fresh locked position beats a stale "
-                                          "next-ayah verdict"),
-        ((12.0, 10.0, True, -1), "locked", "stale next-ayah evidence cannot be "
-                                           "dragged forward after a repeat"),
-        ((10.0, 12.0, False, -1), "ahead", "a real position in the next ayah "
-                                           "outranks the backward move"),
-        ((None, None, True, 1), "ahead", "legacy verdict evidence still works"),
-        ((None, None, True, -1), "locked", "a verdict alone cannot cross a "
-                                           "backward move"),
-        ((None, 5.0, False, 1), "ahead", "tracker alone may carry the pointer"),
-        ((10.0, 10.0, True, 1), "locked", "a tie belongs to the lock"),
-    ]
-    for args, want, why in cases:
-        got = choose(*args)
-        if got != want:
-            bad.append("pointer decision wrong (%s): got %s" % (why, got))
-    if not re.search(
-        r"val aheadHasTracker = aheadHeardAt != null &&"
-        r"[\s\S]{0,120}?aheadHeardAt > lockedHeardAt", src):
-        bad.append("the Kotlin no longer expresses the tracker branch the "
-                   "decision table tests")
-    if not re.search(
-        r"val lockedHeardNow = lockedHeardAt != null &&"
-        r"[\s\S]{0,120}?lockedHeardAt >= aheadHeardAt", src):
-        bad.append("the Kotlin no longer gives a fresh locked position "
-                   "priority over stale next-ayah evidence")
-    if not re.search(
-        r"val aheadHasEvidence = \(aheadHasVerdict \|\| aheadHasTracker\) && "
-        r"!lockedHeardNow", src):
-        bad.append("the pointer-ayah gate is not the measured combination of "
-                   "verdict evidence, tracker evidence and locked freshness")
+    # 5. Passes of a repeated ayah, a poll at a time, with no pause between them:
+    #    the poll that ends one pass already holds the start of the next.
+    def passes(surah, ayah, said, per_poll, keep_rest):
+        words = table["%d:%d" % (surah, ayah)]
+        units = [u for w in words for u in w]
+        last = len(words[-1])
+        count, since = 0, []
+        stream = [u for part in said for u in units[:round(len(units) * part)]]
+        for i in range(0, len(stream), per_poll):
+            since += stream[i:i + per_poll]
+            got, end, j = 0, 0, 0
+            for n, u in enumerate(since, 1):
+                if j < len(units) and u == units[j]:
+                    got, end, j = got + 1, n, j + 1
+            in_last = max(0, got - (len(units) - last))
+            if got / len(units) >= k["ADVANCE_COVERAGE"] and in_last / last >= k["REPEAT_LAST_WORD"]:
+                count, since = count + 1, since[end:] if keep_rest else []
+        return count
+    lost = 0
+    for surah, ayah, said, want in [(112, 2, [1, 1, 1], 3), (112, 1, [1, 1], 2),
+                                    (67, 2, [1, 1, 1], 3), (67, 2, [0.7], 0), (108, 1, [1] * 5, 5)]:
+        for per_poll in (2, 3, 4, 5):
+            got = passes(surah, ayah, said, per_poll, True)
+            if got != want:
+                bad.append("%d:%d recited %s in polls of %d counted %d passes, not %d"
+                           % (surah, ayah, said, per_poll, got, want))
+            lost += want - passes(surah, ayah, said, per_poll, False)
+    if not lost:
+        bad.append("dropping the start of the next pass costs nothing, so the model "
+                   "of repeats tests nothing")
 
-    # 4b. the repeat counter is credited per pass.
-    start = re.search(r"fun startRepeat\(.*?\n    \}", src, re.S)
-    if not start or "repeatAwaitingPass = true" not in start.group(0):
-        bad.append("startRepeat does not arm a new pass; coverage left over "
-                   "from the pass before the anchor could complete it")
-    if re.search(r"lockedAyah >= rep\.second && repeatLeftCount > 0", src):
-        bad.append("the repeat counter still fires on lock ATTENDANCE "
-                   "(`lockedAyah >= target`); startRepeat anchors the lock to "
-                   "the target, so it drains without a recitation")
-    if not re.search(
-        r"val passedTarget = activeSurah == rep\.first && "
-        r"lockedAyah > rep\.second", src):
-        bad.append("a lock move past the target is not credited as a "
-                   "completed repeat pass")
-    if not re.search(
-        r"val coveredTarget = reachedEnd && !repeatAwaitingPass", src):
-        bad.append("the repeat pass is not latched; the coverage that finished "
-                   "one pass completes the next without a recitation")
-    if not re.search(
-        r"val coveredTarget = [^\n]*\n\s*hereCov >= ADVANCE_COVERAGE", src):
-        bad.append("a repeat pass is not measured on the target's CURRENT "
-                   "slice at the lock's own coverage bar")
-    if not re.search(
-        r"val reachedEnd = onTarget && hereExp != null && hereAl != null &&\s*"
-        r"hereAl\.emitWord\.lastOrNull \{ it >= 0 \} == hereExp\.wordCount - 1",
-        src):
-        bad.append("a pass can complete at 0.60 coverage mid-ayah; the reset "
-                   "then cuts the last part of the pass into the next one")
-    if not re.search(
-        r"resetAudioPipeline\(\)\s*\n\s*repeatAwaitingPass = true", src):
-        bad.append("the next repeat pass is not re-armed after the reset, so "
-                   "one pass can count several times")
-    cases = [
-        ((1, 3, False, 0.90, False, True), (False, False), "lock is still behind"),
-        ((3, 3, True, 0.90, False, True), (False, True),
-         "stale coverage cannot complete the pass before the slice is quiet"),
-        ((3, 3, True, 0.10, False, False), (False, False), "a quiet slice arms it"),
-        ((3, 3, False, 0.59, False, True), (False, False), "below the lock's bar"),
-        ((3, 3, False, 0.60, False, False), (False, False),
-         "coverage without the last word is a pass still in progress"),
-        ((3, 3, False, 0.60, False, True), (True, False), "the target was recited"),
-        ((4, 3, True, 0.0, True, False), (True, True),
-         "the lock moved past the target, which it only does on evidence"),
-        ((3, 3, False, 0.30, True, False), (False, False),
-         "an empty slice is not a completed pass"),
-    ]
-    for args, want, why in cases:
-        got = repeat_pass(*args)
-        if got != want:
-            bad.append("repeat pass wrong (%s): got %s, want %s"
-                       % (why, got, want))
-
-    # 5. the tracker is preferred, and timedKey may only speak for the lock.
-    if not re.search(
-        r"var currentKey: String\? = heardWordOf\[\"\$activeSurah:\$pointerAyah\"\]",
-        src,
-    ):
-        bad.append("the tracker is not consulted before the old timed pointer; "
-                   "it cannot fix a marker it never drives")
-    if not re.search(
-        r"currentKey = if \(aheadHasEvidence\) null else timedKey", src):
-        bad.append("timedKey is allowed to speak for an ayah other than the "
-                   "locked one, so it can drag the marker across the boundary")
-
-    # 6. the walks remain behind the tracker. A tracker that names a word must
-    #    win; with none, the verdict walk still finds the word being recited.
-    if not re.search(
-        r"if \(currentKey == null\)\s*\{[\s\S]{0,4000}?currentKey = "
-        r"verseWords\[pointerAyah\]", src):
-        bad.append("no null fallback for the standing word; a finished ayah "
-                   "removes the pointer exactly when it is needed")
-    if not re.search(
-        r"if \(st != WordStatus\.CORRECT && seen\)\s*\{[\s\S]{0,120}?currentKey",
-        src,
-    ):
-        bad.append("the verdict walk is gone; a session with no tracker data "
-                   "has no pointer at all")
-    if (src.index("heardWordOf[\"$activeSurah:$pointerAyah\"]")
-            > src.index("if (st != WordStatus.CORRECT && seen)")):
-        bad.append("the tracker is consulted AFTER the verdict walk, so a "
-                   "verdict can still overrule where the reciter stands")
-    if "verseWords[pointerAyah]?.lastOrNull()" not in src:
-        bad.append("the last-word rest is gone; a finished ayah has no "
-                   "guaranteed resting word")
-
-    # 7. state that indexes audio dies with the audio.
-    clear = fn(src, "clearAyahAnchors")
-    if not clear:
-        bad.append("clearAyahAnchors is gone; anchors have no single owner")
-    else:
-        for token in ("ayahArrival.clear()", "ayahSpanEnd.clear()",
-                      "ayahObsStart.clear()", "heardWordOf.clear()",
-                      "heardAtOf.clear()"):
-            if token not in clear:
-                bad.append("clearAyahAnchors does not clear %s" % token)
-    if fn(src, "clearEmissionLog").count("clearAyahAnchors()") != 1:
-        bad.append("a new session does not clear the tracker with the log it "
-                   "indexes")
-    # Four call sites besides the helper definition: the session clear and the
-    # three surah-change paths (intent follow, handoff, escape). A surah change
-    # that keeps tracker times compares positions in two different ayat
-    # sequences.
-    calls = re.findall(r"(?<!fun )clearAyahAnchors\(\)", src)
-    if len(calls) < 4:
-        bad.append("a surah-change path does not clear the anchors; the new "
-                   "surah inherits positions from the old one")
-    pipeline = fn(src, "resetAudioPipeline")
-    for token in ("heardWordOf.clear()", "heardAtOf.clear()"):
-        if token not in pipeline:
-            bad.append("a full pipeline reset keeps %s; the tracker's clock "
-                       "restarts at zero, so every old position looks newer "
-                       "and the marker stops following the voice" % token)
-    prune = fn(src, "pruneAyahWindows")
-    for token in ("heardWordOf.keys.removeAll", "heardAtOf.keys.removeAll"):
-        if token not in prune:
-            bad.append("the retention prune does not drop %s; the tracker "
-                       "outlives the audio it describes" % token)
-    back = fn(src, "pruneEvidenceFrom")
-    for token in ("heardWordOf.keys.removeAll", "heardAtOf.keys.removeAll"):
-        if token not in back:
-            bad.append("a backward move does not drop %s; the old pass's "
-                       "position survives into the new one" % token)
-
-    # The arrival conversion the tracker rides on: the served window start,
-    # not the arrival, is the origin of `emitWord`. The stream's symbol 0 is
-    # not emissionBase, and the slice is per-stream.
-    if not re.search(
-        r"val streamLogBase = emissionBase \+ emissionLog\.size - res\.symbols\.size",
-        src,
-    ):
-        bad.append("the timed-word conversion does not subtract the current "
-                   "stream's absolute origin; the pointer drifts onto a "
-                   "neighbouring word")
-    if not re.search(r"val windowStart = ayahObsStart\[\"\$activeSurah:\$a\"\] \?: aFrom", src):
-        bad.append("the timestamp slice does not start at the SERVED window; "
-                   "emitWord indexes that window, so the pointer lands one "
-                   "lead past the word it describes")
-    if not re.search(
-        r"val tOff = if \(windowStart != null\)\s*"
-        r"\(windowStart - streamLogBase - sliceBase\) else -1", src):
-        bad.append("the timed-word offset does not use the served start and "
-                   "both clocks")
-    if not re.search(
-        r"val sliceBase = sliceStart\.coerceAtMost\(res\.symbols\.size\)", src):
-        bad.append("the timed-word conversion uses the raw per-stream slice; "
-                   "a reset can leave it past the stream and drop the pointer")
-    # The session clock must advance over the audio the OLD stream consumed.
-    # The tail is replayed into the new stream and counted in `fedTotal`
-    # again, so adding the whole `fedTotal` to the base counted it twice per
-    # lock move and every stored position inherited the skew.
-    if not re.search(r"val fedBeforeMove = fedTotal", src):
-        bad.append("the move does not keep the pre-move sample count; the "
-                   "session clock cannot subtract the tail it replays")
-    if not re.search(
-        r"streamBaseSec \+= \(fedBeforeMove - refed\) / 16000f", src):
-        bad.append("the stream base advances over the REPLAYED tail; the "
-                   "session clock gains a tail of time on every lock move")
-    if not re.search(r"fedTotal = refed", src):
-        bad.append("the replayed tail is not placed back on the new stream's "
-                   "clock, so the next move cannot tell what it consumed")
+    # The Kotlin asks these questions, of these sounds, with these bars.
+    paint = vm[vm.find("val spot = locateVoice("):]
+    paint = re.sub(r"//[^\n]*", "", paint[:paint.find("_currentKey.value = currentKey")])
+    for want, why in [
+        (r"val spot = locateVoice\(STAND_TAIL, STAND_MIN, lockedAyah - 1, lockedAyah \+ 2\)",
+         "the marker is not looked up around the lock"),
+        (r"if \(spot != null && spot\.identity >= STAND_IDENTITY\)",
+         "an unclear passage moves the marker"),
+        (r"val currentKey = standingKey\s*\?: verseWords\[lockedAyah\]\?\.firstOrNull\(\)",
+         "a pause loses the marker, or it starts on nothing"),
+    ]:
+        if not re.search(want, paint):
+            bad.append(why)
+    if "newMap[" in paint or "WordStatus" in paint:
+        bad.append("the marker is read off the verdicts again; a missed word holds it back")
+    code = re.sub(r"//[^\n]*", "", vm)
+    gate = code[code.find("FOLLOW_TAIL, HERE_MIN"):]
+    gate = gate[:gate.find("val backAyah = lockedAyah - 1")]
+    for want, why in [
+        (r"it\.identity >= FOLLOW_IDENTITY && it\.lead >= FOLLOW_LEAD",
+         "the lock moves on a place that does not lead"),
+        (r"val voice = place\?\.takeIf \{ heardHere\(\) >= FOLLOW_TAIL \* 3 / 4 \}",
+         "the lock moves on a handful of sounds"),
+        (r"if \(strayFrames >= FOLLOW_FRAMES\) followVoiceTo\(target\)",
+         "one frame moves the lock"),
+        (r"val stillHere = place != null && place\.ayah == lockedAyah\s*"
+         r"if \(nextCov >= ADVANCE_COVERAGE && !stillHere\)",
+         "the lock leaves an ayah that is still being recited"),
+        (r"if \(!stillHere &&\s*nextCov < ADVANCE_COVERAGE &&[\s\S]{0,120}?PINNED_ESCAPE_MS",
+         "the timer moves the lock off an ayah that is still being recited"),
+    ]:
+        if not re.search(want, gate):
+            bad.append(why)
+    if "lockedAyah == lockAtDecision && repeatAyah == null" not in code:
+        bad.append("the lock follows the voice off an ayah the reader chose to repeat")
+    hook = code[code.find("val rep = repeatAyah"):code.find("val newMap = judgeWindow(silent)")]
+    if not re.search(r"hereCov >= ADVANCE_COVERAGE &&\s*PhonemeMapper\.judge\(obs, hereExp\)"
+                     r"\.wordCoverage\.last\(\) >= REPEAT_LAST_WORD", hook):
+        bad.append("a repeat pass is not ended by hearing the ayah's last word")
+    if "sliceFrom = evidenceEnd(activeSurah, rep.second, sliceFrom)" not in hook \
+            or "Stream()" in hook:
+        bad.append("the next pass does not start where this one ended; whatever was "
+                   "already said of it is lost")
+    if "e.unitWord[unit]" not in function(mapper, "fun locate(tail: List<String>, surah"):
+        bad.append("PhonemeMapper.locate does not name the word it found")
+    # The position belongs to the passage: a new one starts without it.
+    if "standingKey = null" not in function(vm, "private fun clearAyahAnchors()"):
+        bad.append("a new passage inherits the last one's marker")
 
     if bad:
         for b in bad:
             print("FAIL:", b)
         return 1
-    print("ok: the standing word follows the newest position evidence, a "
-          "repeat moves it back, a pause holds it, and the verdict walk only "
-          "speaks when the tracker cannot")
+    print("ok: the marker and the lock follow the voice, a refrain or a stranger's "
+          "words move neither, and a short ayah's repeats are counted")
     return 0
 
 

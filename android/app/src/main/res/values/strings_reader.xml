@@ -22,4 +22,13 @@
     <string name="reader_hint_frozen">Mic stream frozen — stop and start recitation again.</string>
     <string name="reader_hint_gate_silence">Gate hears silence — the %1$s gate is closed, so nothing reaches the decoder. Recite louder.</string>
     <string name="reader_hint_no_match">No ayah matched yet — recite the locked ayah clearly.</string>
+
+    <!-- Why the engine is not listening. One per PracticeViewModel.EngineHint. -->
+    <string name="hint_files_missing">There is nothing on this phone to listen with yet. Open Settings, then Manage data files.</string>
+    <string name="hint_start_failed">The voice engine could not start. Try again, or restart the app.</string>
+    <string name="hint_mic_denied">Iqra needs the microphone to hear you. Allow it in the phone\'s settings for this app.</string>
+    <string name="hint_mic_unavailable">The microphone could not be opened. Another app may be using it.</string>
+    <string name="hint_mic_lost">Another app took the microphone. What you recited is saved.</string>
+    <string name="hint_decoder_stopped">The voice engine stopped responding. What you recited is saved; start again to continue.</string>
+    <string name="hint_word_boxes_missing">Word positions are not on this phone yet, so hiding words is off. Reading and searching still work.</string>
 </resources>

@@ -100,23 +100,22 @@ def live_check(live=LIVE_SRC, vm=VM_SRC, log=LOG_SRC, act=MAIN_SRC):
             "the pause control passes `paused` directly, so pressing it asks for "
             "the state that is already set and the guard swallows the call")
 
-    loop = re.search(r"while \(_recording\.value && gen == sessionGen\) \{", vm)
-    require(loop is not None, "the poll loop was not found to place pause in")
+    loop = re.search(r"private fun poll\(gen: Int, [^)]*\) \{", vm)
+    require(loop is not None, "the poll was not found to place pause in")
     if loop is not None:
         after = vm[loop.end():]
         pause_at = after.find("if (listeningPaused)")
         feed_at = after.find("runZipformerFrame(")
         require(pause_at != -1,
-                "the poll loop never checks listeningPaused: pause does not suspend judging")
-        require(feed_at != -1, "the poll loop no longer feeds the recogniser")
+                "the poll never checks listeningPaused: pause does not suspend judging")
+        require(feed_at != -1, "the poll no longer feeds the recogniser")
         if pause_at != -1 and feed_at != -1:
             require(pause_at < feed_at,
                     "the pause check comes AFTER the decoder is fed: a paused poll "
-                    "still judges, and a long pause can still trip the starvation "
-                    "watchdog and stamp DECODER_STARVATION at the reader's thumb")
+                    "still judges")
             branch = after[pause_at:after.find("}", pause_at)]
-            require("continue" in branch,
-                    "the pause branch does not `continue`: it falls through into judging")
+            require("return" in branch,
+                    "the pause branch does not `return`: it falls through into judging")
             require("gateClosedFrames" not in branch,
                     "the pause branch counts gateClosedFrames: a deliberate pause "
                     "would be reported to the user as a room too quiet")
@@ -124,11 +123,55 @@ def live_check(live=LIVE_SRC, vm=VM_SRC, log=LOG_SRC, act=MAIN_SRC):
     require("LiveState.Paused" in live,
             "LiveState has no Paused case: a paused screen still says it is listening")
     paused_rank = live.find("paused -> LiveState.Paused")
-    vad_rank = live.find("policy.vadSpeech == false -> LiveState.Quiet")
+    vad_rank = live.find("unheard -> LiveState.Quiet")
     require(paused_rank != -1 and vad_rank != -1 and paused_rank < vad_rank,
             "LiveState.Paused is derived BELOW the engine states: the microphone is "
             "still open while paused, so the screen would argue with the reciter "
             "who asked for silence")
+
+    # What the screen says while nothing is being heard. "Listening" covered three
+    # states in which it was not: the model loading, a start that failed, and a
+    # microphone that was refused.
+    ranks = [live.find(x) for x in (
+        "preparing -> LiveState.Preparing",
+        "problem != null && (!recording || decoderStopped) -> LiveState.Failed",
+        "!recording -> LiveState.Idle",
+        "paused -> LiveState.Paused")]
+    require(min(ranks) != -1 and ranks == sorted(ranks),
+            "the live screen does not tell loading and failure from listening, or "
+            "derives them below a state that hides them")
+    require(re.search(r"LiveState\.Failed -> problem\?\.let \{ engineHintText\(it\) \}", live)
+            is not None, "a failed start is not given its reason on screen")
+    require(re.search(r"if \(granted\) pendingStart\?\.invoke\(\) else vm\.microphoneRefused\(\)", act)
+            is not None, "refusing the microphone leaves the screen without a word")
+    # The play glyph with no session is a request to start. It set `paused`, which
+    # the session it later started then inherited.
+    require(re.search(r"if \(recording\) vm\.setPaused\(!paused\)\s*else if \(!preparing\) onRequestMic\(\)", live)
+            is not None, "the play button pauses a session that does not exist")
+    # What the other two lines mean. "I can't hear you" was fed whether the room was
+    # silent as whether there was speech, so it never showed; "Let me think" was the
+    # time since the last ayah began, so it stood over every long one.
+    shut = vm[vm.find("if (voice == null) {"):][:1600]
+    require("vadSpeech = false" in shut,
+            "a closed gate does not tell the screen that nobody is speaking")
+    require("val silent = policy.vadSpeech == false" in live
+            and re.search(r"&& silent\) \{\s*delay\(QUIET_AFTER_MS\)\s*unheard = true", live) is not None,
+            "a breath between ayat reads as not being heard, or silence never does")
+    require(re.search(r"LaunchedEffect\(currentKey, silent, recording, paused\) \{\s*searching = false", live)
+            is not None and "stallSec > " not in live,
+            "'Let me think' is not about the marker standing still while a voice is heard")
+    # A finished test ends. One unheard word in the last ayah kept it open.
+    require(re.search(r"silent &&\s*lastWord != null && currentKey == lastWord\s*\) \{\s*"
+                      r"delay\(DONE_AFTER_MS\)\s*vm\.stopRecite\(\"scope complete\"\)", live) is not None,
+            "a reciter who finished and stopped is left looking for the End button")
+    # Ending what never began.
+    require(re.search(r"if \(everRecorded\) finished = true else onExit\(\)", live) is not None,
+            "End with nothing recorded opens the newest report on the phone, which "
+            "is another session's")
+    # One question, whichever way the reciter leaves.
+    back = re.search(r"BackHandler\(enabled = !finished\) \{\s*if \(recording\) showExit = true", live)
+    require(back is not None,
+            "the phone's back ends a recitation without asking, though the arrow asks")
 
     mic = re.search(r"vm\.micLevel\(\)", live)
     require(mic is not None, "LiveMode no longer reads micLevel")
@@ -255,6 +298,26 @@ MUTANTS = [
      lambda s: s.replace("LiveState.Paused", "LiveState.Idle")),
     ("live", "Paused ranked below the engine states",
      lambda s: s.replace("paused -> LiveState.Paused\n", "", 1)),
+    ("live", "a failed start reads as listening",
+     lambda s: s.replace("problem != null && (!recording || decoderStopped) -> LiveState.Failed\n", "", 1)),
+    ("live", "loading is ranked below idle",
+     lambda s: s.replace("        preparing -> LiveState.Preparing\n", "", 1)),
+    ("main", "a refused microphone says nothing",
+     lambda s: s.replace("else vm.microphoneRefused()", "else Unit", 1)),
+    ("live", "play pauses nothing",
+     lambda s: s.replace("if (recording) vm.setPaused(!paused)", "vm.setPaused(!paused)", 1)),
+    ("vm", "the gate reports silence as speech",
+     lambda s: s.replace("vadSpeech = false,", "vadSpeech = vadSilent,", 1)),
+    ("live", "a breath reads as not being heard",
+     lambda s: s.replace("            delay(QUIET_AFTER_MS)\n", "", 1)),
+    ("live", "thinking means a long ayah",
+     lambda s: s.replace("searching -> LiveState.Thinking", "policy.stallSec > 4f -> LiveState.Thinking", 1)),
+    ("live", "a finished test waits for End",
+     lambda s: s.replace("lastWord != null && currentKey == lastWord", "false", 1)),
+    ("live", "End opens somebody else's report",
+     lambda s: s.replace("if (everRecorded) finished = true else onExit()", "finished = true", 1)),
+    ("live", "back ends the session unasked",
+     lambda s: s.replace("if (recording) showExit = true", "if (false) showExit = true", 1)),
     ("live", "scope normalisation removed",
      lambda s: s.replace("if (ayahCount <= 0)", "if (false)", 1)),
     ("live", "scope built from the raw count",

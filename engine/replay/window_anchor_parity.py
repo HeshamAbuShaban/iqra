@@ -173,7 +173,7 @@ def main() -> int:
                    "the trimmed window" % len(uses))
     # Swapping the window without re-aligning would judge the new audio with
     # the old verdict: the loop must re-run the DP on the wide window.
-    fb = re.search(r"aObs = wideObs\s*\n\s*al = PhonemeMapper\.align\(wideObs, pw, null\)", vm)
+    fb = re.search(r"aObs = wideObs\s*\n\s*al = PhonemeMapper\.judge\(wideObs, pw\)", vm)
     if not fb:
         bad.append("the fallback swaps the window but does not re-align it; "
                    "the verdict would come from audio no longer under judgement")

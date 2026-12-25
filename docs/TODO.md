@@ -3,6 +3,72 @@
 Canonical backlog for the recognition work. Update at commit boundaries;
 check items only when the shipped code proves them.
 
+## Where this sits — Phase 1 settlement
+
+The report says an ayah's clean sessions in a row - three is "consolidated",
+counted from the durable shares with silence counted as nothing - and the
+console reads a finished record off the main thread instead of during a frame
+(`docs/STATUS.md`, last section). The Phase 1 refactor now shares settlement and
+guards between the recognizer and second listener, with pure JVM fixtures and
+retargeted model-free gates. CI has gone red then green for that code and test
+work on PR #2 (runs `51724608262` and `51725077657`); the final hardening commit
+is checked by the same build. **No phone run or #406 reproduction has been
+obtained.** In order:
+
+1. The 23 December list stands: one phone session with three slips made on
+   purpose (`docs/DEVICE_TESTS.md`, item 5), including the device-unverified
+   67:16:2/67:22:6 settlement handoff; then the small Tilawa engine on the same
+   page (item 6); real labelled slips; the gated model under the same test.
+2. **A plan that knows more than mistakes** (`docs/CORE_GAPS.md`) is now
+   narrower: what is due, what was never recited, what was peeked at in hide
+   mode. Consolidation is no longer part of it - that ships in the report.
+   Spaced repetition still waits on a repetition the record can carry within
+   a session.
+3. The reader's long-press sheet and `engine/sim check` in CI stand as in the
+   block below.
+
+## Where this sits — 23 December
+
+A doubtful word is heard twice before it turns red, the audio is never cut, and the
+recognizer is a choice (`docs/STATUS.md`, last section). None of it has been on a phone.
+In order:
+
+1. **One session on the phone with three slips made on purpose** (`docs/DEVICE_TESTS.md`,
+   item 5). Then the same page with the small Tilawa engine (item 6).
+2. **Real slips.** Every mistake the engine was scored on is a change in the text. Ten
+   minutes of a learner, with each slip written down, would say more than all of it. Then
+   the open question can be settled too: may a word count as right when the checker is
+   unsure and the recognizer hears it right the second time? (About half of the undecided
+   words.)
+3. **The first engine under the same test.** `engine/sim listen` needs its weights, and
+   its licence decides what may be published about it.
+4. **A plan that knows more than mistakes** (`docs/CORE_GAPS.md`): what is due, what was
+   never recited, what was peeked at in hide mode.
+5. The reader's long-press sheet: a range cannot be chosen while it is open, Share and
+   Copy take one ayah, and a chosen ayah is not marked. The rendering is frozen, so this
+   waits for its owner.
+6. `engine/sim check` in CI. It needs the app's classes from the Gradle build.
+
+## Where this sits — 21 December
+
+*Item 1 is still to do. Item 3 is done: 27 of those openings were not judged, and now all
+are.*
+
+The lock follows the voice, verdicts come from an alignment that knows distance, and the
+history is a sum over sessions (`docs/STATUS.md`, last section). None of it has been on a
+phone. In order:
+
+1. **A device session of a long and a short passage** (`docs/DEVICE_TESTS.md`, items 1 and
+   4). Read `frameErrors`, which must be 0, and compare the reds with what was really said.
+   In simulation the engine's own accusations are gone and the recognizer's are not.
+2. **Labels.** One recitation with the mistakes written down would settle more than any
+   sweep: whether a single wrong sound in a clean word should accuse at all.
+3. **The 31 ayat the table divides differently** (2:1, 2:181, the openings of 29 surahs)
+   are still not judged.
+4. The reader does not mark a selected ayah and does not follow the reference audio word by
+   word: `resolveWordLayer` compares a word key with an ayah key. Not touched, because the
+   reader's rendering is frozen.
+
 ## Where this sits — 31 October
 
 The live state; older blocks below are history, kept because their

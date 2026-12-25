@@ -6,6 +6,8 @@
     <string name="home_cd_last_read">Back to last read</string>
     <string name="home_cd_practice">Your practice</string>
     <string name="home_cd_settings">Settings</string>
+    <string name="home_no_voice">Iqra cannot hear you yet. Tap to choose a listening engine.</string>
+    <string name="home_voice_coming">The listening engine is on its way: %1$s of %2$s.</string>
     <string name="home_search_hint">Search a surah, or a word from a verse</string>
     <string name="home_cd_clear">Clear</string>
     <string name="home_section_surahs">Surahs</string>
@@ -102,7 +104,8 @@
     <string name="plan_age">%1$s days ago</string>
     <string name="plan_today">today</string>
     <string name="studio_coverage_hint">One square is one surah. Deeper means more words judged, not a higher score. Tap a square to see its clarity and sessions.</string>
-    <string name="plan_hint">Rank = misses × (1 + ln(1 + days since the last miss)). A fresh slip outranks nothing; an old one climbs.</string>
+    <string name="plan_hint">Rank = misses × (1 + ln(1 + days since the last miss)), halved by one clean recitation since. Two clean ones take it off the list.</string>
+    <string name="plan_practise">Practise</string>
     <string name="practice_show_all">Show %1$s more</string>
     <string name="practice_show_less">Show less</string>
     <string name="studio_clarity">Clarity</string>
@@ -205,7 +208,9 @@
     <string name="live_stay">Stay</string>
     <string name="live_ayah_one">%1$d ayah</string>
     <string name="live_ayah_n">%1$d ayat</string>
-    <string name="live_state_listening">Listening</string>
+    <string name="live_state_preparing">Getting ready…</string>
+    <string name="live_try_again">Try again</string>
+    <string name="live_open_setup">Set up</string>
     <string name="live_state_tap">Tap the light to begin</string>
     <string name="live_state_quiet">I can\'t hear you</string>
     <string name="live_state_go">Go ahead</string>
@@ -252,6 +257,7 @@
     <string name="console_heard_meta">%1$d units in the session log · base %2$d · newest at %3$d ms</string>
     <string name="console_reading_title">THE READING, WITH ITS SPOTS</string>
     <string name="console_no_session">no recitation running</string>
+    <string name="console_record_loading">reading the session record…</string>
     <string name="console_spot_waqf">waqf junction</string>
     <string name="console_spot_final">unsounded final</string>
     <string name="console_spot_low">thin evidence</string>

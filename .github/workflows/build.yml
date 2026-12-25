@@ -82,7 +82,29 @@ jobs:
       # fails a test instead of a phone.
       - name: Alignment kernel (JVM)
         working-directory: android
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        # A red step has to say WHY somewhere every client can read: the run
+        # logs live on a host some clients cannot reach, so compile errors and
+        # failing tests are re-emitted as annotations, which the API always
+        # carries. The step still exits with gradle's own status.
+        run: |
+          if ./gradlew :app:testDebugUnitTest --no-daemon 2>&1 | tee "$RUNNER_TEMP/jvm.log"; then
+            exit 0
+          fi
+          grep -E '^e: |error: ' "$RUNNER_TEMP/jvm.log" | head -20 | sed 's/^/::error title=compile::/' || true
+          python3 -c "
+          import glob, xml.etree.ElementTree as ET
+          n = 0
+          for f in glob.glob('app/build/test-results/**/*.xml', recursive=True):
+              try: root = ET.parse(f).getroot()
+              except Exception: continue
+              for tc in root.iter('testcase'):
+                  for fl in tc:
+                      if fl.tag in ('failure', 'error') and n < 25:
+                          n += 1
+                          msg = ((fl.get('message') or fl.text or '')).replace(chr(10), ' ').replace(chr(13), ' ')[:700]
+                          print('::error title=' + str(tc.get('classname')) + '.' + str(tc.get('name')) + '::' + msg)
+          "
+          exit 1
 
       - name: Build debug APK
         working-directory: android

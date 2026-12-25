@@ -2,77 +2,60 @@ package com.iqra.quran.ml
 
 import android.content.Context
 import android.util.Log
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.iqra.quran.data.AssetPaths
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
-import com.k2fsa.sherpa.onnx.OnlineZipformer2CtcModelConfig
 
 /**
- * Quran-Lab zipformer_p-arabic-v3 streaming phoneme recognizer behind the
- * sherpa-onnx runtime (gated weights, user-supplied — never bundled, never
- * committed. The user supplies them into /sdcard/Iqra (or filesDir/zipformer).
+ * A [VoiceModel] running on sherpa-onnx.
  *
- * Any failure degrades to null/false so the Tilawa path keeps working.
+ * Any failure degrades to null or false, and leaves its reason in [lastError] or
+ * [lastOpError].
  */
-object SherpaZipformer {
-    private const val TAG = "SherpaZipformer"
-    const val DIR = "zipformer"
-    const val MODEL_FILE = "model.int8.onnx"
-    const val TOKENS_FILE = "tokens.txt"
-    const val PHONEME_MAP_FILE = "ordered_quran_phonemes.json"
-
-    data class PhonemeResult(
-        val symbols: List<String>,
-        val timestamps: FloatArray,
-        /** Chosen-token probabilities parallel to symbols; drives the
-         *  confident-disagreement gate for WRONG flags. */
-        val probs: FloatArray,
-        val text: String,
-    )
+class SherpaStream(private val model: VoiceModel) : Recogniser {
+    override val id get() = model.id
+    /** A letter that waits for its vowel is reported that much later. */
+    override val lookahead = model.lookahead + if (model.separateVowels) (VOWEL_WAIT * 16000).toInt() else 0
 
     @Volatile private var recognizer: OnlineRecognizer? = null
     @Volatile private var stream: OnlineStream? = null
     @Volatile private var failed = false
-    @Volatile var lastError: String? = null
+    @Volatile override var lastError: String? = null
         private set
 
-    fun filesPresent(context: Context): Boolean {
-        val model = com.iqra.quran.data.AssetPaths.file(context, MODEL_FILE)
-        val tokens = com.iqra.quran.data.AssetPaths.file(context, TOKENS_FILE)
-        return model.exists() && model.length() > 0 && tokens.exists() && tokens.length() > 0
-    }
+    /** Chunks decoded since the last reset, so what was heard up to when. */
+    private var chunks = 0
+    @Volatile override var undecoded = 0L
+        private set
 
-    /** Which root each engine file resolved from, and where it did not. */
-    fun fileReport(context: Context): String =
-        "$MODEL_FILE[${com.iqra.quran.data.AssetPaths.resolveReport(context, MODEL_FILE)}] " +
-            "$TOKENS_FILE[${com.iqra.quran.data.AssetPaths.resolveReport(context, TOKENS_FILE)}]"
+    override fun filesPresent(context: Context) = model.present(context)
 
-    /** True when gated files are present AND the streaming recognizer started. */
-    fun ensure(context: Context): Boolean {
+    override fun fileReport(context: Context): String =
+        listOf(model.modelFile, model.tokensFile)
+            .joinToString(" ") { "$it[${AssetPaths.resolveReport(context, it)}]" }
+
+    /** True when the files are present AND the recognizer started. */
+    override fun ensure(context: Context): Boolean {
         if (recognizer != null) return true
-        if (failed) return false
+        if (failed || !model.present(context)) return false
         return try {
-            val model = com.iqra.quran.data.AssetPaths.file(context, MODEL_FILE)
-            val tokens = com.iqra.quran.data.AssetPaths.file(context, TOKENS_FILE)
-            if (!model.exists() || model.length() == 0L || !tokens.exists() || tokens.length() == 0L) {
-                return false
-            }
-            val modelConfig = OnlineModelConfig(
-                zipformer2Ctc = OnlineZipformer2CtcModelConfig(model = model.absolutePath),
-                tokens = tokens.absolutePath,
-                numThreads = maxOf(1, Runtime.getRuntime().availableProcessors() / 2),
+            val (weights, tokens) = model.files(context)
+            val config = model.config(weights)
+            config.tokens = tokens.absolutePath
+            config.numThreads = maxOf(1, Runtime.getRuntime().availableProcessors() / 2)
+            recognizer = OnlineRecognizer(
+                null,
+                OnlineRecognizerConfig(
+                    modelConfig = config,
+                    decodingMethod = "greedy_search",
+                    enableEndpoint = false,
+                ),
             )
-            val config = OnlineRecognizerConfig(
-                modelConfig = modelConfig,
-                decodingMethod = "greedy_search",
-                enableEndpoint = false,
-            )
-            recognizer = OnlineRecognizer(null, config)
-            Log.i(TAG, "zipformer streaming ready (${model.length()} bytes)")
+            Log.i(TAG, "$id ready (${weights.length()} bytes)")
             true
         } catch (t: Throwable) {
-            Log.w(TAG, "zipformer unavailable, no voice engine", t)
+            Log.w(TAG, "$id unavailable, no voice engine", t)
             lastError = (t::class.simpleName ?: "err") + ": " + (t.message?.take(60) ?: "")
             failed = true
             false
@@ -87,19 +70,21 @@ object SherpaZipformer {
      *  recognizer still reports ready. A readiness check that only asks
      *  whether the recognizer is up will happily report ready for a stream that
      *  no longer exists, and every accept() then fails silently. */
-    fun hasStream(): Boolean = stream != null
+    override fun hasStream(): Boolean = stream != null
 
     // Native stream access is serialised: the session coroutine feeds and
     // decodes while the UI thread can stop/close. Without this, closeStream()
     // could free the stream underneath an in-flight acceptWaveform/decode.
     @Synchronized
-    fun startStream(): Boolean {
+    override fun startStream(): Boolean {
         val rec = recognizer ?: return false
         return try {
             // Release, do not just reset: reset() leaves the native buffers
             // allocated, so resetting here leaked one OnlineStream per session.
             stream?.let { runCatching { it.release() } }
             stream = rec.createStream()
+            chunks = 0
+            undecoded = 0
             true
         } catch (t: Throwable) {
             Log.w(TAG, "stream start failed", t)
@@ -108,11 +93,11 @@ object SherpaZipformer {
         }
     }
 
-    @Volatile var lastOpError: String? = null
+    @Volatile override var lastOpError: String? = null
         private set
-    @Volatile var acceptedSamples = 0L
+    @Volatile override var acceptedSamples = 0L
         private set
-    @Volatile var decodeCalls = 0L
+    @Volatile override var decodeCalls = 0L
         private set
 
     private fun noteOpError(op: String, t: Throwable) {
@@ -130,10 +115,9 @@ object SherpaZipformer {
      *  flowing fine, the model just produced no tokens".
      */
     @Synchronized
-    fun accept(samples: FloatArray): Boolean {
-        val rec = recognizer
+    override fun accept(samples: FloatArray): Boolean {
         val s = stream
-        if (rec == null || s == null) {
+        if (recognizer == null || s == null) {
             if (samples.isNotEmpty()) lastOpError = "accept: no live stream"
             return false
         }
@@ -141,6 +125,7 @@ object SherpaZipformer {
         return try {
             s.acceptWaveform(samples, 16000)
             acceptedSamples += samples.size
+            undecoded += samples.size
             true
         } catch (t: Throwable) {
             noteOpError("accept", t)
@@ -148,18 +133,33 @@ object SherpaZipformer {
         }
     }
 
+    /**
+     * Decode everything the stream has ready; null when nothing was.
+     *
+     * One call used to decode one chunk. That keeps up at the usual cadence, but
+     * a poll that arrived late left a backlog which then cleared one chunk at a
+     * time, and every colour behind it was late too.
+     *
+     * Only ever when sherpa says it is ready: decoding without enough buffered
+     * frames trips a native CHECK (features.cc GetFrames) and kills the process.
+     */
     @Synchronized
-    fun decodeIfReady(): PhonemeResult? {
+    override fun decodeReady(): Heard? {
         val rec = recognizer
         val s = stream
         if (rec == null || s == null) return null
         return try {
-            if (!rec.isReady(s)) return null
-            decodeCalls++
-            rec.decode(s)
+            val before = chunks
+            while (rec.isReady(s)) {
+                decodeCalls++
+                chunks++
+                undecoded -= model.step
+                rec.decode(s)
+            }
+            if (chunks == before) return null
             val r = rec.getResult(s)
-            val syms = r.tokens.toList()
-            PhonemeResult(syms, r.timestamps, r.ysProbs, syms.joinToString(" "))
+            if (model.separateVowels) letterAndVowel(r.tokens, r.timestamps, chunks * model.step / 16000f)
+            else Heard(r.tokens.toList(), r.timestamps)
         } catch (t: Throwable) {
             noteOpError("decode", t)
             null
@@ -167,19 +167,42 @@ object SherpaZipformer {
     }
 
     @Synchronized
-    fun resetStream() {
+    override fun hear(audio: FloatArray): List<String>? {
+        val rec = recognizer ?: return null
+        return try {
+            val apart = rec.createStream()
+            try {
+                // Quiet on both sides: without it a first sound is often lost, and the
+                // last ones wait for what never comes.
+                apart.acceptWaveform(FloatArray(QUIET) + audio + FloatArray(lookahead + model.step), 16000)
+                while (rec.isReady(apart)) rec.decode(apart)
+                val r = rec.getResult(apart)
+                if (model.separateVowels) letterAndVowel(r.tokens, r.timestamps, Float.MAX_VALUE).symbols
+                else r.tokens.toList()
+            } finally {
+                apart.release()
+            }
+        } catch (t: Throwable) {
+            noteOpError("hear", t)
+            null
+        }
+    }
+
+    @Synchronized
+    override fun resetStream() {
         val rec = recognizer
         val s = stream
         if (rec == null || s == null) return
         try {
             rec.reset(s)
+            chunks = 0
         } catch (t: Throwable) {
             Log.w(TAG, "stream reset failed", t)
         }
     }
 
     @Synchronized
-    fun closeStream() {
+    override fun closeStream() {
         val s = stream
         stream = null
         s?.let { runCatching { it.release() } }
@@ -194,14 +217,14 @@ object SherpaZipformer {
      * first failed accept and never cleared, so one error in session 1 made
      * every later session report a fault that was not happening.
      */
-    fun resetCounters() {
+    override fun resetCounters() {
         acceptedSamples = 0L
         decodeCalls = 0L
         lastOpError = null
     }
 
     @Synchronized
-    fun close() {
+    override fun close() {
         runCatching { stream?.release() }
         try {
             recognizer?.release()
@@ -209,5 +232,12 @@ object SherpaZipformer {
         }
         recognizer = null
         stream = null
+        // The files may have been replaced since; the next start may try again.
+        failed = false
+    }
+
+    private companion object {
+        const val TAG = "SherpaStream"
+        const val QUIET = 4800
     }
 }

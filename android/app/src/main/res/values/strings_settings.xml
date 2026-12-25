@@ -57,6 +57,26 @@
     <string name="settings_diagnostics_title">Recognition diagnostics</string>
     <string name="settings_diagnostics_subtitle">Show engine state in the session report: whether the audio window is healthy, and when the decoder stalled. Silence on screen is not a diagnosis.</string>
 
+    <!-- ===== VoiceChooser: what the app listens with ===== -->
+    <string name="voice_title">Listening engine</string>
+    <string name="voice_subtitle">It hears your recitation on this phone and sends nothing anywhere. A change takes effect with your next recitation.</string>
+    <string name="voice_quranlab">Quran-Lab</string>
+    <string name="voice_quranlab_note">The engine Iqra was built and tuned on. You supply its file: copy it into the Iqra folder.</string>
+    <string name="voice_tilawa_lite">Tilawa, small</string>
+    <string name="voice_tilawa_lite_note">Free to download. It hears letters and vowels as you say them. New in Iqra: tried on recordings, not yet on many phones.</string>
+    <string name="voice_tilawa_full">Tilawa, large</string>
+    <string name="voice_tilawa_full_note">The same, a little more exact and heavier on the battery.</string>
+    <string name="voice_in_use">In use</string>
+    <string name="voice_not_here">Not on this phone</string>
+    <string name="voice_use">Use this one</string>
+    <string name="voice_remove">Remove from this phone</string>
+    <string name="voice_download">Download · %1$s</string>
+    <string name="voice_progress">%1$s of %2$s</string>
+    <string name="voice_failed">The download stopped. What arrived is kept; try again to go on from there.</string>
+    <string name="settings_second_title">Listen twice to doubtful words</string>
+    <string name="settings_second_subtitle">When a word is in doubt, a second small engine hears it alone. It turns red only when both hear a mistake.</string>
+    <string name="settings_licences">Credits and licences</string>
+
     <!-- ===== SettingsScreen: Reference audio ===== -->
     <string name="settings_section_reference_audio">Reference audio</string>
     <string name="settings_reciter">Reciter</string>
@@ -99,7 +119,7 @@
     <string name="settings_mushaf">Mushaf</string>
     <string name="settings_mushaf_value">604 pages · Madinah</string>
     <string name="settings_ondevice_value">on-device only</string>
-    <string name="settings_privacy_note">Nothing you recite leaves the device. There is no account, no server and no network access at runtime.</string>
+    <string name="settings_privacy_note">Nothing you recite leaves the device: not to a server, and not to a cloud backup. There is no account. The network is used only to download the app\'s data and the reference recitations you ask to hear.</string>
 
     <!-- ===== SettingsScreen: clear-history dialog ===== -->
     <string name="settings_clear_history_title">Clear practice history?</string>
@@ -111,11 +131,13 @@
 
     <!-- ===== DataSetupScreen ===== -->
     <string name="setup_title">Set up your mushaf</string>
-    <string name="setup_subtitle">Page images and data are downloaded once and kept in a shared folder, so app updates stay small. The recitation model is supplied by you, once.</string>
+    <string name="setup_subtitle">Page images and data are downloaded once and kept in a shared folder, so app updates stay small. What listens to your recitation is one more file: yours, or a free one from here.</string>
     <string name="setup_detail_gated">required · copy into %1$s</string>
     <string name="setup_detail_will_download">will download (%1$s)</string>
     <string name="setup_gate_title">One file you must supply</string>
     <string name="setup_gate_text">model.int8.onnx is gated by its authors, so it cannot be downloaded automatically. Copy it over USB into:\n%1$s\nthen press Re-check.</string>
+    <string name="setup_free_title">Or download one that is free</string>
+    <string name="setup_free_text">Tilawa, by Yazin Sai, can be fetched right here. You can change engines later in Settings.</string>
     <string name="setup_allow_access">Allow shared-folder access (optional)</string>
     <string name="setup_download_failed">some downloads failed - press Re-check</string>
     <string name="setup_download_missing">Download what\'s missing</string>

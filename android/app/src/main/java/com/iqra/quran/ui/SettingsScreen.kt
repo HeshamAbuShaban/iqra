@@ -11,7 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -105,7 +107,13 @@ fun SettingsScreen(
     val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
 
     var confirmClear by remember { mutableStateOf(false) }
-    val log = remember(tick) { PracticeLog.load(ctx) }
+    var showLicences by remember { mutableStateOf(false) }
+    // Counted off the main thread, and again only after a clear: a slider moves `tick`
+    // many times a second, and each time the whole history was read.
+    var cleared by remember { mutableStateOf(0) }
+    val sessions by produceState(0, cleared) {
+        value = withContext(Dispatchers.IO) { PracticeLog.load(ctx).size }
+    }
     // Same write-then-reread pattern as `tick`, for the audio prefs in their
     // own store: the getters below are keyed on this, and each control bumps
     // it, which is what makes a write visible without leaving the screen.
@@ -251,6 +259,21 @@ SwitchRow(
             // list of things it cannot see.
             // ----------------------------------------------------------------
             SettingsSection(stringResource(R.string.settings_section_recognition), "recognition", offsets) {
+                Text(stringResource(R.string.voice_title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(R.string.voice_subtitle),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                )
+                VoiceChooser()
+                SettingDivider()
+                SwitchRow(
+                    title = stringResource(R.string.settings_second_title),
+                    subtitle = stringResource(R.string.settings_second_subtitle),
+                    checked = remember(tick) { ReaderPrefs.listenTwice(ctx) },
+                    onChange = { ReaderPrefs.setListenTwice(ctx, it) },
+                )
+                SettingDivider()
                 Card(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     colors = CardDefaults.cardColors(
@@ -502,7 +525,7 @@ SwitchRow(
             }
 
             SettingsSection(stringResource(R.string.settings_section_your_data), "data", offsets) {
-                val statuses = remember { AssetPaths.allStatuses(ctx) }
+                val statuses = remember(tick) { AssetPaths.allStatuses(ctx) }
                 val missing = statuses.filter { !it.present }
                 val presentBytes = statuses.filter { it.present }.sumOf { it.actualBytes }
 
@@ -541,16 +564,16 @@ SwitchRow(
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.settings_practice_history), fontSize = 15.sp)
                         Text(
-                            when (log.size) {
+                            when (sessions) {
                                 0 -> stringResource(R.string.settings_nothing_recorded)
                                 1 -> stringResource(R.string.settings_one_session)
-                                else -> stringResource(R.string.settings_n_sessions, log.size)
+                                else -> stringResource(R.string.settings_n_sessions, sessions)
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         )
                     }
-                    if (log.isNotEmpty()) {
+                    if (sessions > 0) {
                         TextButton(onClick = onOpenProgress) { Text(stringResource(R.string.settings_view)) }
                         TextButton(onClick = { confirmClear = true }) {
                             Icon(
@@ -676,11 +699,37 @@ SwitchRow(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
+                TextButton(onClick = { showLicences = true }) {
+                    Text(stringResource(R.string.settings_licences), fontSize = 14.sp)
+                }
             }
 
             Spacer(Modifier.height(32.dp))
             }
         }
+    }
+
+    if (showLicences) {
+        val text = remember { ctx.assets.open("licences.txt").bufferedReader().use { it.readText() } }
+        AlertDialog(
+            onDismissRequest = { showLicences = false },
+            title = { Text(stringResource(R.string.settings_licences)) },
+            // English and Latin throughout, whichever way the screen reads.
+            text = {
+                Text(
+                    text,
+                    fontSize = 12.sp,
+                    style = androidx.compose.ui.text.TextStyle(
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Ltr,
+                    ),
+                    textAlign = TextAlign.Left,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showLicences = false }) { Text(stringResource(R.string.action_close)) }
+            },
+        )
     }
 
     if (confirmClear) {
@@ -689,14 +738,15 @@ SwitchRow(
             title = { Text(stringResource(R.string.settings_clear_history_title)) },
             text = {
                 Text(
-                    stringResource(R.string.settings_clear_history_text, log.size)
+                    stringResource(R.string.settings_clear_history_text, sessions)
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     PracticeLog.clear(ctx)
-                    // clear() writes behind the store's back; the tick is what makes `log` re-read.
+                    // clear() writes behind the store's back; the other screens watch its tick.
                     ReaderPrefs.refresh()
+                    cleared++
                     confirmClear = false
                 }) { Text(stringResource(R.string.settings_clear), color = MaterialTheme.colorScheme.error) }
             },

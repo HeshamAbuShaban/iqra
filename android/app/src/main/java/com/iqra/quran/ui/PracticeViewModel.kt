@@ -22,7 +22,13 @@ import com.iqra.quran.data.Reciters
 import com.iqra.quran.data.GlyphCoords
 import com.iqra.quran.data.WordStatus
 import com.iqra.quran.ml.SherpaVad
-import com.iqra.quran.ml.SherpaZipformer
+import com.iqra.quran.ml.Heard
+import com.iqra.quran.ml.Recogniser
+import com.iqra.quran.ml.SpeechGate
+import com.iqra.quran.ml.Voice
+import com.iqra.quran.ml.VoiceModel
+import com.iqra.quran.ml.Witness
+import com.iqra.quran.ml.WordChecker
 import com.iqra.quran.ml.PhonemeMapper
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +37,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -210,6 +217,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         val back: Float = -1f,
         val gateClosed: Long = 0,
         val held: String = "",
+        /** Whether somebody is speaking. Null before the first sound of a session. */
         val vadSpeech: Boolean? = null,
         // Seconds since the lock last moved, and why it has not moved.
         //
@@ -383,22 +391,24 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
             else java.lang.String.format(java.util.Locale.US, "%.1f MB", f.length() / 1048576.0)
             return EngineFileInfo(name, ok, detail, if (ok) null else fix)
         }
+        val voice = VoiceModel.chosen(app)
+        val fix = if (voice.source == null) "copy it to /sdcard/Iqra/" else "download it in Settings"
         return listOf(
-            info("model.int8.onnx", com.iqra.quran.data.AssetPaths.file(app, "model.int8.onnx"), "copy model.int8.onnx → /sdcard/Iqra/"),
-            info("tokens.txt", com.iqra.quran.data.AssetPaths.file(app, "tokens.txt"), "copy tokens.txt → /sdcard/Iqra/"),
-            info("ordered_quran_phonemes.json", com.iqra.quran.data.AssetPaths.file(app, "ordered_quran_phonemes.json"), "fetched automatically, or copy → /sdcard/Iqra/"),
+            info(voice.modelFile, voice.files(app)[0], fix),
+            info(voice.tokensFile, voice.files(app)[1], fix),
             info("silero_vad.onnx", com.iqra.quran.data.AssetPaths.file(app, "silero_vad.onnx"), "fetched automatically, or copy → /sdcard/Iqra/"),
         )
     }
 
     fun micLevel(): Float {
-        val s = recorder.currentSamples()
-        if (s.isEmpty()) return 0f
+        // Half a second is all this reads. It used to copy the whole 30 s ring
+        // (1.9 MB) for it, and the Live crest asks about 14 times a second.
+        val tail = recorder.recentSamples(MIC_LEVEL_SAMPLES)
+        if (tail.isEmpty()) return 0f
         // Mean over the samples actually present. Dividing by a fixed 8000
         // under-reported the level by the ratio of missing samples, so a
         // "near-silence" hint could fire on a perfectly healthy mic during the
         // first half-second of a session.
-        val tail = s.takeLast(8000)
         var sum = 0.0
         for (v in tail) sum += v * v
         return kotlin.math.sqrt(sum / tail.size).toFloat()
@@ -409,21 +419,18 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * One-line streaming counters for the diagnostics screen.
      *
-     *  SherpaZipformer.acceptedSamples and decodeCalls are process-lifetime
+     *  ear.acceptedSamples and decodeCalls are process-lifetime
      *  and never reset anywhere, so they were labelled `fed=` and kept
      *  climbing across sessions: a dead second session still showed a large
      *  rising number, which is the same "audio was flowing" illusion that
      *  hid the dead-stream bug, still live on the screen. The lifetime pair
      *  is now named `fedProc=` for what it is, and the honest session-scoped
-     *  count `fedSess` leads the line. fedSess is NOT fedTotal: that is
-     *  zeroed by every lock move (it is the clock of the current stream),
-     *  so it can never stand for a session.
+     *  count `fedSess` leads the line.
      */
     fun streamStats(): String =
-        "fedSess=$sessionFed fedProc=${SherpaZipformer.acceptedSamples}" +
-            " toks=$lastEmitCount decodes=${SherpaZipformer.decodeCalls}" +
-            " fedStream=$fedTotal" +
-            (SherpaZipformer.lastOpError?.let { " ERR=$it" } ?: "")
+        "fedSess=$sessionFed fedProc=${ear.acceptedSamples}" +
+            " toks=$streamConsumed decodes=${ear.decodeCalls}" +
+            (ear.lastOpError?.let { " ERR=$it" } ?: "")
 
     // ---- Per-frame lock-decision ring (offline replay evidence) ----
     /**
@@ -663,6 +670,12 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val unknownShapeOf = HashMap<String, UnknownShape>()
 
+    /** Word key -> what the second listener made of it, for every word it was asked about. */
+    private val opinionOf = HashMap<String, Witness.Opinion>()
+
+    /** This silence has been drawn its conclusions from. */
+    private var silenceSettled = true
+
     /** Word key -> ms from session start at which it first earned a verdict. */
     private val sessionTerminalAt = HashMap<String, Long>()
 
@@ -766,11 +779,12 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         val coverage: FloatArray,
     )
 
+    @Synchronized
     fun ayahAlignmentFor(surah: Int, ayah: Int): AyahAlignment? {
         val exp = com.iqra.quran.ml.PhonemeMapper.expected(surah, ayah) ?: return null
         val obs = ayahObs(surah, ayah) ?: return null
         if (obs.isEmpty()) return null
-        val res = com.iqra.quran.ml.PhonemeMapper.align(obs, exp)
+        val res = com.iqra.quran.ml.PhonemeMapper.judge(obs, exp)
         // SNAPSHOTS, not views: `obs` is a window over the live emission log,
         // which the poll loop mutates on its own thread. The console reads
         // this alignment during composition and data-class equals walks the
@@ -864,6 +878,12 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         if (listeningPaused == paused) return
         listeningPaused = paused
         _paused.value = paused
+        // One voice at a time. Resuming with the reference reciter still playing
+        // would have the engine judge him.
+        if (paused) recitingTurn.release() else {
+            pausePlayback()
+            recitingTurn.take(alone = true)
+        }
         // The pause reaches under the surface: the capture itself is
         // suspended, so no audio is kept - ring or session WAV - for the
         // moments the reciter excluded. Judging was already held here; a
@@ -874,6 +894,20 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         // The gate reason is left to the loop, which owns that flow and rewrites it
         // within 250 ms either way; two writers would race for no benefit.
         diag(if (paused) "listening paused (capture suspended)" else "listening resumed (capture live)")
+    }
+
+    /**
+     * A pause belongs to the session it was made in.
+     *
+     * Nothing cleared it, so a session ended while paused handed the flag to
+     * the next one: the screen said "listening", the recorder dropped every
+     * sample and the loop judged nothing. Called on both sides of a session.
+     */
+    private fun clearPause() {
+        recitingTurn.release()
+        listeningPaused = false
+        _paused.value = false
+        recorder.setCapturePaused(false)
     }
 
     /** Force a write. Called on a timer, and on session end. */
@@ -908,6 +942,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         return total
     }
 
+    @Synchronized
     fun flushSessionRecord(ended: Boolean, reason: String? = null) {
         if (!sessionCaptureEnabled() && !ended) return
         // A tick that fires after the session was torn down would rewrite the
@@ -924,6 +959,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         // position, so its `wu` was only ever 0 or 1000; readers branch on
         // this field rather than guessing which normalisation wrote a value.
         sb.append("{\"v\":2,\"build\":\"").append(buildTag).append('"')
+            .append(",\"model\":\"").append(ear.id).append('"')
             .append(",\"startedAt\":").append(sessionStartedAtMs)
             .append(",\"flushedAt\":").append(System.currentTimeMillis())
             .append(",\"ended\":").append(ended)
@@ -939,15 +975,14 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
             .append("\"advance\":").append(f3(ADVANCE_COVERAGE))
             .append(",\"strong\":").append(f3(STRONG_COVERAGE))
             .append(",\"weak\":").append(f3(WEAK_COVERAGE))
-            .append(",\"jump\":").append(f3(JUMP_COVERAGE))
+            .append(",\"follow\":").append(f3(FOLLOW_IDENTITY))
             .append(",\"back\":").append(f3(BACK_COVERAGE))
             .append(",\"handoff\":").append(f3(HANDOFF_COVERAGE))
             .append(",\"stuck\":").append(f3(STUCK_COVERAGE))
             .append(",\"wrongMinHeard\":").append(f3(PhonemeMapper.WRONG_MIN_HEARD))
             .append("}")
             .append(",\"counters\":{")
-            .append("\"fedTotal\":").append(fedTotal)
-            .append(",\"fedSess\":").append(sessionFed)
+            .append("\"fedSess\":").append(sessionFed)
             .append(",\"gateClosed\":").append(gateClosedFrames)
             .append(",\"moves\":").append(sessionMoves)
             .append(",\"reversals\":").append(sessionReversals)
@@ -976,6 +1011,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
             .append(",\"declaredPollSec\":").append(f3(SherpaVad.FEED_POLL_SEC))
             .append(",\"noWindowWords\":").append(sessionNoWindowWords)
             .append(",\"emptyWindows\":").append(sessionEmptyWindows)
+            .append(",\"frameErrors\":").append(frameErrors)
             .append(",\"unjudgeableAyahs\":").append(unjudgeableKeys.size)
             // The keys, written with a first-flag like the arrivals object:
             // separators belong to the join, the brackets do not. A quoted
@@ -1143,6 +1179,12 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
                         .append(",\"uanchor\":").append(u.anchored)
                         .append(",\"uret\":").append(u.retained)
                 }
+            }
+            // What the second listener was asked: the sounds heard, the right ones they
+            // were weighed against, and for which of them the audio spoke, by how much.
+            opinionOf[k]?.let { o ->
+                sb.append(",\"hd\":\"").append(o.said).append("\",\"rt\":\"").append(o.right).append('"')
+                o.weight?.let { sb.append(",\"dw\":").append((it * 100).toInt()) }
             }
             sb.append("}")
         }
@@ -1317,13 +1359,12 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
             .append(" wpmEma=").append(f1(wpmEma))
             .append(" noiseFloor=").append(f3(noiseFloor))
             .append(" gateClosedFrames=").append(gateClosedFrames)
-            .append(" fedTotal=").append(fedTotal)
             .append(" fedSess=").append(sessionFed)
             .append(" sessionGen=").append(sessionGen)
             .append(" ADVANCE_COVERAGE=").append(f3(ADVANCE_COVERAGE))
             .append(" STRONG_COVERAGE=").append(f3(STRONG_COVERAGE))
             .append(" WEAK_COVERAGE=").append(f3(WEAK_COVERAGE))
-            .append(" JUMP_COVERAGE=").append(f3(JUMP_COVERAGE))
+            .append(" FOLLOW_IDENTITY=").append(f3(FOLLOW_IDENTITY))
             .append(" BACK_COVERAGE=").append(f3(BACK_COVERAGE))
             .append(" HANDOFF_COVERAGE=").append(f3(HANDOFF_COVERAGE))
             .append(" STUCK_COVERAGE=").append(f3(STUCK_COVERAGE))
@@ -1340,8 +1381,31 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         return sb.toString()
     }
 
-    private val _engineHint = MutableStateFlow<String?>(null)
-    val engineHint: StateFlow<String?> = _engineHint
+    /**
+     * What stopped the engine, as a name rather than a sentence.
+     *
+     * It used to be an English string written here, so an Arabic reader was
+     * told in English - and the two failures that matter most, a microphone
+     * that will not open and an exception while loading, set nothing at all.
+     * The screen owns the wording; this owns the fact.
+     */
+    enum class EngineHint {
+        FILES_MISSING, START_FAILED, MIC_DENIED, MIC_UNAVAILABLE, MIC_LOST, DECODER_STOPPED,
+        WORD_BOXES_MISSING,
+    }
+
+    fun clearEngineHint() {
+        _engineHint.value = null
+    }
+
+    /** The reader declined the microphone. Nothing started, and the screen has to
+     *  say so: it used to go on reading "Listening". */
+    fun microphoneRefused() {
+        _engineHint.value = EngineHint.MIC_DENIED
+    }
+
+    private val _engineHint = MutableStateFlow<EngineHint?>(null)
+    val engineHint: StateFlow<EngineHint?> = _engineHint
 
     /** Installed build tag (CI run number) so builds are verifiable on-device. */
     val buildTag: String by lazy {
@@ -1454,7 +1518,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingBackAyah: Int? = null
     private var pendingBackFrames: Int = 0
     private var pendingNextFrames: Int = 0
-    private var zipformerOn = false
+    private var engineOn = false
     /**
      * Bumped whenever a session starts or is torn down. The polling loop
      * captures the value it started with and exits if it changes, so a loop
@@ -1463,12 +1527,10 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
      */
     @Volatile private var sessionGen = 0
     /**
-     * Session accounting for the end-of-session summary. fedTotal is NOT one
-     * of these: advanceLockTo zeroes it on every move (it is the clock of the
-     * current stream), so a session total needs its own counter fed from the
-     * same place fedTotal is fed. gateClosedFrames is the time the silence
-     * gate rejected, which used to be time the decoder never saw - silent,
-     * and therefore indistinguishable from a decoder that had nothing.
+     * Session accounting for the end-of-session summary. sessionFed counts the audio
+     * the recogniser really took. gateClosedFrames is the time the silence gate
+     * rejected, which used to be time the decoder never saw - silent, and therefore
+     * indistinguishable from a decoder that had nothing.
      */
     private var sessionStartMono = SystemClock.elapsedRealtime()
     private var sessionRan = false
@@ -1485,7 +1547,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     private var fedAbs = 0L
     private val _decoderState = MutableStateFlow("idle")
     val decoderState: StateFlow<String> = _decoderState
-    private var noiseFloor = SILENCE_RMS
+    private var noiseFloor = SpeechGate.SILENCE_RMS
 
     /**
      * Whether this session had a working voice-activity detector.
@@ -1503,28 +1565,34 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
      * they no longer look alike.
      */
     private var sessionVad = false
+    /** When the recogniser last reported a sound. */
     private var lastTokenTime = 0L
-    private var lastRecoveryTime = 0L
-    /** Consecutive zero-token recovery attempts; escalates to a real error
-     *  instead of looping a reset that can never succeed. */
-    private var starvedRecoveries = 0
+    /** Samples of voice it was given since, see [revive]. */
+    private var unanswered = 0
+    /** Times in a row it had to be started again because it did not listen; after a few
+     *  the reader is told instead. */
+    private var revivals = 0
     private var lastFrameError: String? = null
-    // Streaming clock + tail replay: bounds emission history without losing
-    // rolling context on advance. fedTotal counts every fed sample;
-    // streamBaseSec carries pre-reset audio time for word timing.
-    private var fedTotal = 0L
-    private var streamBaseSec = 0f
-    private var tailBuf = FloatArray(0)
-    // Tokens at or below this stream-clock timestamp belong to the re-fed
-    // tail, not new audio. Zero unless the current stream was seeded by
-    // replays of the previous stream's tail.
-    private var streamDropBeforeSec = 0f
-    private var lastEmitCount = 0
+
+    /** Frames that threw this session. Written to the record; zero is the claim. */
+    private var frameErrors = 0
     // Per-ayah emission slice: window ayat align against emissions heard
     // since the lock last moved — never against other ayat's history.
     // Kills cross-ayah ghost matches (partial reveals of unrecited text).
-    private var sliceStart = 0
-    private var rebaseSlice = false
+    /**
+     * Where the lock's own evidence begins, as an ABSOLUTE index in
+     * [emissionLog] - the same coordinate every ayah window uses.
+     *
+     * It used to be a cursor into the current stream, set to "now" at the first
+     * poll after a move. Two things were lost that way. Whatever the reciter
+     * had already said of the NEXT ayah when the lock moved was discarded, so on
+     * short ayat - where the lock is routinely a word or two late - the next one
+     * could no longer reach the coverage it needs and the lock stood still,
+     * then leapt. And the first batch of sounds after every reset was skipped,
+     * because it might have been the replayed tail; the tail is now dropped by
+     * its timestamps, so that batch is new speech.
+     */
+    private var sliceFrom = 0
 
     /** Consecutive frames the next surah's opening has looked like the target. */
     private var handoffFrames = 0
@@ -1555,9 +1623,9 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     // THE BUG THAT MADE EVERY WORD UNKNOWN, found on the device.
     //
     // `sherpa-onnx`'s `rec.getResult()` returns the tokens emitted SINCE THE
-    // LAST `reset()`. `resetAudioPipeline()` calls `resetStream()` on EVERY lock
-    // move - 19 times in one recorded session, 29 in another - so
-    // `res.symbols` restarts near zero roughly once per ayah.
+    // LAST `reset()`. The stream was reset on EVERY lock move - 19 times in one
+    // recorded session, 29 in another - so `res.symbols` restarted near zero
+    // roughly once per ayah.
     //
     // The per-ayah window indexed `res.symbols` and stored absolute arrival
     // indices. After the first reset those indices pointed into a list that had
@@ -1570,12 +1638,10 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     // and the report showed no data at all. Reproduced offline: CORRECT yield
     // collapses from 29.5% to 0.0% when symbols reset on lock moves.
     //
-    // The stream still has to be reset on every lock move - that is what keeps
-    // the lock responsive, and it is not the bug. The bug was indexing a
-    // per-stream list with session-scoped indices. So keep the session's own
-    // log, append only what each poll NEWLY produced, and let the windows index
-    // that. Stream resets stop mattering, because a reset no longer changes
-    // where anything lives.
+    // The bug was indexing a per-stream list with session-scoped indices. So keep
+    // the session's own log, append only what each poll NEWLY produced, and let the
+    // windows index that. Stream resets stop mattering, because a reset no longer
+    // changes where anything lives. See [freshStream] for when one happens.
     private val emissionLog = ArrayList<String>()
 
     /**
@@ -1617,58 +1683,87 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val emissionMs = ArrayList<Long>()
 
+    /** Where in [witness]'s audio each of them began. In lockstep with [emissionLog]. */
+    private val emissionAt = ArrayList<Long>()
+
+    /**
+     * The word each of them settled, or null. In lockstep with [emissionLog].
+     *
+     * The windows of neighbouring ayat overlap, and ayat repeat each other's phrases. A
+     * sound that was one word is no evidence against another.
+     */
+    private val emissionWord = ArrayList<String?>()
+
     /** Index in [emissionLog] of the first symbol, so arrivals are absolute. */
     private var emissionBase = 0
 
-    /**
-     * Absolute log position corresponding to index 0 of the CURRENT stream.
-     *
-     * Distinct from [emissionBase], which moves only when the log is TRIMMED. A
-     * stream reset rewrites the meaning of index 0, so it needs its own record -
-     * without it, a stream that restarts would map its first symbol onto whatever
-     * the log happened to hold at position 0.
-     */
+    /** Hears doubtful words again. Every sample the recogniser is given goes in here. */
+    private val witness = Witness(again = { ear.hear(it) }) { WordChecker.takeIf { listenTwice && it.loaded } }
+    private var listenTwice = true
 
+    /** Where in the witness's audio second 0 of the current stream lies. */
+    private var streamOrigin = 0L
+
+    /** A stream was started or reset. It begins with what the old one had not decoded. */
+    private fun streamBegins() {
+        streamOrigin = witness.heardTo - ear.undecoded
+        streamConsumed = 0
+        unanswered = 0
+    }
 
     /**
-     * Highest index already appended **within the current stream**, or -1.
+     * Give the recogniser a new stream. What the old one had not decoded stays, and
+     * everything else is in the log.
      *
-     * This MUST be reset whenever the stream resets. Measured from the user's
-     * own recording (613 polls, 28 stream resets): with a global high-water the
-     * guard `since < emissionHighWater` became permanently true after the first
-     * reset that followed a poll which had reached 26 symbols, so **529 of 613
-     * polls appended nothing** and the log stopped growing at 202 symbols. Every
-     * later ayah therefore had a shorter window than the last, until arrivals
-     * ran past the end of the log and `ayahObs` returned nothing - which reads
-     * as UNKNOWN on every word.
+     * Not while somebody speaks. A recogniser hears the present by what came just before,
+     * and a new stream has nothing before it. This once ran at every move of the lock, in
+     * the middle of an ayah, with the last second and a half played again to make up for
+     * it. After a surah or a pause it also threw away the audio that had come in since
+     * the poll began: a fifth of a second out of the middle of a word.
      *
-     * That is `noWindowWords=11408` and `emptyWindows=922` in that session, and
-     * the reason the screen showed no colouring at all.
-     *
-     * The hazard is specific and worth stating: sherpa's `getResult()` returns
-     * tokens since the last `reset()`, so index 5 means "the 6th token of THIS
-     * stream". A high-water mark that survives a reset is comparing indices from
-     * two different streams, and it will always compare against the longer of
-     * the two.
+     * The only need for it is that a stream's sounds are handed over whole at every poll,
+     * so the list may not grow for ever.
      */
+    private fun freshStream() {
+        ear.resetStream()
+        streamBegins()
+    }
+
     /**
-     * How many symbols of the CURRENT stream have already been appended to the
-     * session log. Reset to 0 whenever the stream is recreated, so a fresh stream
-     * is logged in full rather than judged against the length of the previous
-     * one.
+     * Somebody has been speaking for a while, and the recogniser reported nothing.
      *
-     * WHY THIS IS NEEDED, from the user's own session (613 polls, 28 stream
-     * restarts): the previous attempt used a single global high-water mark, but
-     * `getResult()` returns tokens SINCE THE LAST reset(). Index 5 means "the
-     * 6th token of THIS stream", so a global mark compares indices from two
-     * different streams - always against the longer. After the first restart the
-     * guard `since < highWater` stayed true forever, the log stopped growing, and
-     * every later ayah's window was shorter than the last until arrivals ran past
-     * the log and `ayahObs` returned nothing. That is `noWindowWords=11408`.
+     * If it did not take the audio in, it is broken: it is started again, and after a few
+     * times the reader is told. If it did, what it heard was no recitation - a fan,
+     * people talking - and nothing is wrong.
      *
-     * The stream resets whenever the lock moves or the watchdog starves, so the
-     * counter is zeroed from the same place that resets the stream - it cannot
-     * drift from the list it indexes.
+     * This used to go by the clock, pauses included. A reader who thought for four
+     * seconds and went on had a broken recogniser, as far as the app knew: it began a new
+     * stream, and cut the first word in two. After three such pauses he was told that the
+     * engine had stopped and to begin again. The device records have 26 of these.
+     */
+    private fun revive() {
+        val broken = !ear.hasStream() || ear.undecoded >= DEAF_AFTER / 2
+        if (broken) {
+            diag("the recogniser does not listen, try ${++revivals}" + (ear.lastOpError?.let { " opErr=$it" } ?: ""))
+            _currentKey.value?.let { addAdvisory(it, AdvisoryKind.DECODER_STARVATION) }
+            if (revivals >= MAX_REVIVALS) {
+                _decoderState.value = "failed"
+                _engineHint.value = EngineHint.DECODER_STOPPED
+            }
+            if (!ear.startStream()) diag("the stream did not start again")
+            streamBegins()
+        }
+        unanswered = 0
+    }
+
+    /**
+     * How many sounds of the CURRENT stream are in the session log already.
+     *
+     * Zeroed where a stream begins ([streamBegins]) and nowhere else, so it cannot drift
+     * from the list it indexes. It was a mark over the whole session once, compared with
+     * the length of whichever stream was running. After the first new stream it stayed
+     * above that for good, and nothing was logged any more: 529 of 613 polls of one
+     * recorded session, 28 streams, every word UNKNOWN.
      */
     private var streamConsumed = 0
 
@@ -1680,10 +1775,11 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
      * already in the log and is skipped, which is what makes a stream reset
      * harmless.
      */
-    private fun appendEmissions(symbols: List<String>) {
-        // A stream restart is VISIBLE TO US: resetAudioPipeline() zeroes
-        // streamConsumed at the same moment, so we never compare this stream's
-        // indices against the last one's length. Each symbol is logged once.
+    private fun appendEmissions(heard: Heard) {
+        val symbols = heard.symbols
+        // A stream restart is VISIBLE TO US: streamBegins() zeroes streamConsumed at the
+        // same moment, so we never compare this stream's indices against the last
+        // one's length. Each symbol is logged once.
         if (symbols.size < streamConsumed) {
             // New stream we were not shown the start of - begin at what it has.
             streamConsumed = 0
@@ -1692,6 +1788,8 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         for (i in streamConsumed until symbols.size) {
             emissionLog.add(symbols[i])
             emissionMs.add(nowMs)
+            emissionWord.add(null)
+            emissionAt.add(streamOrigin + (heard.timestamps.getOrElse(i) { 0f } * 16000).toLong())
         }
         streamConsumed = symbols.size
 
@@ -1701,13 +1799,17 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         // pointing at the wrong audio.
         val cap = EMISSION_LOG_CAP
         if (emissionLog.size > cap) {
+            // Dropped from the FRONT, in place. The first form took a `subList`
+            // of the tail, cleared the list and added the view back - but a
+            // view of a cleared list throws, so the trim emptied the log, never
+            // moved the base, and left every arrival pointing past the end. It
+            // only runs beyond the cap, which is why no short session showed
+            // it: Al-Baqarah whole is 24,529 symbols and lost its log at 12,000.
             val drop = emissionLog.size - cap
-            val kept = emissionLog.subList(drop, emissionLog.size)
-            emissionLog.clear()
-            emissionLog.addAll(kept)
-            val keptMs = emissionMs.subList(drop, emissionMs.size)
-            emissionMs.clear()
-            emissionMs.addAll(keptMs)
+            emissionLog.subList(0, drop).clear()
+            emissionMs.subList(0, drop).clear()
+            emissionAt.subList(0, drop).clear()
+            emissionWord.subList(0, drop).clear()
             emissionBase += drop
         }
         _heardUnits.value = HeardUnits(
@@ -1718,30 +1820,92 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** What the lock is decided on: everything heard since [sliceFrom]. */
+    private fun lockEvidence(): List<String> {
+        val end = emissionBase + emissionLog.size
+        val from = sliceFrom.coerceIn(emissionBase, end)
+        return emissionLog.subList(from - emissionBase, emissionLog.size).toList()
+    }
+
     /**
-     * Drop tokens whose stream clock still sits inside the re-fed tail.
-     * Blame removed from the log, never added: these are a second decode of
-     * audio the old stream already produced under its own clock.
+     * Where [ayah]'s own sounds end in what was heard since [from], as an
+     * absolute log index: the earliest point that explains the whole ayah best.
+     * The end of the log when nothing of it was heard.
      */
-    private fun withoutReplayedTail(r: SherpaZipformer.PhonemeResult): SherpaZipformer.PhonemeResult {
-        if (streamDropBeforeSec <= 0f || r.symbols.isEmpty() ||
-            r.timestamps.size != r.symbols.size
-        ) return r
-        val keep = r.symbols.indices.filter { i -> r.timestamps[i] >= streamDropBeforeSec }
-        if (keep.size == r.symbols.size) return r
-        val syms = keep.map { r.symbols[it] }
-        val ts = FloatArray(keep.size) { r.timestamps[keep[it]] }
-        val pr = if (r.probs.size == r.symbols.size)
-            FloatArray(keep.size) { r.probs[keep[it]] } else FloatArray(0)
-        return SherpaZipformer.PhonemeResult(syms, ts, pr, syms.joinToString(" "))
+    private fun evidenceEnd(surah: Int, ayah: Int, from: Int): Int {
+        val end = emissionBase + emissionLog.size
+        val exp = PhonemeMapper.expected(surah, ayah) ?: return end
+        val start = from.coerceIn(emissionBase, end)
+        val heard = PhonemeMapper.heardThrough(
+            emissionLog.subList(start - emissionBase, emissionLog.size), exp)
+        return if (heard > 0) start + heard else end
+    }
+
+    /** Sounds heard since the passage being recited began. */
+    private fun heardHere() = emissionBase + emissionLog.size - maxOf(evidenceFloor, emissionBase)
+
+    /**
+     * Where the last [tail] sounds sit in ayat [from]..[to], or null while fewer
+     * than [atLeast] have been heard in this passage.
+     */
+    private fun locateVoice(tail: Int, atLeast: Int, from: Int, to: Int): PhonemeMapper.Place? {
+        val end = emissionBase + emissionLog.size
+        val start = maxOf(end - tail, evidenceFloor, emissionBase)
+        if (heardHere() < atLeast) return null
+        val last = verseWords.keys.maxOrNull() ?: return null
+        return PhonemeMapper.locate(
+            emissionLog.subList(start - emissionBase, emissionLog.size),
+            activeSurah, maxOf(1, from), minOf(last, to),
+        )
+    }
+
+    /**
+     * How much of the next surah's opening has been heard AFTER this one ended.
+     *
+     * The last ayah and the opening are aligned together, so each takes its own
+     * sounds. Measured against everything heard since the last lock move, the
+     * opening was credited with the last ayah's own words: on two of the 25
+     * device records the lock left for a surah nobody had begun, once on the end
+     * of 67:30 and once on the phrase that closes a recitation.
+     */
+    private fun openingHeard(next: PhonemeMapper.Expected): Float {
+        val here = PhonemeMapper.expected(activeSurah, lockedAyah) ?: return 0f
+        val end = emissionBase + emissionLog.size
+        val raw = ayahWindowStartOf(activeSurah, lockedAyah)
+        val from = maxOf(if (raw >= 0) raw else sliceFrom, end - OPENING_WINDOW, emissionBase)
+        if (from >= end) return 0f
+        val both = PhonemeMapper.Expected(
+            here.wordCount + next.wordCount,
+            here.units + next.units,
+            here.unitWord + IntArray(next.unitWord.size) { next.unitWord[it] + here.wordCount },
+        )
+        val al = PhonemeMapper.judge(emissionLog.subList(from - emissionBase, emissionLog.size), both)
+        var heard = 0f
+        for (w in here.wordCount until both.wordCount) {
+            heard += al.wordCoverage[w].coerceAtLeast(0f) * al.wordUnitsTotal[w]
+        }
+        return heard / next.units.size
+    }
+
+    /**
+     * Open a surah the reciter has already begun: its evidence starts at [floor],
+     * and the lock's own restarts where its first ayah was last heard.
+     */
+    private fun beginScopeFrom(floor: Int) {
+        evidenceFloor = floor
+        val heardTo = evidenceEnd(activeSurah, 1, floor)
+        ayahArrival["$activeSurah:1"] = heardTo
+        pendingArrivalKey = null
+        sliceFrom = heardTo
     }
 
     private fun clearEmissionLog() {
         emissionLog.clear()
         emissionMs.clear()
+        emissionAt.clear()
+        emissionWord.clear()
+        witness.forget()
         emissionBase = 0
-        streamConsumed = 0
-        streamDropBeforeSec = 0f
         // The console must not show the previous session's tail while the new
         // one has not spoken yet.
         _heardUnits.value = HeardUnits(emptyList(), 0, 0, 0L)
@@ -1758,12 +1922,24 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         ayahArrival.clear()
         ayahSpanEnd.clear()
         ayahObsStart.clear()
-        heardWordOf.clear()
-        heardAtOf.clear()
+        standingKey = null
+        strayAyah = 0
+        strayFrames = 0
         lockedSpeechEnd = 0
         lockedSpeechEndKey = ""
         lockedObsStart = -1
+        evidenceFloor = 0
     }
+
+    /**
+     * Log index before which nothing can belong to the passage being recited.
+     *
+     * An ayah's window opens at the previous ayah's arrival. The first ayah of
+     * a passage has none, and used to fall back to the start of the log - so
+     * after a tap, or a move to another surah, it was judged against whatever
+     * had been recited before it. Zero until something sets it.
+     */
+    private var evidenceFloor = 0
 
     // ---- per-ayah evidence windows -------------------------------------
     //
@@ -1832,8 +2008,13 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
      * repeat moves it backwards; a pause leaves it on the last word heard;
      * the next ayah's voice moves it forward even before the lock does.
      */
-    private val heardWordOf = HashMap<String, Int>()
-    private val heardAtOf = HashMap<String, Float>()
+    /** The word the voice was last found on. Survives a pause. */
+    private var standingKey: String? = null
+
+    /** An ayah the voice was heard in while the lock stood elsewhere, and for
+     *  how many frames in a row. */
+    private var strayAyah = 0
+    private var strayFrames = 0
 
     /**
      * Log index the LOCKED ayah's most recent `ayahObs()` window started at,
@@ -1889,7 +2070,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
      * starved until 219 decided words became 19 and 95.9% correct fell to 84.2%.
      */
     private fun ayahWindowStartOf(surah: Int, ayah: Int): Int {
-        val start = maxOf(ayahArrival["$surah:${ayah - 1}"] ?: 0, emissionBase)
+        val start = maxOf(ayahArrival["$surah:${ayah - 1}"] ?: evidenceFloor, emissionBase)
         val end = minOf(
             ayahArrival["$surah:${ayah + 1}"] ?: (emissionBase + emissionLog.size),
             emissionBase + emissionLog.size,
@@ -1964,7 +2145,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         // surviving range. Clamping is what keeps a long session honest once the
         // log has rolled: without it, an arrival below the base yields
         // end <= from and the window collapses to nothing.
-        val lo = maxOf(ayahArrival["$surah:${ayah - 1}"] ?: 0, emissionBase)
+        val lo = maxOf(ayahArrival["$surah:${ayah - 1}"] ?: evidenceFloor, emissionBase)
         val hi = minOf(
             ayahArrival["$surah:${ayah + 1}"] ?: (emissionBase + emissionLog.size),
             emissionBase + emissionLog.size,
@@ -2127,8 +2308,6 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         // longer holds.
         ayahSpanEnd.keys.removeAll { !keep(it) }
         ayahObsStart.keys.removeAll { !keep(it) }
-        heardWordOf.keys.removeAll { !keep(it) }
-        heardAtOf.keys.removeAll { !keep(it) }
     }
 
     /**
@@ -2150,8 +2329,6 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         ayahArrival.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
         ayahSpanEnd.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
         ayahObsStart.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
-        heardWordOf.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
-        heardAtOf.keys.removeAll { (ayahOf(it) ?: -1) >= fromAyah }
         val speechAyah = ayahOf(lockedSpeechEndKey)
         if (speechAyah != null && speechAyah >= fromAyah) {
             lockedSpeechEnd = 0
@@ -2194,8 +2371,7 @@ private fun computeWindow(): List<Int> {
      * which ayat were still unreached. That is the "same relation of the
      * unhidden one" the user asked for: the progress of the RECITATION, drawn
      * over the scope the user is working in, whether or not the words are
-     * masked. A surah is at most 286 ayat, so one list rebuild per ayah is
-     * cheap; a 3-page scope is a strict subset of it.
+     * masked.
      */
     val scopeProgress: StateFlow<List<ScopeAyah>> = _scopeProgress
 
@@ -2204,22 +2380,21 @@ private fun computeWindow(): List<Int> {
             _scopeProgress.value = emptyList()
             return
         }
-        val out = ArrayList<ScopeAyah>(verseWords.size)
-        for (a in verseWords.keys.sorted()) {
-            var heard = 0
-            var decided = 0
-            val base = "$activeSurah:$a:"
-            for (k in sessionArchive.keys) {
-                if (!k.startsWith(base)) continue
-                when (sessionArchive[k]) {
-                    WordStatus.CORRECT -> { heard++; decided++ }
-                    WordStatus.WRONG -> decided++
-                    else -> {}
-                }
-            }
-            out.add(ScopeAyah(a, verseWords[a]?.size ?: 0, heard, decided, a == lockedAyah))
+        // One pass over the verdicts, because this runs at every poll. It used to be one
+        // for each ayah: in a long session of Al-Baqarah more than a million keys looked
+        // at, four times a second.
+        val heard = HashMap<Int, Int>()
+        val decided = HashMap<Int, Int>()
+        val here = "$activeSurah:"
+        for ((k, v) in sessionArchive) {
+            if (v != WordStatus.CORRECT && v != WordStatus.WRONG || !k.startsWith(here)) continue
+            val a = k.substring(here.length, k.indexOf(':', here.length)).toInt()
+            decided.merge(a, 1, Int::plus)
+            if (v == WordStatus.CORRECT) heard.merge(a, 1, Int::plus)
         }
-        _scopeProgress.value = out
+        _scopeProgress.value = verseWords.keys.sorted().map { a ->
+            ScopeAyah(a, verseWords[a]?.size ?: 0, heard[a] ?: 0, decided[a] ?: 0, a == lockedAyah)
+        }
     }
 
     private fun refreshWindow() {
@@ -2289,43 +2464,74 @@ private fun computeWindow(): List<Int> {
         return consecutiveRetreats < MAX_CONSECUTIVE_RETREATS
     }
 
+    /** The ayah the lock should hold when the voice is at [place]. */
+    private fun lockFor(place: PhonemeMapper.Place): Int = when {
+        // Re-reading the locked ayah from its start is still the locked ayah.
+        place.ayah <= lockedAyah -> place.ayah
+        // The lock's own rule: an ayah is reached once most of it was heard.
+        // Until then the reciter is inside it and the lock belongs one behind.
+        place.into >= ADVANCE_COVERAGE -> place.ayah
+        else -> place.ayah - 1
+    }
+
+    /** Move the lock to where the voice is, and settle what it passed over. */
+    private fun followVoiceTo(target: Int) {
+        val from = lockedAyah
+        strayAyah = 0
+        strayFrames = 0
+        if (target < from) {
+            advanceLockTo(target, measureSpeed = false, kind = "back")
+            return
+        }
+        stampPassedAyat(from, target)
+        advanceLockTo(target, measureSpeed = false, kind = "jump")
+        rejudgeJumpedAyat(from, target)
+    }
+
     /**
-     * Verdicts only run for the locked ayah, so a jump past an ayah leaves it
-     * unjudged forever. Measured on the walk record (17 October): the lock
-     * went 107:1 -> 3 in one poll - the short ayah never was the locked one -
-     * and 107:2's four words retired UNKNOWN in a session the reciter
-     * completed. This re-judges each passed-over ayah against the SAME slice
-     * the jump's coverage read, and keeps a word only when EVERY unit of it
-     * matched: a catch-up can turn an UNKNOWN green and can never invent a
-     * red, because a word with no standing is never accused here. Words the
-     * skip genuinely could not hear stay UNKNOWN, which is the truth.
+     * Give each ayah between [from] and [to] its arrival: where its own sounds
+     * ended, if it was recited at all.
+     *
+     * An ayah the reciter skipped takes no audio, so the next one starts where
+     * the last heard one ended and keeps its opening words. One the lock merely
+     * failed to follow takes its own, and can be judged after all. They used to
+     * share a single stamp - the end of the log - which left the first with
+     * everybody's audio and the rest with none.
+     */
+    private fun stampPassedAyat(from: Int, to: Int) {
+        val end = emissionBase + emissionLog.size
+        var at = sliceFrom.coerceIn(emissionBase, end)
+        for (a in from + 1 until to) {
+            val exp = PhonemeMapper.expected(activeSurah, a)
+            if (exp != null && at < end) {
+                val al = PhonemeMapper.judge(
+                    emissionLog.subList(at - emissionBase, emissionLog.size), exp)
+                if (al.coverage >= PASSED_AYAH_HEARD) {
+                    at += al.emitWord.indexOfLast { it >= 0 } + 1
+                }
+            }
+            ayahArrival["$activeSurah:$a"] = at
+        }
+        sliceFrom = at
+    }
+
+    /**
+     * Credit what was recited in the ayat the lock passed over.
+     *
+     * Only ever CORRECT. The lock was not there to hear a mistake persist, so a
+     * word that did not come through whole stays undecided rather than accused.
      */
     private fun rejudgeJumpedAyat(from: Int, to: Int) {
-        if (to <= from + 1) return
-        val logEnd = emissionBase + emissionLog.size
         for (a in from + 1 until to) {
-            // The jump moved the lock past a, so ayahObs() would refuse it as
-            // never-visited. Stamp the arrival the re-judge needs to exist:
-            // the slice's end is the one position the engine actually knows
-            // the lock passed here, and a mid-slice guess would be invented
-            // window data. For a single-skipped ayah its window is
-            // [arrival(a-1), the jump target's future stamp) - containing all
-            // its audio; for a multi-ayah jump only the FIRST skipped ayah
-            // gets a non-empty window (its neighbours share the one known
-            // stamp), and the rest stay UNKNOWN, which is the truth the
-            // engine holds.
-            val key = "$activeSurah:$a"
-            if (ayahArrival[key] == null) ayahArrival[key] = logEnd
             val ws = verseWords[a] ?: continue
-            if (ws.isEmpty()) continue
             val pw = PhonemeMapper.expected(activeSurah, a) ?: continue
             if (pw.wordCount != ws.size) continue
-            val aObs = ayahObs(activeSurah, a) ?: continue
-            if (aObs.isEmpty()) continue
-            val al = PhonemeMapper.align(aObs, pw, null)
+            val heard = ayahObs(activeSurah, a) ?: continue
+            if (heard.isEmpty()) continue
+            val al = PhonemeMapper.judge(heard, pw)
             var judged = 0
             for (i in ws.indices) {
-                if (al?.wordCoverage?.getOrElse(i) { 0f } != 1f) continue
+                if (al.statuses.getOrNull(i) != WordStatus.CORRECT) continue
                 val key = keyOf(ws[i])
                 sessionStatuses[key] = WordStatus.CORRECT
                 archiveVerdict(key, WordStatus.CORRECT)
@@ -2338,6 +2544,7 @@ private fun computeWindow(): List<Int> {
     private fun advanceLockTo(next: Int, measureSpeed: Boolean = true, kind: String = "advance") {
         val prev = lockedAyah
         val now = System.currentTimeMillis()
+        val heardTo = evidenceEnd(activeSurah, next, sliceFrom)
         if (measureSpeed) {
             val dtSec = speechFramesSinceAdvance * pollSec
             val prevWords = verseWords[prev]?.size ?: 0
@@ -2372,66 +2579,18 @@ private fun computeWindow(): List<Int> {
         if (kind == "jump") sessionJumps++
         _wpmFlow.value = wpmEma
         diag("lock $prev → $next")
-        // Consumed at the next slice rebase, which is where a symbol index exists.
-        pendingArrivalKey = "$activeSurah:$next"
+        // Everything up to `heardTo` is this ayah, or came before it; everything
+        // after belongs to the rest of it and to the next one. Both cursors take
+        // that position: the next ayah's window opens there, and the lock's own
+        // evidence restarts there. They used to take the end of the log at the
+        // first poll after the move, so an ayah already begun while the lock was
+        // still catching up lost its opening words from both.
+        ayahArrival["$activeSurah:$next"] = heardTo
+        pendingArrivalKey = null
         pendingNextAyah = null; pendingNextFrames = 0
         pendingBackAyah = null; pendingBackFrames = 0
         lastLockMoveMs = System.currentTimeMillis()
-        rebaseSlice = true
-        // The stream is recycled below, so its token count restarts from zero
-        // while the growth test compares against the PRE-move count. A fresh
-        // stream that happened to reach exactly the old count was therefore
-        // read as "no new tokens" and treated as starvation. Harmless on the
-        // recorded clips - the pre-move counts are 145/75/55/59/85/83 and a
-        // short fresh stream never matches one - but it is a real collision
-        // waiting for the right utterance length.
-        lastEmitCount = 0
-        // Both reset paths recycle the token list. The session log is indexed by
-        // per-stream position, so its cursor has to restart here too - otherwise
-        // the next stream's indices would be judged against the previous one's
-        // length and the log would silently stop growing.
-        streamConsumed = 0
-        // And restart the idle clock. The starvation watchdog measures silence
-        // from lastTokenTime, which a move does not touch - so a move late in a
-        // pause inherited the pre-move idle count and could trip the recovery on
-        // its very next frame. resetAudioPipeline() refreshes it; a plain move
-        // recycles the stream just as surely and has to as well.
-        lastTokenTime = now
-        // Recycle the stream with tail replay: bounds emission history
-        // (flat per-frame cost forever) while keeping rolling context, so
-        // there is no dead zone after an advance.
-        //
-        // The base must advance over the audio the OLD stream consumed, and
-        // only that: the tail is fed to the new stream and counted in
-        // `fedTotal` again. Advancing by the whole `fedTotal` counted the tail
-        // twice every move, so the session clock ran ahead of the audio by a
-        // tail per lock move. `heardAtOf` is stored on this clock, and every
-        // comparison against it inherited the skew.
-        val fedBeforeMove = fedTotal
-        SherpaZipformer.resetStream()
-        streamDropBeforeSec = 0f
-        var refed = 0L
-        if (tailBuf.isNotEmpty() && SherpaZipformer.accept(tailBuf)) {
-            refed = tailBuf.size.toLong()
-            // Tokens from the re-fed tail are not new evidence. Draining
-            // them here only catches the ones ready at this instant; the
-            // streaming encoder emits the trailing ones on later polls as
-            // fresh audio feeds its lookahead. Measured on the #393 record:
-            // 29 moves re-logged duplicate fragments (273 symbols in the 212 s
-            // #384 record before the drain; 154 device-only symbols still
-            // after it). Keep tokens whose timestamp is outside the tail. The
-            // encoder's frame grid is 40 ms, so the one-frame tolerance keeps
-            // the first fresh-audio token stamped just before the boundary.
-            streamDropBeforeSec = (refed / 16000f - 0.04f).coerceAtLeast(0f)
-            while (true) {
-                val rawTail = SherpaZipformer.decodeIfReady() ?: break
-                if (rawTail.symbols.isEmpty()) break
-                val tail = withoutReplayedTail(rawTail)
-                streamConsumed = tail.symbols.size
-            }
-        }
-        streamBaseSec += (fedBeforeMove - refed) / 16000f
-        fedTotal = refed
+        sliceFrom = heardTo
     }
 
     /** Frames a WRONG flag must persist before it latches, scaled by measured
@@ -2491,57 +2650,6 @@ private fun computeWindow(): List<Int> {
     }
 
     /**
-     * Replays the recent audio tail into a FRESH stream after the lock moves,
-     * preserving rolling context while bounding emission history (flat
-     * per-frame cost no matter how long the session runs). Stream clock
-     * continuity is kept via streamBaseSec.
-     */
-    /**
-     * Full audio pipeline reset: recorder buffer + stream + cursors + tail.
-     * Call everywhere recorder.reset() is called while recording, so heard
-     * audio is never re-fed as new and clocks never skew.
-     */
-    private fun resetAudioPipeline() {
-        recorder.reset()
-        SherpaZipformer.resetStream()
-        streamConsumed = 0
-        // The slice is a per-stream cursor too. A full pipeline reset starts a
-        // new stream, so the old slice no longer names a position in it; left
-        // behind, the first frames after a recovery dropped every symbol behind
-        // the old stream's count and `obs` stayed empty until the new stream
-        // outgrew the old one.
-        sliceStart = 0
-        fedAbs = 0
-        fedTotal = 0
-        streamBaseSec = 0f
-        streamDropBeforeSec = 0f
-        // The tracker stores times on the stream+base clock this reset just
-        // zeroed. Keeping them compares a fresh stream's seconds against an
-        // older stream's, and the stale value always looks newer - the marker
-        // would stop following the voice until a later prune. Positions are
-        // evidence; when their clock is gone, drop them.
-        heardWordOf.clear()
-        heardAtOf.clear()
-        tailBuf = FloatArray(0)
-        // The cursor briefly loses everything the old stream knew mid-verse. That
-        // says something about the engine state at that word, even when the
-        // verdict it produces later is correct.
-        _currentKey.value?.let { addAdvisory(it, AdvisoryKind.DECODER_STARVATION) }
-        lastEmitCount = 0
-        // The watchdog measures idle time from lastTokenTime. Without this the
-        // clock kept running across resets, so idleSec grew without bound and
-        // "starved 101s" was really "starved 1s after the fourth reset".
-        lastTokenTime = System.currentTimeMillis()
-        lastRecoveryTime = lastTokenTime
-        // NOTE: starvedRecoveries is deliberately NOT cleared here. This
-        // function is itself one of the recovery attempts, so clearing the
-        // counter inside it would restart the escalation every time and restore
-        // the endless reset loop. It is cleared when tokens actually arrive, and
-        // at session start.
-        diag("audio pipeline reset")
-    }
-
-    /**
      * Per-session UI state, cleared at both ends of a session.
      *
      *  _lastMatch is written in exactly one place and was never cleared, so
@@ -2597,7 +2705,7 @@ private fun computeWindow(): List<Int> {
         // loud-room floor in force and gated itself shut, with _gateReason
         // reading "silence" - the engine appearing deaf for a reason that
         // belongs to an earlier session.
-        noiseFloor = SILENCE_RMS
+        noiseFloor = SpeechGate.SILENCE_RMS
         sessionVad = false
         toneLowEma = 0f
         toneHighEma = 0f
@@ -2626,7 +2734,10 @@ private fun computeWindow(): List<Int> {
         // is how a surah could change without the surah being finished.
         handoffFrames = 0
         intentHandoffAyah = 0
+        intentArmedAt = 0L
         escapeSurah = 0; escapeFrames = 0
+        frameErrors = 0
+        lastFrameError = null
     }
 
     /**
@@ -2647,7 +2758,7 @@ private fun computeWindow(): List<Int> {
                 " durMs=$dur moves=$sessionMoves reversals=$sessionReversals" +
                 " back=$sessionBackMoves jumps=$sessionJumps" +
                 " lock=${activeSurah}:${lockedAyah}" +
-                " fed=$sessionFed fedStream=$fedTotal" +
+                " fed=$sessionFed" +
                 " gateClosed=$gateClosedFrames frames=${frameRing.rowCount()}" +
                 " diagDropped=${diagDropped.get()}",
             gen = ranGen,
@@ -2776,6 +2887,7 @@ private fun computeWindow(): List<Int> {
     }
 
     /** Jump to an arbitrary Mushaf page and resync the tracker to its anchor. */
+    @Synchronized
     fun jumpToPage(page: Int) {
         // Unconditional: navigating away must also cancel a session that is
         // still preparing, not just one that is already recording.
@@ -2784,7 +2896,7 @@ private fun computeWindow(): List<Int> {
         loadSurah(s)
         lockedAyah = a
         lastLockMoveMs = System.currentTimeMillis()
-        rebaseSlice = true
+        sliceFrom = emissionBase + emissionLog.size
         diag("jump → s=$s:$a p=$page")
         wrongStreak.clear()
         sessionStatuses.clear()
@@ -2812,8 +2924,11 @@ private fun computeWindow(): List<Int> {
     // still holds the pass just finished. This flag says the new pass has
     // begun, so coverage left over from the pass just counted cannot count a
     // second time before the reciter has said anything.
-    private var repeatAwaitingPass = false
-    private var pendingAnchor: Int? = null
+
+    /** The ayah the reader tapped, as (surah, ayah). A bare ayah number named
+     *  a different ayah on the pages that carry two or three surahs: tapping
+     *  113:2 and pressing Recite started at 112:2. */
+    private var pendingAnchor: Pair<Int, Int>? = null
 
 
     fun selectAyah(surah: Int, ayah: Int) {
@@ -2838,7 +2953,7 @@ private fun computeWindow(): List<Int> {
      * with the same gesture, which is the "smart" part: the mode is explicit
      * state, not a guess from gesture length.
      */
-fun toggleSelectAyah(surah: Int, ayah: Int) {
+    fun toggleSelectAyah(surah: Int, ayah: Int) {
         if (surah !in 1..114 || ayah < 1) return
         val key = "$surah:$ayah"
         // The range anchors on the currently SELECTED ayah, not on the range.
@@ -2854,8 +2969,17 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         } else {
             // Order the range whichever end is pressed next: a range is read
             // left to right, and a reversed one would select the wrong passage.
-            if (key.toInt() < anchor.toInt()) key to anchor else anchor to key
+            // By (surah, ayah): the keys are "2:255", which is not a number -
+            // parsing them as one threw on the first range anyone opened - and
+            // comparing them as text would put 2:10 before 2:9.
+            if (ayahOrder(key) < ayahOrder(anchor)) key to anchor else anchor to key
         }
+    }
+
+    /** Position of a "surah:ayah" key in reading order. */
+    private fun ayahOrder(key: String): Long {
+        val s = key.substringBefore(':').toIntOrNull() ?: return 0L
+        return verseKey(s, key.substringAfter(':').toIntOrNull() ?: 0)
     }
 
     fun clearSelection() {
@@ -2899,35 +3023,47 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         return ws.joinToString(" ") { it.text } + " ($surah:$ayah)"
     }
 
+    @Synchronized
     fun startRepeat(surah: Int, ayah: Int, count: Int) {
         anchorToVerse(surah, ayah)
         if (verseWords[ayah].isNullOrEmpty() || activeSurah != surah) return
         repeatAyah = surah to ayah
         repeatLeftCount = count.coerceIn(1, 50)
-        repeatAwaitingPass = true
         _repeatAyahKey.value = "$surah:$ayah"
         _repeatLeft.value = repeatLeftCount
     }
 
+    @Synchronized
     fun cancelRepeat() {
         repeatAyah = null
         repeatLeftCount = 0
-        repeatAwaitingPass = false
         _repeatAyahKey.value = null
         _repeatLeft.value = 0
     }
 
     /** Tap-an-ayah: move the practice anchor to a tapped verse. Keeps the
      *  recognition tuning untouched — only reseats lock/page like a swipe. */
+    @Synchronized
     fun anchorToVerse(surah: Int, ayah: Int) {
         if (surah !in 1..114 || ayah < 1) return
         if (_mushaf.value == null) return
         if (surah != activeSurah) loadSurah(surah)
         if (verseWords[ayah].isNullOrEmpty()) return
         cancelRepeat()
-        pendingAnchor = ayah
+        pendingAnchor = surah to ayah
         pendingNextAyah = null; pendingNextFrames = 0
         pendingBackAyah = null; pendingBackFrames = 0
+        handoffFrames = 0
+        escapeSurah = 0; escapeFrames = 0
+        // The passage starts here, so its evidence does too. Without an
+        // arrival this ayah had no window at all - it was recited, followed,
+        // and never judged - and the arrivals of the passage left behind
+        // framed windows across the jump. What was heard before the tap
+        // belongs to that passage and may not speak for this one.
+        clearAyahAnchors()
+        evidenceFloor = emissionBase + emissionLog.size
+        pendingArrivalKey = "$surah:$ayah"
+        lastMoveDir = 0
         wrongStreak.clear()
         sessionStatuses.clear()
         _sessionEpoch.value = _sessionEpoch.value + 1
@@ -2945,14 +3081,14 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         handoffPageShown = false
         handoffShowFrames = 0
         intentHandoffAyah = 0
+        intentArmedAt = 0L
         lastAdvanceAt = System.currentTimeMillis()
         speechFramesSinceAdvance = 0
-        rebaseSlice = true
+        sliceFrom = emissionBase + emissionLog.size
         _activeVerse.value = ayah
         refreshWindow()
         publishAnchor()
         diag("anchor → $surah:$ayah")
-        if (_recording.value) resetAudioPipeline()
     }
 
     init {
@@ -2978,7 +3114,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // affect highlighting and hide mode, so the reader is still useful
             // without them.
             val glyphs = runCatching { GlyphCoords.ensure(getApplication()) }
-                .onFailure { _engineHint.value = "Word boxes unavailable — copy ayahinfo_1024.db into /sdcard/Iqra. Reading and searching still work." }
+                .onFailure { _engineHint.value = EngineHint.WORD_BOXES_MISSING }
                 .isSuccess
             withContext(Dispatchers.Main) {
                 _mushaf.value = m
@@ -3000,15 +3136,15 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
      *   the next surah meant finishing the current one first, which is what you
      *   described as having to fight.
      */
+    @Synchronized
     fun onUserPageTurn(toPage: Int) {
         if (!sessionActive) return
         val pages = _mushaf.value ?: return
         if (toPage < 1 || toPage > pages.size) return
-        val surahsOnPage = pages[toPage - 1].lines
+        val wordsOnPage = pages[toPage - 1].lines
             .filter { it.type == "text" }
             .flatMap { it.words ?: emptyList() }
-            .map { it.surah }
-            .distinct()
+        val surahsOnPage = wordsOnPage.map { it.surah }.distinct()
         // A page "opens a new surah" only when it starts one.
         //
         // The old test was `surahsOnPage.any { it > activeSurah }`, and 51 of the
@@ -3023,10 +3159,14 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         // defect is confined to these 51 boundary pages, which is exactly where
         // the user met it - at the end of a surah.
         //
-        // The corrected test: the page opens a new surah when it holds NO word
-        // of the surah currently being recited.
+        // So the page must hold NO word of the surah being recited - and it must
+        // be the page that OPENS the next one. "No word of this surah" alone is
+        // also true of every page behind it, so looking back at an earlier
+        // surah armed a move FORWARD, and the idle follow then carried the lock
+        // to a surah the reader had turned away from.
         val currentSurah = activeSurah
-        val opensNewSurah = surahsOnPage.isNotEmpty() && currentSurah !in surahsOnPage
+        val opensNewSurah = currentSurah !in surahsOnPage &&
+            wordsOnPage.any { it.surah == currentSurah + 1 && it.verse == 1 }
         if (opensNewSurah) {
             intentHandoffAyah = activeSurah + 1
             // When the intent was armed. The lock used to wait for recitation
@@ -3046,7 +3186,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // lock follows the PAGE, not the audio. Nothing is credited - the
             // new ayah starts unjudged - so this cannot accuse anyone.
             intentArmedAt = System.currentTimeMillis()
-            diag("page turn onto s=$opensNewSurah: intent handoff armed")
+            diag("page turn onto s=${currentSurah + 1}: intent handoff armed")
         } else {
             // The finger came back to a page of the surah being recited.
             // An armed intent points at the NEXT surah, so a swipe back is the
@@ -3084,21 +3224,22 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         if (surahEndAyah() != lockedAyah) return
         val idleMs = System.currentTimeMillis() - lastTokenTime
         if (idleMs < INTENT_FOLLOW_IDLE_MS) return
+        val floor = emissionBase + emissionLog.size
         loadSurah(nextSurah)
         lockedAyah = 1
         pendingArrivalKey = "$activeSurah:1"
         lastLockMoveMs = System.currentTimeMillis()
-        rebaseSlice = true
+        sliceFrom = emissionBase + emissionLog.size
         lastAdvanceAt = System.currentTimeMillis()
         pendingNextAyah = null; pendingNextFrames = 0
         pendingBackAyah = null; pendingBackFrames = 0
         clearAyahAnchors()
+        evidenceFloor = floor
         intentHandoffAyah = 0
         intentArmedAt = 0L
         handoffFrames = 0
         escapeSurah = 0; escapeFrames = 0
         pendingAnchor = null
-        resetAudioPipeline()
         refreshWindow()
         diag("page turn follow: silent for ${idleMs}ms, lock moved to " +
             "$activeSurah:1 with no verdict credited")
@@ -3121,8 +3262,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         // A pending anchor names one ayah on one page. Swiping away must
         // drop it, or a later Recite starts on the old ayah while the page
         // header names the new one.
-        val a = pendingAnchor
-        if (a != null && versePage[a] != page) pendingAnchor = null
+        pendingAnchor?.let { (s, a) -> if (pageOfVerse(s, a) != page) pendingAnchor = null }
     }
 
     private fun keyOf(w: MushafWord) = "${w.surah}:${w.verse}:${w.wordInVerse}"
@@ -3134,66 +3274,96 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         _currentKey.value = verseWords[lockedAyah]?.firstOrNull()?.let { keyOf(it) }
     }
 
-    /** Voice engine readiness: gated zipformer files + phoneme table +
-     *  stream start. Files are user-supplied via adb push (never bundled,
-     *  never downloaded); when absent we refuse to start rather than
-     *  silently running nothing. */
-    private suspend fun ensureVoice(): Boolean {
-        // Short-circuit ONLY when a live stream exists. Asking merely "is the
-        // recognizer loaded" was the bug: stopRecite() releases the stream (and
-        // any page swipe calls stopRecite), so from the second session onwards
-        // this returned true for a stream that no longer existed. accept() then
-        // failed silently, fedTotal was incremented anyway, and every session
-        // after the first produced zero tokens forever.
-        if (zipformerOn && SherpaZipformer.hasStream()) return true
+    /** What the app listens with. Changes only between sessions, in [ensureVoice]. */
+    private val ear: Recogniser get() = Voice.ear
+
+    /** Voice engine readiness: the model's files, the text in its sounds, and a live
+     *  stream. When the files are absent we refuse to start rather than silently
+     *  running nothing.
+     *
+     *  Returns what went wrong, or null when a stream is ready. Every way out
+     *  names its reason: an exception here used to return a bare false, and the
+     *  reader saw a button that did nothing. */
+    private fun ensureVoice(): EngineHint? {
         return try {
-            withContext(Dispatchers.Main) { _preparing.value = true }
             val app = getApplication<Application>()
-            val okFiles = SherpaZipformer.filesPresent(app)
-            if (!okFiles) {
-                _engineHint.value = "Voice engine files not found. Copy model.int8.onnx, tokens.txt and ordered_quran_phonemes.json into /sdcard/Iqra — use the file manager or a USB copy, because a folder created by adb push is not readable by the app. See the log for the paths tried."
-                diag("engine files missing: ${SherpaZipformer.fileReport(app)}")
-                return false
+            Voice.choose(app)
+            // Short-circuit ONLY when a live stream exists. Asking merely "is the
+            // recognizer loaded" was the bug: stopRecite() releases the stream (and
+            // any page swipe calls stopRecite), so from the second session onwards
+            // this returned true for a stream that no longer existed. accept() then
+            // failed silently, the audio was counted as fed anyway, and every session
+            // after the first produced zero tokens forever.
+            if (engineOn && ear.hasStream()) return null
+            if (!ear.filesPresent(app)) {
+                diag("engine files missing: ${ear.fileReport(app)}")
+                return EngineHint.FILES_MISSING
             }
             // Once per session, before any verdict is produced. See
             // PhonemeMapper.setHeardCoverageFloor: never mid-session, or two
             // frames of one session would be judged by different rules.
             PhonemeMapper.setHeardCoverageFloor(ReaderPrefs.heardFloor(app))
             PhonemeMapper.setMaddEquivalence(ReaderPrefs.maddNeverAccuses(app))
-            val ok = SherpaZipformer.ensure(app) &&
-                PhonemeMapper.ensureTable(com.iqra.quran.data.AssetPaths.file(app, "ordered_quran_phonemes.json")) &&
-                // Bundled, not fetched: it is the difference between 31 ayat and
-                // 4,116 that can be word-judged, so it must not depend on a download
-                // having happened. Optional - a missing asset falls back to the
-                // phrase-segmented table and the old 66% gap.
-                runCatching {
-                    PhonemeMapper.ensureWordTable(
-                        app.assets.open("word_aligned_phonemes.json"))
-                }.isSuccess &&
-                // The expected side must be expressed in the MODEL's unit
-                // inventory, otherwise coverage is identically zero.
-                PhonemeMapper.ensureUnits(com.iqra.quran.data.AssetPaths.file(app, "tokens.txt")) &&
-                SherpaZipformer.startStream()
-            zipformerOn = ok
+            // The text must be written in the sounds of the model that listens,
+            // otherwise nothing it hears can match.
+            val textReady = PhonemeMapper.use(VoiceModel.chosen(app).text) { app.assets.open(it) }
+            val ok = textReady && ear.ensure(app) && ear.startStream()
+            streamBegins()
+            // Optional: without it a doubtful word stays without a verdict.
+            listenTwice = ReaderPrefs.listenTwice(app)
+            if (ok && listenTwice) WordChecker.ensure(app)
+            engineOn = ok
             if (ok) {
                 fedAbs = 0
-                fedTotal = 0
-                streamBaseSec = 0f
-                streamDropBeforeSec = 0f
-                tailBuf = FloatArray(0)
                 speechFramesSinceAdvance = 0
+                null
+            } else {
+                diag("engine did not start: ${ear.id} text=$textReady " +
+                    "err=${ear.lastError ?: "-"}")
+                EngineHint.START_FAILED
             }
-            if (!ok) {
-                _engineHint.value = "Voice engine failed to start — see logcat (SherpaZipformer)."
-            }
-            ok
         } catch (e: Exception) {
-            withContext(Dispatchers.Main) {
-            }
-            false
-        } finally {
-            withContext(Dispatchers.Main) { _preparing.value = false }
+            diag("engine start threw: ${e::class.simpleName}: ${e.message ?: "-"}")
+            EngineHint.START_FAILED
         }
+    }
+
+    /** One start at a time: a start cancelled while the model loads and a
+     *  second one behind it would otherwise load the model twice. */
+    private val startLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Undo a start that never became a session.
+     *
+     * The WAV, the header record and `sessionActive` are all set before the
+     * engine or the microphone is known to work, so that a crash still leaves a
+     * file. A start that merely FAILS must take them back: they used to stay,
+     * leaving an open WAV, an empty session in the history, and a view-model
+     * that believed a recitation was running.
+     */
+    private fun abandonStart(gen: Int, hint: EngineHint) {
+        if (gen != sessionGen) return
+        sessionGen++
+        stopSessionTee()
+        ear.closeStream()
+        discardSessionFiles()
+        sessionActive = false
+        _preparing.value = false
+        _activeVerse.value = null
+        _currentKey.value = null
+        resetSessionUi()
+        _engineHint.value = hint
+        endSession("start-failed", hint.name, gen)
+    }
+
+    /** Remove the header record and the empty WAV of a session that never ran. */
+    private fun discardSessionFiles() {
+        val name = currentSessionName()
+        val dir = sessionsDir()
+        for (n in listOf(name, "$name.tmp", name.removeSuffix(".json") + ".wav")) {
+            runCatching { File(dir, n).delete() }
+        }
+        sessionTeeName = null
     }
 
     /**
@@ -3205,18 +3375,29 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
      * its first ayah while a different surah was on screen. The surah now comes
      * from the page.
      */
+    @Synchronized
     fun startRecite(page: Int, explicitAnchor: Pair<Int, Int>? = null) {
         if (_recording.value || _preparing.value) return
         val pages = _mushaf.value ?: return
-        // An explicit selection (the ayah sheet's Practice action) wins; the
-        // page is the default truth for the Recite button.
-        val (s, anchor) = explicitAnchor ?: anchorForPage(page) ?: return
+        // An explicit selection (the ayah sheet's Practice action) wins; then
+        // the ayah the reader tapped, if it is on this page - after a swipe it
+        // can name an ayah that is not here - and the page is the default truth
+        // for the Recite button.
+        //
+        // The order matters. The tapped ayah used to be applied LAST, over an
+        // explicit choice on the same page, so "practise 2:9" started on
+        // whichever ayah had been tapped before it.
+        val tapped = pendingAnchor?.takeIf { (ps, pa) -> pageOfVerse(ps, pa) == page }
+        val (s, anchor) = explicitAnchor ?: tapped ?: anchorForPage(page) ?: return
         if (Mushaf.wordsForSurah(pages, s).isEmpty()) return
         loadSurah(s)
         if (verseWords.isEmpty()) return
-        // A pending anchor belongs to the page it was set on. After a swipe it
-        // can name an ayah that is not here; the page is the truth then.
-        lockedAyah = pendingAnchor?.takeIf { versePage[it] == page } ?: anchor
+        lockedAyah = anchor
+        clearPause()
+        // The microphone hears the phone's own speaker. Starting to recite over
+        // the reference recitation had the engine follow, and credit, the reciter
+        // on the recording.
+        stopPlayback()
         // Armed here, not left at 0: the pinned-lock escape measures elapsed time
         // since the lock last moved, and an un-armed timer reads as "motionless
         // since 1970", which would let the escape fire on the very first frame.
@@ -3234,6 +3415,8 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         wrongStartOf.clear()
         mistakeShapeOf.clear()
         unknownShapeOf.clear()
+        opinionOf.clear()
+        silenceSettled = true
         sessionTerminalAt.clear()
         sessionAcquittedAt.clear()
         _verdictTimeline.value = emptyList()
@@ -3252,7 +3435,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         // session, leaving every word of it UNKNOWN with no colouring.
         pendingArrivalKey = "$s:${lockedAyah}"
         diag("session starts p=$page → s=$s:${lockedAyah}")
-        rebaseSlice = true
+        sliceFrom = emissionBase + emissionLog.size
         pendingAnchor = null
         pageNumber = page
         refreshWindow()
@@ -3286,26 +3469,38 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         // session's frame tail and counters under the NEW session's name and
         // timestamp: a franken-record whose every field looked plausible.
         flushSessionRecord(ended = false)
+        // Set here, not inside the engine start: the model takes seconds to
+        // load, and until this is true the screen has nothing honest to say.
+        _preparing.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            val vadReady = SherpaVad.ensure(getApplication())
-            if (!ensureVoice()) return@launch
+            val app = getApplication<Application>()
+            // The speech gate is optional, so a missing gate model may not hold
+            // the start: it is fetched beside the session and used by the next
+            // one, and this one falls back to the loudness gate.
+            if (!SherpaVad.filePresent(app)) launch { SherpaVad.fetch(app) }
+            var vadReady = false
+            val problem = startLock.withLock {
+                if (gen != sessionGen) return@withLock null
+                vadReady = SherpaVad.ensure(app)
+                ensureVoice()
+            }
+            // Cancelled while loading: stopRecite has already tidied up.
             if (gen != sessionGen) return@launch
-            SherpaZipformer.resetCounters()
-            // The session exists from here on. A failure in the mic, the
-            // floor probe or the loop still has to leave a record, and the
-            // summary from stopRecite says how long it lasted and how much
-            // audio it really fed - a session that died at mic start is
-            // "ran=yes durMs=3 fed=0", not silence.
+            if (problem != null) {
+                withContext(Dispatchers.Main) { abandonStart(gen, problem) }
+                return@launch
+            }
+            ear.resetCounters()
+            // The session exists from here on, and a failure in the floor probe
+            // or the loop still has to leave a record. A microphone that never
+            // opened is not a session: the reader is told, the log keeps the
+            // reason, and the history does not fill with recitations of nothing.
             sessionStartMono = SystemClock.elapsedRealtime()
             sessionRan = true
             fedAbs = 0
-            fedTotal = 0
-            streamBaseSec = 0f
-            streamDropBeforeSec = 0f
-            tailBuf = FloatArray(0)
-            starvedRecoveries = 0
+            revivals = 0
             speechFramesSinceAdvance = 0
-            _engineLabel.value = "zipformer/" + (if (vadReady) "VAD" else "RMS")
+            _engineLabel.value = ear.id + (if (vadReady) "/VAD" else "/RMS")
             sessionVad = vadReady
             // A pulled log cannot otherwise be attributed to the gate that
             // produced it, and the gate is a prime suspect when recognition
@@ -3314,250 +3509,231 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // build= in the first line of every session: a log pulled off a
             // device is otherwise unattributable to a build.
             diag("session start s=$activeSurah lock=$lockedAyah build=$buildTag engine=${_engineLabel.value}")
-            var micOk = true
-            withContext(Dispatchers.Main) {
+            val listening = withContext(Dispatchers.Main) {
+                if (gen != sessionGen) return@withContext false
                 try {
                     recorder.start()
+                    recitingTurn.take(alone = true)
                     _recording.value = true
+                    _preparing.value = false
+                    true
                 } catch (e: Exception) {
-                    micOk = false
+                    diag("microphone did not open: ${e::class.simpleName}: ${e.message ?: "-"}")
+                    sessionRan = false
+                    abandonStart(gen, EngineHint.MIC_UNAVAILABLE)
+                    false
                 }
             }
-            if (!micOk) return@launch
+            if (!listening) return@launch
             // Calibrate the silence gate to THIS mic: sample ambient floor
             // once, then require 3x floor (bounded below by the constant).
             // A fixed threshold deafens quiet mics and starves the decoder.
             delay(400)
-            val floorProbe = recorder.currentSamples().takeLast(8000).toFloatArray()
+            val gate = SpeechGate(ear.lookahead) { if (vadReady) SherpaVad.feedAndDetect(it) else null }
+            val floorProbe = recorder.recentSamples(MIC_LEVEL_SAMPLES)
             if (floorProbe.isNotEmpty()) {
-                noiseFloor = maxOf(SILENCE_RMS, rms(floorProbe) * 3f)
+                gate.calibrate(floorProbe)
+                noiseFloor = gate.floor
             }
             lastTokenTime = System.currentTimeMillis()
-            lastRecoveryTime = System.currentTimeMillis()
             diag("mic floor calibrated: ${"%.4f".format(noiseFloor)}")
             while (_recording.value && gen == sessionGen) {
                 val loopStart = SystemClock.elapsedRealtime()
                 // The poll cadence is a single declared constant, shared with the
                 // VAD so the gate's hangover cannot drift away from it.
                 delay((SherpaVad.FEED_POLL_SEC * 1000).toLong())
+                // Another app can take the microphone mid-recitation. End the
+                // session with what was earned and say why; the reader must not
+                // go on reciting to a screen that stopped hearing.
+                recorder.failure?.let { why ->
+                    diag("microphone lost: $why")
+                    withContext(Dispatchers.Main) {
+                        if (gen == sessionGen) {
+                            stopRecite("mic lost")
+                            _engineHint.value = EngineHint.MIC_LOST
+                        }
+                    }
+                    return@launch
+                }
                 // Warm-up: let ~0.3s accumulate before feeding anything, as
                 // before. This used to be tested against the size of the whole
                 // captured buffer; with a delta-based read that would compare
                 // ~4000 samples per poll against 4800 and skip every frame.
                 if (recorder.totalCount() < 4800) continue
-                // Everything from here to notePollDuration is work: the delay
-                // above is already paid, so the work EMA measures only what the
-                // engine itself spends.
-                var workStart = SystemClock.elapsedRealtime()
-                // Read only what has not been fed yet, by absolute index.
-                //
-                // The delta used to be computed against a 3s SLIDING window
-                // whose cursor was itself window-relative: once the captured
-                // buffer passed 3s the window was always exactly 3s long, so
-                // the cursor sat at the end and the delta was permanently
-                // empty. The model then received audio only for the first 3
-                // seconds of a session and starved - which is what the
-                // "decoder starved 50s/92s" reports actually were.
-                val fresh = recorder.readSince(fedAbs)
-                if (fresh == null) {
-                    // Ring overwrote audio we never consumed (a pause longer
-                    // than the ring). Resync to now rather than feed a gap of
-                    // unrelated audio as if it were contiguous speech.
-                    fedAbs = recorder.totalCount()
-                    diag("recorder ring overflow — resynced to sample $fedAbs")
-                    continue
-                }
-                if (fresh.isEmpty()) continue
-                fedAbs += fresh.size
-                // PAUSE - suspend judging without ending the session.
-                //
-                // Deliberately placed here, before anything reads `fresh` into the
-                // recogniser, and deliberately placed ABOVE the starvation watchdog
-                // at the end of runZipformerFrame (which is gated on fedThisFrame).
-                // A pause that fed one frame before returning would let a long pause
-                // trip the idleSec >= 4 reset loop, stamp DECODER_STARVATION, and
-                // escalate to "Voice decoder stopped responding - tap Recite to start
-                // a new session", manufacturing an engine fault out of the reader's
-                // own thumb.
-                //
-                // The VAD is still fed, because it answers "is there speech NOW" and a
-                // hole in its input is a wrong answer rather than a neutral one.
-                // gateClosedFrames is NOT incremented: endSession reports that as
-                // `gateClosed`, where it means "the room was too quiet and the engine
-                // dropped it", and counting a deliberate pause there makes a report
-                // read as a fault the reader did not cause.
-                if (listeningPaused) {
-                    if (vadReady) SherpaVad.feedAndDetect(fresh)
-                    _gateReason.value = "paused"
-                    continue
-                }
-                // Gate the audio actually being fed, not a window that is mostly
-                // already-seen audio. Diluting 0.25s of speech into 3s of
-                // history dropped it below the noise floor and closed the gate on
-                // speech the user was still making.
-                val quiet = rms(fresh) < noiseFloor
-                val vadSilent = if (vadReady) SherpaVad.feedAndDetect(fresh)?.not() else null
-                if (quiet && vadSilent != false) {
-                    // Time with the gate closed is time the recogniser never
-                    // saw, and it used to leave no trace at all: a session
-                    // that spent 90s in silence-gate rejection and one that
-                    // spent 90s feeding a decoder produced the same log.
-                    gateClosedFrames++
-                    // Silent, and the reader may already have turned the page.
-                    // This is the only place the reciter is not speaking, so it
-                    // is the only place a page choice can be followed without
-                    // arguing with the audio.
-                    followArmedIntentIfIdle()
-                    _gateReason.value = "silence"
-                    _policyLive.value = _policyLive.value.copy(
-                        gateClosed = gateClosedFrames,
-                        held = "gate closed: nothing reached the decoder",
-                        vadSpeech = vadSilent,
-                    )
-                    continue
-                }
-                _gateReason.value = "decoding"
-                speechFramesSinceAdvance++
-                // Measured here, on the branch where audio is really going to the
-                // recogniser. Not while the gate is shut and not while paused: the
-                // crest shows the voice being judged, and audio the app has
-                // declined to judge has no say in how that voice is drawn.
-                measureTone(fresh)
-                try {
-                    runZipformerFrame(fresh)
-                } catch (e: Exception) {
-                    val m = e.message ?: e::class.simpleName ?: "frame error"
-                    if (m != lastFrameError) {
-                        lastFrameError = m
-                        diag("frame error: $m")
-                    }
-                }
-                // Close the poll's own timing, so the derived constants below
-                // are built from what the loop really does rather than what it
-                // asked for. Excludes the delay, because that is the part the
-                // caller controls: the work time is what stretches the cadence.
-                notePollDuration(SystemClock.elapsedRealtime() - loopStart)
-                notePollWork(SystemClock.elapsedRealtime() - workStart)
+                poll(gen, gate, vadReady, loopStart)
             }
         }
     }
 
+    /**
+     * One step of a session: take what the microphone heard since the last, and judge it.
+     *
+     * The screen ends a session, moves it and reads from it on another thread. So this
+     * and everything that does so hold the view-model's lock. Without it the final record
+     * could be written while a poll was changing the very lists it is made of. That
+     * threw, the error was swallowed, and the reader's session stayed as it had been up
+     * to half a minute before its end.
+     */
+    @Synchronized
+    private fun poll(gen: Int, gate: SpeechGate, vadReady: Boolean, loopStart: Long) {
+        if (gen != sessionGen) return
+        // Everything from here to notePollDuration is work: the caller's delay is
+        // already paid, so the work EMA measures only what the engine itself spends.
+        val workStart = SystemClock.elapsedRealtime()
+        // Read only what has not been fed yet, by absolute index.
+        //
+        // The delta used to be computed against a 3s SLIDING window
+        // whose cursor was itself window-relative: once the captured
+        // buffer passed 3s the window was always exactly 3s long, so
+        // the cursor sat at the end and the delta was permanently
+        // empty. The model then received audio only for the first 3
+        // seconds of a session and starved - which is what the
+        // "decoder starved 50s/92s" reports actually were.
+        val fresh = recorder.readSince(fedAbs)
+        if (fresh == null) {
+            // Ring overwrote audio we never consumed (a pause longer
+            // than the ring). Resync to now rather than feed a gap of
+            // unrelated audio as if it were contiguous speech.
+            fedAbs = recorder.totalCount()
+            diag("recorder ring overflow — resynced to sample $fedAbs")
+            return
+        }
+        if (fresh.isEmpty()) return
+        fedAbs += fresh.size
+        // PAUSE - suspend judging without ending the session.
+        //
+        // Deliberately placed here, before anything reads `fresh` into the
+        // recogniser: nothing said during a pause is judged, or counted as said.
+        //
+        // The VAD is still fed, because it answers "is there speech NOW" and a
+        // hole in its input is a wrong answer rather than a neutral one.
+        // gateClosedFrames is NOT incremented: endSession reports that as
+        // `gateClosed`, where it means "the room was too quiet and the engine
+        // dropped it", and counting a deliberate pause there makes a report
+        // read as a fault the reader did not cause.
+        if (listeningPaused) {
+            if (vadReady) SherpaVad.feedAndDetect(fresh)
+            _gateReason.value = "paused"
+            return
+        }
+        // Gate the audio actually being fed, not a window that is mostly
+        // already-seen audio. Diluting 0.25s of speech into 3s of
+        // history dropped it below the noise floor and closed the gate on
+        // speech the user was still making.
+        val voice = gate.pass(fresh)
+        if (voice == null) {
+            // Everything said has been decoded by now, and nothing follows it. What was
+            // waiting for more is decided on what there is, once in each silence.
+            if (!silenceSettled) {
+                silenceSettled = true
+                runZipformerFrame(FloatArray(0), silent = true)
+                if (streamConsumed >= STREAM_LONG) freshStream()
+            }
+            // Time with the gate closed is time the recogniser never
+            // saw, and it used to leave no trace at all: a session
+            // that spent 90s in silence-gate rejection and one that
+            // spent 90s feeding a decoder produced the same log.
+            gateClosedFrames++
+            // Silent, and the reader may already have turned the page.
+            // This is the only place the reciter is not speaking, so it
+            // is the only place a page choice can be followed without
+            // arguing with the audio.
+            followArmedIntentIfIdle()
+            _gateReason.value = "silence"
+            _policyLive.value = _policyLive.value.copy(
+                gateClosed = gateClosedFrames,
+                held = "gate closed: nothing reached the decoder",
+                // The gate closed because nobody is speaking. This passed on
+                // "is it silent" as "is there speech", so the screen's "I
+                // can't hear you" was the one line that could never show.
+                vadSpeech = false,
+            )
+            return
+        }
+        silenceSettled = false
+        val speaking = gate.state == SpeechGate.State.OPEN
+        _gateReason.value = if (speaking) "decoding" else "silence"
+        // The screens read this to say "listening" or "I can't hear you". It used to change
+        // back only with the next decision, half a second into the first word.
+        if (_policyLive.value.vadSpeech != speaking) _policyLive.value = _policyLive.value.copy(vadSpeech = speaking)
+        if (speaking) {
+            speechFramesSinceAdvance++
+            unanswered += fresh.size
+        }
+        // Measured here, on the branch where audio is really going to the
+        // recogniser. Not while the gate is shut and not while paused: the
+        // crest shows the voice being judged, and audio the app has
+        // declined to judge has no say in how that voice is drawn.
+        if (speaking) measureTone(fresh)
+        runZipformerFrame(voice)
+        // Close the poll's own timing, so the derived constants below
+        // are built from what the loop really does rather than what it
+        // asked for. Excludes the delay, because that is the part the
+        // caller controls: the work time is what stretches the cadence.
+        notePollDuration(SystemClock.elapsedRealtime() - loopStart)
+        notePollWork(SystemClock.elapsedRealtime() - workStart)
+    }
+
     /** Zipformer streaming frame. Streaming discipline, enforced:
-     *  - deltas fed every non-silent frame; stream NEVER reset on advance
-     *    (only handoff / anchor / swipe / session / stop);
-     *  - tail replay on advance bounds emission history (flat per-frame
-     *    cost) while keeping rolling context;
+     *  - deltas fed every non-silent frame, and the stream never reset while
+     *    somebody speaks (see [freshStream]);
      *  - stream-relative clock for word timing (never recorder-cumulative);
      *  - WRONG requires confident model disagreement (mean chosen-prob),
-     *    low-confidence positions stay neutral — the lab's own doctrine. */
-    private suspend fun runZipformerFrame(fresh: FloatArray) {
+     *    low-confidence positions stay neutral — the lab's own doctrine.
+     *
+     *  [silent] when nobody is speaking and nothing more will be heard of what was
+     *  said: then what there is has to do. */
+    private fun runZipformerFrame(fresh: FloatArray, silent: Boolean = false) {
         try {
             // Count only audio the recogniser really took. accept() reports
             // whether it succeeded, because a released stream used to drop
-            // every sample silently while fedTotal still climbed - the log
+            // every sample silently while the count still climbed - the log
             // then claimed 10s of audio was flowing to a model that had
             // received nothing at all.
-            val fedThisFrame = SherpaZipformer.accept(fresh)
+            var fedThisFrame = ear.accept(fresh)
+            if (!fedThisFrame && fresh.isNotEmpty()) {
+                revive()
+                fedThisFrame = ear.accept(fresh)
+            }
             if (fedThisFrame) {
-                fedTotal += fresh.size
-                // Session-scoped twin of fedTotal. fedTotal is zeroed by every
-                // lock move, so it cannot answer "how much audio did THIS
-                // session feed" - which is the question the diagnostics
-                // screen was really asking while showing fedTotal's stale
-                // process-lifetime number instead.
                 sessionFed += fresh.size
+                witness.remember(fresh)
                 pollsSinceFlush++
                 if (pollsSinceFlush >= SESSION_FLUSH_POLLS) {
                     pollsSinceFlush = 0
                     flushSessionRecord(ended = false)
                 }
-                tailBuf = (tailBuf + fresh).takeLast(TAIL_SAMPLES).toFloatArray()
             }
             // Decode ONLY when sherpa reports ready: forcing decode with
             // insufficient buffered frames trips a native CHECK abort
             // (features.cc GetFrames) and kills the process instantly.
-            val res = SherpaZipformer.decodeIfReady()?.let { withoutReplayedTail(it) }
-            if (res == null || res.symbols.isEmpty() || res.symbols.size == lastEmitCount) {
-                // Starvation watch: audio flows but tokens never grow. Recover
-                // with ONE attempt per 10s (lock untouched); report it.
-                val idleSec = (System.currentTimeMillis() - lastTokenTime) / 1000
-                _decoderState.value = "starved ${idleSec}s"
-                if (fedThisFrame && idleSec >= 4 && fedTotal > 0 &&
-                    System.currentTimeMillis() - lastRecoveryTime > 10000
-                ) {
-                    lastRecoveryTime = System.currentTimeMillis()
-                    val live = SherpaZipformer.hasStream()
-                    starvedRecoveries++
-                    diag("decoder starved ${idleSec}s: fed=$fedTotal toks=$lastEmitCount " +
-                        "stream=${if (live) "live" else "MISSING"} " +
-                        "try=$starvedRecoveries " +
-                        "opErr=${SherpaZipformer.lastOpError ?: "-"} — " +
-                        if (live) "resetting stream (lock untouched)" else "recreating stream (lock untouched)")
-                    if (starvedRecoveries >= MAX_STARVATION_RECOVERIES) {
-                        // Looping a recovery that cannot succeed just hides the
-                        // fault: the old build reset the stream every 10s for
-                        // minutes and the session looked like a silent model.
-                        // Say what is actually wrong and stop.
-                        _decoderState.value = "failed"
-                        _engineHint.value = "Voice decoder stopped responding after $starvedRecoveries attempts. Tap Recite to start a new session."
-                        diag("decoder gave up: no tokens after $starvedRecoveries recoveries, " +
-                            "stream=${if (live) "live" else "MISSING"}")
-                        return
-                    }
-                    if (!live) {
-                        // resetStream() on a released stream is a no-op, so the
-                        // old recovery path could never fix this case - it only
-                        // ever re-ran reset() on null and spun. Rebuild it.
-                        resetAudioPipeline()
-                        if (!SherpaZipformer.startStream()) {
-                            diag("stream recreate failed")
-                        }
-                    } else {
-                        resetAudioPipeline()
-                    }
-                }
+            val res = ear.decodeReady()
+            val newSounds = res != null && res.symbols.size > streamConsumed
+            if (!newSounds && !silent) {
+                if (unanswered >= DEAF_AFTER) revive()
+                else if (unanswered >= 16000) _decoderState.value = "no sound in ${unanswered / 16000}s of voice"
                 return
             }
-            lastEmitCount = res.symbols.size
-            lastTokenTime = System.currentTimeMillis()
-            _decoderState.value = "active"
-            starvedRecoveries = 0
-            // Per-ayah emission slice: after any lock move, window ayat align
-            // against emissions heard SINCE the move — never against other
-            // ayat's history. Kills cross-ayah ghost matches.
-            if (rebaseSlice) {
-                sliceStart = res.symbols.size
-                rebaseSlice = false
+            if (res != null && newSounds) {
+                lastTokenTime = System.currentTimeMillis()
+                unanswered = 0
+                _decoderState.value = "active"
+                revivals = 0
+                if (_engineHint.value == EngineHint.DECODER_STOPPED) _engineHint.value = null
+                // Everything this stream has produced, logged ONCE against the
+                // session log.
+                appendEmissions(res)
+                if (streamConsumed >= STREAM_TOO_LONG) freshStream()
             }
-            // Everything this stream has produced, logged ONCE against the
-            // session log. `base` is the per-stream cursor, so a stream reset
-            // (lower `base`) is recognised by appendEmissions and skipped rather
-            // than re-appended or lost.
-            appendEmissions(res.symbols)
-            // The lock arrived somewhere in the interval since the last poll,
-            // and this is the first frame where that arrival has a symbol
-            // index. Recorded AFTER the append: the first decode after a move
-            // also carries the re-fed tail, and an arrival written before it
-            // put the previous ayah's last words at the front of this ayah's
-            // judging window.
+            // A passage that begins here - session start, a tapped ayah, the
+            // next surah - has no evidence yet, so its arrival is the end of the
+            // log. A lock MOVE is different: it happens because the ayah was
+            // heard, and `advanceLockTo` records where that evidence ended.
             pendingArrivalKey?.let {
-                // ABSOLUTE index in the SESSION log. Deliberately NOT
-                // `emissionBase + sliceStart`: sliceStart is a per-stream
-                // cursor that restarts near zero whenever the stream is reset,
-                // so adding it to the trim offset does not give a position in
-                // the log. The end of the log is the only true absolute
-                // position at this instant, and measuring it that way is what
-                // makes the yield survive the resets - reproduced in
-                // word_window_yield.py, where the wrong form collapsed CORRECT
-                // from 94.8% to 3.6%.
-                // Absolute position in the session log. The log now keeps
-                // growing across stream resets, so this advances properly
-                // per ayah instead of stalling at the first reset.
                 ayahArrival[it] = emissionBase + emissionLog.size
                 pendingArrivalKey = null
             }
-            val base = sliceStart.coerceAtMost(res.symbols.size)
-            val obs = res.symbols.drop(base)
+            val obs = lockEvidence()
             if (obs.isEmpty()) {
                 // The evidence a pending streak was armed on is gone: every
                 // symbol is behind the slice. Leaving the counters armed let a
@@ -3576,12 +3752,10 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     SystemClock.elapsedRealtime() - sessionStartMono,
                     activeSurah, lockedAyah,
                     -1f, -1f, -1f, 0, -1f,
-                    res.symbols.size, 0, sessionGen, TAG_EMPTY_SLICE,
+                    streamConsumed, 0, sessionGen, TAG_EMPTY_SLICE,
                 )
                 return
             }
-            val obsProbs = res.probs.drop(base)
-            val obsTs = res.timestamps.drop(base)
 
             // Handoff: at the end of what is IN SCOPE, check whether the next
             // thing is the next surah's opening.
@@ -3610,6 +3784,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // report that a surah change was offered while their own flow of
             // ayat was still going.
             val lastAyah = surahEndAyah()
+            var openingCov = 0f
             if (lockedAyah < lastAyah) handoffFrames = 0
             if (lockedAyah >= lastAyah && activeSurah < 114) {
                 val next = PhonemeMapper.expected(activeSurah + 1, 1)
@@ -3649,16 +3824,18 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                         "judged=$hereJudged intent=$byIntent streak=$handoffFrames")
                 }
                 intentWasHonoured = byIntent
+                if (next != null) openingCov = openingHeard(next)
                 if (next != null && surahDone) {
-                    val cov = PhonemeMapper.align(obs, next).coverage
+                    val cov = openingCov
                     if (cov >= HANDOFF_COVERAGE) handoffFrames++ else handoffFrames = 0
                     if (handoffFrames >= if (byIntent) INTENT_FRAMES else HANDOFF_FRAMES) {
+                        // The opening that earned this was heard after the lock
+                        // reached the last ayah of the surah being left.
+                        val floor = ayahArrival["$activeSurah:$lockedAyah"] ?: evidenceFloor
                         loadSurah(activeSurah + 1)
                         handoffPageShown = false
                         lockedAyah = 1
-                        pendingArrivalKey = "$activeSurah:1"
                         lastLockMoveMs = System.currentTimeMillis()
-                        rebaseSlice = true
                         lastAdvanceAt = System.currentTimeMillis()
                         // The pending counters are keyed on an ayah NUMBER, not
                         // (surah, ayah), and the handoff changed the surah. A
@@ -3671,7 +3848,9 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                         // starts a fresh window rather than inheriting indices
                         // that were recorded against a different ayah sequence.
                         clearAyahAnchors()
+                        beginScopeFrom(floor)
                         intentHandoffAyah = 0
+                        intentArmedAt = 0L
                         handoffFrames = 0
                         // A pending anchor names an ayah in the surah being
                         // LEFT. After loadSurah it would be applied to the new
@@ -3680,7 +3859,6 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                         // reach. Reported as "if I finished another surah,
                         // resuming hinders the second one".
                         pendingAnchor = null
-                        resetAudioPipeline()
                         refreshWindow()
                         diag("handoff → s=${activeSurah}:1 coverage=${"%.2f".format(cov)} " +
                             (if (byIntent) "via=page-turn-intent" else "via=evidence"))
@@ -3693,7 +3871,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                             SystemClock.elapsedRealtime() - sessionStartMono,
                             activeSurah, lockedAyah,
                             cov, -1f, -1f, 0, -1f,
-                            res.symbols.size, obs.size, sessionGen, TAG_HANDOFF,
+                            streamConsumed, obs.size, sessionGen, TAG_HANDOFF,
                         )
                         return
                     }
@@ -3769,20 +3947,21 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 }
                 if (escapeFrames >= ESCAPE_FRAMES) {
                     val from = activeSurah
+                    // The sibling's opening is inside the tail it was found in.
+                    val floor = emissionBase + emissionLog.size - escapeTail.size
                     loadSurah(pickSurah)
                     lockedAyah = 1
-                    pendingArrivalKey = "$activeSurah:1"
                     lastLockMoveMs = System.currentTimeMillis()
-                    rebaseSlice = true
                     lastAdvanceAt = System.currentTimeMillis()
                     pendingNextAyah = null; pendingNextFrames = 0
                     pendingBackAyah = null; pendingBackFrames = 0
                     clearAyahAnchors()
+                    beginScopeFrom(floor)
                     intentHandoffAyah = 0
+                    intentArmedAt = 0L
                     handoffFrames = 0
                     pendingAnchor = null
                     escapeSurah = 0; escapeFrames = 0
-                    resetAudioPipeline()
                     refreshWindow()
                     diag("escape → s=${activeSurah}:1 coverage=${"%.2f".format(pickCoverage)} " +
                         "from=$from here=${pct(hereCov)}")
@@ -3790,7 +3969,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                         SystemClock.elapsedRealtime() - sessionStartMono,
                         activeSurah, lockedAyah,
                         pickCoverage, hereCov, -1f, 0, -1f,
-                        res.symbols.size, obs.size, sessionGen, TAG_ESCAPE,
+                        streamConsumed, obs.size, sessionGen, TAG_ESCAPE,
                     )
                     return
                 }
@@ -3798,9 +3977,32 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 escapeSurah = 0; escapeFrames = 0
             }
 
+            // Where the last sounds sit in the text, when that is beyond doubt: the
+            // place explains them well and leads every other place clearly.
+            val place = locateVoice(
+                FOLLOW_TAIL, HERE_MIN,
+                lockedAyah - FOLLOW_BACK, lockedAyah + FOLLOW_AHEAD,
+            )?.takeIf { it.identity >= FOLLOW_IDENTITY && it.lead >= FOLLOW_LEAD }
+            // Moving the lock on it takes a longer tail than keeping it does, and to go
+            // far it has to explain the voice much better than the text around the lock.
+            // 98:1 and 98:6 share thirty sounds, so one slip in the first is enough for
+            // the second to fit better.
+            val voice = place?.takeIf { heardHere() >= FOLLOW_TAIL * 3 / 4 }?.takeIf { p ->
+                p.ayah in lockedAyah - 1..lockedAyah + 2 || p.identity - FOLLOW_LEAD_FAR >=
+                    (locateVoice(FOLLOW_TAIL, HERE_MIN, lockedAyah - 1, lockedAyah + 2)?.identity ?: 0f)
+            }
+            // Nobody leaves an ayah they are still reciting. Coverage of the next
+            // one is a count of its sounds, wherever they came from, and a long
+            // ayah contains most of a short one. The timer below is worse: it moved
+            // the lock off 2:20 before its last word, because 2:20 takes longer to
+            // say than the timer allows.
+            val stillHere = place != null && place.ayah == lockedAyah
+
             // Forward: the next ayah is sufficiently covered.
-            if (nextCov >= ADVANCE_COVERAGE) {
-                if (nextCov >= STRONG_COVERAGE) {
+            if (nextCov >= ADVANCE_COVERAGE && !stillHere) {
+                // The second frame that confirms an advance never comes when the voice
+                // has stopped. The last ayah of a recitation was left unreached by it.
+                if (nextCov >= STRONG_COVERAGE || silent) {
                     advanceLockTo(nextAyah)
                 } else if (pendingNextAyah == nextAyah) {
                     pendingNextFrames++
@@ -3841,7 +4043,8 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             // demonstrably been motionless for PINNED_ESCAPE_MS. In normal
             // recitation the lock moves every few seconds and this never runs.
             val pinnedFor = System.currentTimeMillis() - lastLockMoveMs
-            if (nextCov < ADVANCE_COVERAGE &&
+            if (!stillHere &&
+                nextCov < ADVANCE_COVERAGE &&
                 nextCov >= WEAK_COVERAGE &&
                 hereCov >= STRONG_COVERAGE &&
                 pinnedFor >= PINNED_ESCAPE_MS
@@ -3851,38 +4054,39 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 advanceLockTo(nextAyah)
             }
 
-            // Gated long jump: the reciter skipped ahead. Kept deliberately -
-            // only when the evidence is near-total and the target is on screen.
-            // The candidate is hoisted out of the lambda and the page gate so
-            // the frame ring can record it: without this the jump is invisible
-            // in a dump whenever the page gate REJECTED it, which is precisely
-            // the case worth arguing about.
+            // Follow the voice when it is somewhere else in the text.
             //
-            // The hereCov gate is not decoration. Coverage is
-            // unitsMatched/unitsTotal, so it cannot tell a SKIPPED ayah from a
-            // NESTED one: Al-Fatiha 1:3's units are a subsequence of 1:1's, so
-            // while the reciter is still on 1:1 the candidate 1:3 already scores
-            // 1.00. Without this gate the jump fired on clean audio and skipped
-            // 1:2 outright. Requiring the locked ayah to look un-recited is the
-            // same evidence the backward branch demands, and it is the only
-            // thing that separates the two cases.
+            // Every gate above asks how much of the NEXT ayah has been heard. A
+            // lock that is already behind can never answer that: the sounds it
+            // needs were spent, and it stood ayat behind the reciter for the rest
+            // of the session while nothing recited was judged. The old long jump
+            // was meant for this. It needed 92% of one later ayah in a single
+            // frame - more than a real recitation scores on a long ayah, and
+            // little enough for a short one that a long stretch of other text
+            // contains it, which is how it skipped 18:66 and 18:92.
+            //
+            // So go where the last sounds are, once that has held for a few frames.
+            // A phrase the passage repeats leads nothing, so it moves nothing. While
+            // a single ayah is being repeated the reader has already said where the
+            // voice is, and the lock stays with it.
             var jumpAyah = 0
             var jumpCov = -1f
-            if (nextCov < ADVANCE_COVERAGE && hereCov < STUCK_COVERAGE) {
-                val ahead = verseWords.keys.filter { it > lockedAyah + 1 }
-                    .mapNotNull { a ->
-                        PhonemeMapper.expected(activeSurah, a)?.let { a to PhonemeMapper.align(obs, it).coverage }
-                    }
-                    .filter { it.second >= JUMP_COVERAGE }
-                    .minByOrNull { it.first }
-                if (ahead != null) {
-                    jumpAyah = ahead.first
-                    jumpCov = ahead.second
-                    val p = versePage[ahead.first]
-                    if (p == null || p in (pageNumber - 1..pageNumber + 1)) {
-                        rejudgeJumpedAyat(lockedAyah, ahead.first)
-                        advanceLockTo(ahead.first, measureSpeed = false, kind = "jump")
-                    }
+            if (lockedAyah == lockAtDecision && repeatAyah == null) {
+                if (voice != null) {
+                    jumpAyah = voice.ayah
+                    jumpCov = voice.identity
+                }
+                val target = voice?.let { lockFor(it) } ?: lockedAyah
+                if (target == lockedAyah) {
+                    strayAyah = 0
+                    strayFrames = 0
+                } else {
+                    // The voice moves on while it is being confirmed, so the
+                    // next ayah continues the same streak.
+                    val same = strayAyah != 0 && target - strayAyah in 0..1
+                    strayFrames = if (same) strayFrames + 1 else 1
+                    strayAyah = target
+                    if (strayFrames >= FOLLOW_FRAMES) followVoiceTo(target)
                 }
             }
 
@@ -3935,7 +4139,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 activeSurah, lockAtDecision,
                 nextCov, hereCov, backCov,
                 jumpAyah, jumpCov,
-                res.symbols.size, obs.size, sessionGen, TAG_DECIDED,
+                streamConsumed, obs.size, sessionGen, TAG_DECIDED,
             )
             // Published beside the ring, from the same values, so what the screen
             // shows and what a dump contains cannot disagree.
@@ -3947,9 +4151,8 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             val stallNote = when {
                 stallSec < STALL_NOTE_SEC -> ""
                 nextExp == null && activeSurah < 114 ->
-                    "at the end of ${'$'}surah: waiting for ${'$'}activeSurah+1's opening " +
-                        "(${'$'}{(handoffShowCov * 100).toInt()}% heard, " +
-                        "hands off at ${'$'}{(HANDOFF_COVERAGE * 100).toInt()}%)"
+                    "at the end of surah $activeSurah: waiting for surah ${activeSurah + 1} to open " +
+                        "(${pct(handoffShowCov)} heard, hands off at ${pct(HANDOFF_COVERAGE)})"
                 nextCov < WEAK_COVERAGE ->
                     "stalled ${stallSec.toInt()}s: the next ayah is not being heard " +
                         "at all (${pct(nextCov)}). Retuning will not help."
@@ -3973,646 +4176,82 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                     nextCov >= WEAK_COVERAGE -> "next is close but not yet"
                     else -> "next is nowhere near it"
                 },
-                vadSpeech = null,
+                vadSpeech = _policyLive.value.vadSpeech,
                 stallSec = stallSec,
                 stallNote = stallNote,
             )
 
-            // Repeat practice hook.
+            // Repeat practice: count the passes.
             //
-            // The counter used to decrement as soon as `lockedAyah >=
-            // rep.second`. `startRepeat` anchors the lock TO that ayah, so the
-            // first poll after arming already satisfied `>=` and the count
-            // drained a repetition per poll with nothing recited - the
-            // reciter saw "3 left" become 0 before speaking. `>` alone would
-            // be equally wrong in the other direction: a repeat reciter stays
-            // on the ayah, never advancing the lock, so the count would never
-            // fall at all.
+            // A pass is one recitation of the ayah to its end - or a lock that has
+            // moved past it, which happens when the reciter reads on. Neither can
+            // be lock ATTENDANCE: `startRepeat` puts the lock on the ayah, so the
+            // count drained a repetition a poll before anything was said.
             //
-            // A pass is complete when the lock has actually moved past the
-            // target (the lock only advances on heard coverage), or when the
-            // target's own slice has been recited to the same 0.60 the lock
-            // uses to say an ayah is under way AND the newest emission is
-            // charged to the ayah's LAST word. `hereCov` is measured against
-            // `obs`, the slice since the last rebase, so it is the CURRENT
-            // pass, not the ayah's window (which keeps the previous pass).
-            // The last-word test is what stops a 60%-through recitation from
-            // being reset in the middle: the reset would cut the last 40% off
-            // the pass and feed it into the next one. After every count the
-            // slice and stream are reset, so the next pass must earn its
-            // coverage again.
+            // The ayah must have been heard to its last word SINCE the last count,
+            // not be at its end at this instant. Someone repeating without a pause
+            // is already in the next pass when the poll arrives, and an ayah of a
+            // few sounds is half said by the first poll that hears it: `112:2`
+            // never counted, however often it was repeated.
+            //
+            // The next pass starts where this one ended, so it has to earn its own
+            // coverage and loses nothing already said of it. Resetting the stream
+            // here, as this once did, dropped the opening of every repetition.
             val rep = repeatAyah
             if (rep != null) {
-                val passedTarget = activeSurah == rep.first && lockedAyah > rep.second
-                val onTarget = activeSurah == rep.first && lockedAyah == rep.second
-                if (onTarget && repeatAwaitingPass &&
-                    (obs.isEmpty() || hereCov <= REPEAT_START_COVERAGE)
-                ) {
-                    repeatAwaitingPass = false
-                }
-                val reachedEnd = onTarget && hereExp != null && hereAl != null &&
-                    hereAl.emitWord.lastOrNull { it >= 0 } == hereExp.wordCount - 1
-                val coveredTarget = reachedEnd && !repeatAwaitingPass &&
-                    hereCov >= ADVANCE_COVERAGE
-                if ((passedTarget || coveredTarget) && repeatLeftCount > 0) {
+                val readOn = activeSurah == rep.first && lockedAyah > rep.second
+                val recited = activeSurah == rep.first && lockedAyah == rep.second &&
+                    hereExp != null && hereCov >= ADVANCE_COVERAGE &&
+                    PhonemeMapper.judge(obs, hereExp).wordCoverage.last() >= REPEAT_LAST_WORD
+                if ((readOn || recited) && repeatLeftCount > 0) {
                     repeatLeftCount--
                     _repeatLeft.value = repeatLeftCount
-                    lockedAyah = rep.second
+                    if (readOn) {
+                        lockedAyah = rep.second
+                        // Coming back is a new pass: what framed the ayah's window
+                        // would end it before anything new is said.
+                        pruneEvidenceFrom(activeSurah, rep.second)
+                        sliceFrom = emissionBase + emissionLog.size
+                    } else {
+                        sliceFrom = evidenceEnd(activeSurah, rep.second, sliceFrom)
+                    }
+                    ayahArrival["$activeSurah:${rep.second}"] = sliceFrom
                     lastLockMoveMs = System.currentTimeMillis()
                     pendingNextAyah = null; pendingNextFrames = 0
                     pendingBackAyah = null; pendingBackFrames = 0
-                    rebaseSlice = true
                     wrongStreak.clear()
-                    resetAudioPipeline()
-                    repeatAwaitingPass = true
-                    refreshWindow()
                     diag("repeat loop → ${rep.second} (${repeatLeftCount} left)")
-                    if (repeatLeftCount <= 0) {
-                        repeatAyah = null
-                        _repeatAyahKey.value = null
-                    }
-                } else if (repeatLeftCount <= 0) {
+                }
+                if (repeatLeftCount <= 0) {
                     repeatAyah = null
                     _repeatAyahKey.value = null
                 }
             }
 
-            refreshWindow()
-            val window = _activeWindow.value
-            val needWrong = wrongLatchFrames()
-            // The paint map is the SESSION's verdicts, not the current window's.
-            //
-            // It used to be rebuilt from `window` - lockedAyah ± 1 - every poll,
-            // so a word lost its colour the moment the lock advanced past it and
-            // the reader scrolled. The user's report: "they just stay shortly
-            // and on a short scope, which is super telling".
-            //
-            // Seeding from sessionStatuses carries every verdict the reciter has
-            // EARNED forward. sessionStatuses holds exactly those: a word with
-            // no terminal verdict is removed rather than retained, so nothing
-            // not-yet-recited sticks - including ahead of the lock, which is
-            // judged live now and retained the moment a word there earns its
-            // verdict. The loop below re-judges the window every frame; the
-            // retention rule decides what a re-judgment may change, which is
-            // what makes the colour move as the reciter speaks.
-            //
-            // Decision, from the user: "as long as the user is active on the
-            // recitation and he carries on". sessionStatuses is cleared on
-            // loadSurah, jump, anchor and a new recite - which is exactly that.
-            val newMap = LinkedHashMap(sessionStatuses)
-            var timedKey: String? = null
-            for (a in window) {
-                val ws = verseWords[a] ?: emptyList()
-                if (ws.isEmpty()) continue
-                val pw = PhonemeMapper.expected(activeSurah, a) ?: continue
-                // THIS ayah's audio, not the lock's slice. Judging a
-                // behind-the-lock ayah against `obs` is what re-aligned its
-                // words against the next ayah's speech and produced SKIPPED
-                // for a word the reciter had said perfectly.
-                var aObs = ayahObs(activeSurah, a)
-                if (pw.wordCount != ws.size) {
-                    // The recognition phoneme table segments an ayah into words
-                    // on phoneme-pHRASE boundaries and the Mushaf on
-                    // orthographic words. Where they disagree - and they disagree
-                    // for 4116 of 6236 ayat, 66 % of the Quran - pairing table
-                    // word i with Mushaf word i would put a verdict on the WRONG
-                    // WORD, which is the exact harm this feature exists to
-                    // prevent. So do not judge, and say so.
-                    //
-                    // This used to `continue`, which dropped the ayah entirely:
-                    // no status for any word, so every word rendered UNSTARTED
-                    // and the ayah showed no highlight, no colouring and no
-                    // sign that anything was wrong. Reported on device as "some
-                    // ayat are not masked with colouring ... ayat 7, 8 and 10
-                    // from al-Baqarah" - reproducible from any starting page,
-                    // because it is a property of the data, not of timing.
-                    //
-                    // UNKNOWN rather than SKIPPED because both are non-verdicts,
-                    // but UNKNOWN reaches the renderer as a non-null status, so
-                    // resolveLayer still gives the ayah its RECITATION_AYAH
-                    // highlight. The reader sees where the lock is; nothing is
-                    // accused.
-                    unjudgeableKeys.add("$activeSurah:$a")
-                    for (i in ws.indices) {
-                        // Even here the retention rule holds. A word that has
-                        // earned a terminal verdict keeps it, or an ayah the
-                        // word-count mapping cannot judge would blank colours
-                        // it has already earned - "the right shown kept word
-                        // go disappear for a second".
-                        val k = keyOf(ws[i])
-                        val kept = sessionStatuses[k]
-                        newMap[k] = if (kept == WordStatus.CORRECT || kept == WordStatus.WRONG)
-                            kept else WordStatus.UNKNOWN
-                    }
-                    continue
-                }
-                // Empty window (ahead of the lock, or not yet visited): no
-                // evidence at all, which is UNKNOWN - not an accusation and
-                // not SKIPPED, which paints as a red strike.
-                // null means never visited; empty means visited with no audio
-                // yet. Both are "no verdict", but only the second can be a bug,
-                // so they are kept apart deliberately.
-                var al = if (aObs == null || aObs.isEmpty()) null
-                    else PhonemeMapper.align(aObs, pw, null)
-                // THE FIRST-WORD GUARD: a trim that unseats the ayah's opening
-                // word must not stand.
-                //
-                // The span-end trim removes the previous ayah's tail from this
-                // window's leading edge. When it removes too much - the recorded
-                // end overshot into this ayah's opening - the DP has nothing of
-                // word 0 to match, and the word is blamed for audio that was
-                // taken away from it. Measured on the user's 16 October
-                // sessions: words blamed on the first unit while their windows
-                // held another ayah's text.
-                //
-                // So when word 0 has zero matched units, judge it again against
-                // the untrimmed window - the validated wide window the 93.4%
-                // measurement covers - and use whichever alignment seats it. The
-                // size gate matters: when no trim applied, the two windows are
-                // identical and re-aligning would only burn a DP per poll for
-                // the ayahs whose first word genuinely has no audio yet. With
-                // it, the fallback fires only where trimmed-out audio exists to
-                // recover.
-                //
-                // The wide window reaches back into the PREVIOUS ayah's own
-                // audio, and the DP will seat this ayah's opening words there
-                // when they fit better than the truth. The comment here used to
-                // deny that this could invent an accusation; the phone's own
-                // sessions of 19 October showed it does.
-                //
-                // Measured over the three build-#249 sessions, with the app's own
-                // alignment re-run over each record (545 recorded verdicts
-                // reproduced, the arrival and span maps reproduced exactly):
-                // in Al-Imran the wide window for 3:118 was 136 symbols of
-                // which 80 (58.8%) were 3:117's own audio, and 40 of those
-                // were charged to 3:118's words 0-9. Four of that session's 16
-                // WRONG verdicts were pure borrow charges.
-                //
-                // A whole-window borrow test was written and measured, and it
-                // was REJECTED: it fired in 621 of 621 guard firings - the
-                // guard can only fire when the trim moved the left edge, which
-                // is exactly when the wide window reaches back - so it turned
-                // the fallback off, and it removed 4 to 6 accusations while
-                // costing 25 sound CORRECT verdicts across the three sessions.
-                //
-                // The wide window therefore stays as it is, and the next shape
-                // to try is the borrow test PER WORD: does the emission
-                // charged to THIS word lie before the previous ayah's recorded
-                // span end? That would keep the 300 opening words the wide
-                // window rescues and drop only the words charged on somebody
-                // else's audio.
-                //
-                // The handoff (`lastAyahObsCoverage`) keeps the trimmed
-                // window: the lock policy does not move on this change. The
-                // fallback belongs to VISITED ayat only. For the ahead ayah
-                // the wide window IS the flash - it reaches back into the
-                // audio of the ayah being recited - so an unseated opening
-                // there stays unseated and the word stays UNKNOWN.
-                // An honest gap beats a borrowed match.
-                if (al != null && ayahArrival["$activeSurah:$a"] != null &&
-                    al.wordCoverage.getOrElse(0) { 0f } <= 0f
-                ) {
-                    val wideObs = ayahObs(activeSurah, a, allowTrim = false)
-                    if (wideObs != null && wideObs.size > (aObs?.size ?: 0)) {
-                        aObs = wideObs
-                        al = PhonemeMapper.align(wideObs, pw, null)
-                    }
-                }
-                // Remember where THIS ayah's speech ended, so the next ayah's
-                // window can start after it instead of holding its tail at the
-                // boundary. `emitWord` labels every emission the alignment
-                // consumed with the word it was charged to; the last one so
-                // labelled is the end of this ayah's speech. Only ever advances
-                // the NEXT ayah's left edge, so it can remove blamed prefix and
-                // cannot add blame. See ayahObs.
-                if (al != null && aObs != null && ayahArrival["$activeSurah:$a"] != null) {
-                    val lastHit = al.emitWord.indices.lastOrNull { al.emitWord[it] >= 0 }
-                    if (lastHit != null) {
-                        val spanBase = ayahWindowStartOf(activeSurah, a)
-                        if (spanBase >= 0) {
-                            val end = spanBase + lastHit + 1
-                            val prev = ayahSpanEnd["$activeSurah:$a"]
-                            if (prev == null || end > prev) {
-                                ayahSpanEnd["$activeSurah:$a"] = end
-                            }
-                        }
-                        // The LOCKED ayah also records where its own speech
-                        // ends, measured from the window actually served -
-                        // `emitWord` indices are relative to it, not to the
-                        // raw start. The ahead window uses this as its floor;
-                        // a raw-start origin here would sit short by the trim
-                        // and let the flash back in through the floor itself.
-                        if (a == lockedAyah && lockedObsStart >= 0) {
-                            val key = "$activeSurah:$a"
-                            val end = lockedObsStart + lastHit + 1
-                            if (lockedSpeechEndKey != key || end > lockedSpeechEnd) {
-                                lockedSpeechEndKey = key
-                                lockedSpeechEnd = end
-                            }
-                        }
-                    }
-                }
-                if (al == null && aObs != null && ayahArrival["$activeSurah:$a"] != null) {
-                    // Visited, yet no usable audio. That is not "the reciter was
-                    // quiet" - it is an index that no longer points at anything.
-                    // An ayah being recited ahead of the lock has no arrival
-                    // yet, and its not-yet-audio is not a stale index.
-                    sessionEmptyWindows++
-                    sessionNoWindowWords += ws.size
-                    for (i in ws.indices) addAdvisory(keyOf(ws[i]), AdvisoryKind.NO_AUDIO_WINDOW)
-                }
-                for (i in ws.indices) {
-                    if (al == null) {
-                        // No usable window this poll: no evidence, so no NEW
-                        // verdict - and no ERASURE either. Writing UNKNOWN
-                        // over a retained terminal is what made a green word
-                        // blink off for a poll whenever a window degenerated
-                        // (the live map wins over the reader's record, so the
-                        // blank was what got painted): "the right shown kept
-                        // word go disappear for a second". The seed's value
-                        // stands.
-                        val k = keyOf(ws[i])
-                        val kept = sessionStatuses[k]
-                        newMap[k] = if (kept == WordStatus.CORRECT || kept == WordStatus.WRONG)
-                            kept else WordStatus.UNKNOWN
-                        archiveVerdict(k, WordStatus.UNKNOWN)
-                        continue
-                    }
-                    val key = keyOf(ws[i])
-                    var s = al.statuses.getOrElse(i) { WordStatus.SKIPPED }
-                    if (s == WordStatus.UNKNOWN && al.unitsMatched > 0) {
-                        // The window held audio, yet phrasing came back unclear:
-                        // the engine heard the word either way, and cannot
-                        // claim perfection for it. A verdict the engine did
-                        // NOT produce is an advisory, never an accusation.
-                        addAdvisory(key, AdvisoryKind.LOW_EVIDENCE)
-                    }
-                    // Waqf stop at a marked junction: stopping is a second
-                    // legal reading, and the expected table encodes only the
-                    // join. When the mismatch sits at the next word's first
-                    // unit, "stopped on the mark" and "read it wrongly" are
-                    // the same observation, so the blame must stop too - and
-                    // the alarm must start. Never escalates.
-                    if (s == WordStatus.WRONG &&
-                        ReaderPrefs.waqfNeverAccuses(getApplication()) &&
-                        isWaqfJunction(key) &&
-                        al.wrongAtWordStart.getOrElse(i) { false }
-                    ) {
-                        s = WordStatus.UNKNOWN
-                        addAdvisory(key, AdvisoryKind.MISSED_RULING_POSSIBLE)
-                    }
-                    // The word ends in a letter the register does not require
-                    // to be sounded, and the mismatch is at that last letter.
-                    // The table asserts a sound the reciter is free not to make,
-                    // so it cannot be evidence of an error - only of a difference
-                    // the engine cannot represent. Same shape as the waqf guard
-                    // above: blame is removed, never added.
-                    if (s == WordStatus.WRONG &&
-                        hasOptionalFinal(key) &&
-                        al.wrongAtWordEnd.getOrElse(i) { false }
-                    ) {
-                        s = WordStatus.UNKNOWN
-                        addAdvisory(key, AdvisoryKind.UNMODELLED_FINAL)
-                    }
-                    // The word's first contradiction is on a free-choice madd.
-                    // The register lists several legal lengths at ~19% of madd
-                    // sites and the table asserts one, so a reciter who chose a
-                    // different legal realisation is charged on a sound the
-                    // engine cannot represent - madd length must never decide a
-                    // verdict. Same shape as the optional-final guard above:
-                    // blame removed, never added.
-                    if (s == WordStatus.WRONG &&
-                        al.wrongAtMadd.getOrElse(i) { false }
-                    ) {
-                        s = WordStatus.UNKNOWN
-                        addAdvisory(key, AdvisoryKind.MADD_FREE)
-                    }
-                    // Qalqalah form: every contradiction is a charged unit
-                    // whose expectation is a MARKED qalqalah unit (U+0687)
-                    // answered by the same letter body WITHOUT the mark. The
-                    // table asserts the bounce; the recogniser cannot always
-                    // hear it inside an otherwise-passing word. Measured: 59 of
-                    // 2,115 corpus charges removed, zero added. Blame removed,
-                    // never added; any other substitution still accuses; a
-                    // different letter body still accuses. Behind a consumed
-                    // setting. Same shape as the madd guard above.
-                    if (s == WordStatus.WRONG &&
-                        ReaderPrefs.qalqalahFormNeverAccuses(getApplication()) &&
-                        al.wrongAtQalqalahForm.getOrElse(i) { false }
-                    ) {
-                        s = WordStatus.UNKNOWN
-                        addAdvisory(key, AdvisoryKind.QALQALAH_FORM)
-                    }
-                    // An ayah whose previous ayah has no arrival has no
-                    // anchor: its window's left edge is the log's start,
-                    // where any earlier audio can sit - another surah's
-                    // recitation, the tail of talk before the session.
-                    // Measured twice: the circling experiment (17 October)
-                    // charged 106:1:1 against 107's audio, and the page-602
-                    // walk on the guard build itself charged 106:1:1 at
-                    // wu=1000 - the DP misplaced the word's LAST unit after
-                    // matching four units at the window's tail, so a guard
-                    // requiring wrongAtWordStart would not have fired. The
-                    // window is unattributable at its leading edge, and a DP
-                    // over a contaminated window can place a mismatch
-                    // anywhere: any wrong from it is removed, not just the
-                    // opening unit. Same shape as the waqf guard: blame
-                    // removed, never added.
-                    if (s == WordStatus.WRONG &&
-                        ReaderPrefs.unanchoredNeverAccuses(getApplication()) &&
-                        ayahArrival["$activeSurah:${a - 1}"] == null
-                    ) {
-                        s = WordStatus.UNKNOWN
-                        addAdvisory(key, AdvisoryKind.UNANCHORED_AUDIO)
-                    }
-                    // The only contradiction is the word's OPENING unit, and
-                    // every other unit matched. A lone onset disagreement is
-                    // the shape the recogniser produces when the first sound
-                    // is weak, clipped or carried over from the previous word:
-                    // on `67:15:9` three sessions charged the onset with three
-                    // different heard tokens while six of seven units matched
-                    // every time, and the reciter confirmed the word was said
-                    // correctly. A later contradiction still accuses; a second
-                    // substitution or a missed unit in the same word is not
-                    // this class. Blame removed, never added; no setting,
-                    // because the class itself is unrepresentable.
-                    if (s == WordStatus.WRONG &&
-                        al.wrongAtWordStart.getOrElse(i) { false } &&
-                        al.wordSubstituted.getOrElse(i) { 0 } == 1 &&
-                        al.wordMissed.getOrElse(i) { 0 } == 0
-                    ) {
-                        s = WordStatus.UNKNOWN
-                        addAdvisory(key, AdvisoryKind.ONSET_ONLY)
-                    }
-                    // Remember WHERE the mismatch began, before the streak
-                    // below can demote this frame's WRONG to SKIPPED. Written
-                    // per verdict, so the record can say it after the fact.
-                    if (s == WordStatus.WRONG) {
-                        al.wrongStartFrac.getOrNull(i)?.let { wrongStartOf[key] = it }
-                        al.wordSubstituted.getOrNull(i)?.let { sub ->
-                            al.wordMissed.getOrNull(i)?.let { miss ->
-                                al.wordUnitsTotal.getOrNull(i)?.let { tot ->
-                                    mistakeShapeOf[key] = MistakeShape(sub, miss, tot)
-                                }
-                            }
-                        }
-                    }
-                    if (s == WordStatus.WRONG) {
-                        // WRONG is only claimed for the ayah the lock is on, and
-                        // only for as long as it persists (see the streak below).
-                        //
-                        // There is deliberately no model-confidence test here
-                        // any more. sherpa-onnx returns an EMPTY ys_probs for
-                        // streaming CTC with greedy_search - the beam decoders
-                        // that populate it are unreachable for this model - so
-                        // the old `conf < 0.5f` was permanently true and the
-                        // whole WRONG verdict was silently dead code on device.
-                        // A gate that can never pass is worse than no gate: it
-                        // looks like a safety measure while disabling a
-                        // feature. The replacement is the streak plus an
-                        // alignment that word_rule_sweep.py measures at zero
-                        // collateral over 154 real word observations.
-                        if (a != lockedAyah) s = WordStatus.SKIPPED
-                    }
-                    if (a == lockedAyah && s == WordStatus.WRONG) {
-                        val streak = (wrongStreak[key] ?: 0) + 1
-                        wrongStreak[key] = streak
-                        if (streak < needWrong) s = WordStatus.SKIPPED
-                    } else {
-                        wrongStreak.remove(key)
-                    }
-                // Retain a verdict the reciter has already earned.
-                //
-                // Behind the lock, `align` is being asked to score these words
-                // against the NEXT ayah's audio: the ring no longer holds their
-                // units. So SKIPPED there means "the evidence has moved on", not
-                // "the reciter skipped this" - and the old chain deleted the
-                // retained verdict on exactly that reading (the final `else`).
-                // The retention window was therefore precisely the window in
-                // which it was not needed, and it evaporated the moment it was.
-                // Every word of every recited ayah ended SKIPPED: 365 SKIPPED,
-                // 0 CORRECT, 0 WRONG over a 302 s recitation of 2:59-2:76 that
-                // reached 0.933 coverage. Recognition was never the problem.
-                //
-                // CORRECT is final; WRONG is acquitted by a live CORRECT
-                // (ok == total — every unit matched, the strongest evidence
-                // the engine can produce) but not by SKIPPED or UNKNOWN.
-                // Position-independent: behind, on and ahead of the lock.
-                // The locked ayah used to be provisional, with a live SKIPPED or
-                // UNKNOWN deleting the retained verdict on the reasoning that
-                // the ayah could be re-judged while the lock sat on it. But the
-                // painter prefers the engine's live map over the reader's own
-                // record ("the live map first ... never the other way round",
-                // MushafPageView), so every deletion was a green word going grey
-                // again mid-ayah - the "paint and unpaint" reported on the
-                // phone. The acquittal avoids that defect because only CORRECT
-                // - a terminal verdict with proof - can override WRONG.
-                // Ahead of the lock the same rule lets the next ayah colour
-                // while it is being recited (ayahObs serves it) instead of the
-                // batch arriving with the lock move.
-                val retained = sessionStatuses[key]
-                if (retained == WordStatus.CORRECT) {
-                    s = retained
-                } else if (retained == WordStatus.WRONG && s == WordStatus.CORRECT) {
-                    sessionStatuses[key] = s
-                } else if (retained == WordStatus.WRONG) {
-                    s = retained
-                } else if (s == WordStatus.CORRECT || s == WordStatus.WRONG) {
-                    sessionStatuses[key] = s
-                } else {
-                    sessionStatuses.remove(key)
-                }
-                if (s == WordStatus.UNKNOWN) {
-                    val total = al.wordUnitsTotal.getOrElse(i) { 0 }
-                    val substituted = al.wordSubstituted.getOrElse(i) { 0 }
-                    val missed = al.wordMissed.getOrElse(i) { 0 }
-                    val cov = al.wordCoverage.getOrElse(i) { -1f }
-                    val why = when {
-                        substituted > 0 && cov < 1f -> "not-enough-heard"
-                        substituted > 0 -> "no-terminal"
-                        missed > 0 -> "nothing-matched"
-                        total == 0 -> "no-data"
-                        cov >= 1f -> "no-terminal"
-                        else -> "no-evidence"
-                    }
-                    unknownShapeOf[key] = UnknownShape(
-                        why = why,
-                        coverage = if (total == 0) -1f else cov,
-                        substituted = substituted,
-                        missed = missed,
-                        units = total,
-                        window = aObs?.isNotEmpty() == true,
-                        anchored = ayahArrival["$activeSurah:$a"] != null,
-                        retained = retained != null,
-                    )
-                } else {
-                    unknownShapeOf.remove(key)
-                }
-                newMap[key] = s
-                    // Archive every verdict as it is reached, including SKIPPED.
-                    // The paint map will discard most of these within a second;
-                    // the record must not, or a clean session reads as an empty
-                    // one and a busy one is indistinguishable from a broken one.
-                    archiveVerdict(key, s)
-                }
-                if (al != null) {
-                    // The play-head must be derived from the SAME window the
-                    // verdict came from. Timing it against `obs` while the
-                    // verdict came from aObs indexes two different spans, which
-                    // is how the pointer drifts onto a neighbouring word.
-                    //
-                    // `emitWord` indexes the SERVED window, so the timestamp
-                    // slice must start at `ayahObsStart`, not at the ayah's
-                    // arrival. The window reaches back for the previous ayah's
-                    // tail (the lock arrives 60% through the target), so the
-                    // arrival is one interval into it; starting the timestamps
-                    // there shifted the pointer forward by that lead.
-                    //
-                    // The current stream's symbol 0 is also NOT `emissionBase`:
-                    // the log holds the symbols appended before this stream
-                    // began. Both clocks are subtracted here, once.
-                    val aFrom = ayahArrival["$activeSurah:$a"]
-                    val streamLogBase = emissionBase + emissionLog.size - res.symbols.size
-                    val sliceBase = sliceStart.coerceAtMost(res.symbols.size)
-                    val windowStart = ayahObsStart["$activeSurah:$a"] ?: aFrom
-                    val tOff = if (windowStart != null)
-                        (windowStart - streamLogBase - sliceBase) else -1
-                    val aTs = if (tOff >= 0 && obsTs.size > tOff)
-                        FloatArray(obsTs.size - tOff) { obsTs[tOff + it] }
-                    else FloatArray(0)
-                    if (aTs.isNotEmpty()) {
-                        // `aTs` is on the STREAM clock; the session clock
-                        // includes all audio before the stream's start
-                        // (`streamBaseSec`). After the first lock move the two
-                        // differ, so a session-clock recency test called every
-                        // post-reset emission stale and the pointer fell back to
-                        // the verdict walk for the rest of the session. Measure
-                        // age inside the stream, where both ends live.
-                        val tw = PhonemeMapper.timedWord(al.emitWord, aTs, fedTotal / 16000f)
-                        // A pause is not an absence of a position. `timedWord`
-                        // returns null once the last emission is older than its
-                        // recency window; the tracker keeps the last word the
-                        // reciter actually reached instead of falling back to a
-                        // verdict walk that can sit ahead or behind the voice.
-                        val lastRel = if (tw != null)
-                            al.emitWord.indices.lastOrNull {
-                                al.emitWord[it] == tw && it < aTs.size
-                            }
-                        else
-                            al.emitWord.indices.lastOrNull {
-                                al.emitWord[it] >= 0 && it < aTs.size
-                            }
-                        if (lastRel != null) {
-                            val hw = al.emitWord[lastRel]
-                            // Reached is not the same as matched. A word the
-                            // DP charged entirely with substitutions has
-                            // coverage 0, but the reciter is standing on it -
-                            // and the marker must say where the voice is, not
-                            // wait for a word the engine likes.
-                            if (hw in ws.indices &&
-                                al.wordCoverage.getOrElse(hw) { -1f } >= 0f
-                            ) {
-                                heardWordOf["$activeSurah:$a"] = hw
-                                // Store SESSION time so comparisons survive a
-                                // stream reset; the stream's own timestamps
-                                // restart at zero.
-                                heardAtOf["$activeSurah:$a"] =
-                                    streamBaseSec + aTs[lastRel]
-                                if (a == lockedAyah) timedKey = keyOf(ws[hw])
-                            }
-                        }
-                    }
-                }
-            }
-            pruneAyahWindows(activeSurah, lockedAyah)
-            // Expire retained verdicts outside lock±2 so the map cannot grow
-            // without bound. Only this map forgets: the record keeps every
-            // verdict and the reader's own earned map covers the ayat the
-            // prune drops.
-            val keep = (lockedAyah - 2)..(lockedAyah + 2)
-            sessionStatuses.keys.removeAll { k ->
-                val v = k.split(":").getOrNull(1)?.toIntOrNull()
-                v == null || v !in keep
-            }
-            for ((k, v) in sessionStatuses) newMap.putIfAbsent(k, v)
-            wrongStreak.keys.removeAll { k -> !k.startsWith("$activeSurah:$lockedAyah:") }
+            val newMap = judgeWindow(silent)
 
-            // Which ayah the pointer describes. While the reciter is still
-            // inside the locked ayah it is that ayah; once the next ayah holds
-            // any real verdict the reciter has moved on to it - ayahObs judges
-            // it ahead now - and the pointer follows, or it sits on the ayah
-            // behind the voice for the whole recitation of the next one. A
-            // backward lock move reverses this: the reciter is repeating the
-            // locked ayah and the next ayah's stale verdicts must not drag the
-            // pointer on.
+            // The standing word is where the voice is, found in the text.
             //
-            // The tracker is the better witness. It names the ayah whose
-            // latest emission is newest, so a repeat moves the pointer back to
-            // the locked ayah even before the lock does, and a pause leaves it
-            // on the last word heard rather than on the last word judged.
-            val ahead = lockedAyah + 1
-            val aheadKey = "$activeSurah:$ahead:"
-            val aheadHasVerdict = lastMoveDir >= 0 && newMap.any { (k, v) ->
-                k.startsWith(aheadKey) &&
-                    (v == WordStatus.CORRECT || v == WordStatus.WRONG)
+            // It used to be pieced together from verdicts, from which ayah had
+            // the newest sound, and from a walk to the first word not yet correct.
+            // Each could be right while the marker was not: a missed word held it
+            // back, and an ayah half recited left it on the one before. In
+            // simulated sessions it was within a word of the voice a quarter of
+            // the time. A short tail around the lock answers directly.
+            //
+            // A pause, or a passage too unclear to place, is not an absence of a
+            // position: the marker stays on the last word it was sure of.
+            val spot = locateVoice(STAND_TAIL, STAND_MIN, lockedAyah - 1, lockedAyah + 2)
+            if (spot != null && spot.identity >= STAND_IDENTITY) {
+                val ws = verseWords[spot.ayah] ?: emptyList()
+                // Where the table and the mushaf divide an ayah differently, the
+                // distance into it still names the right part.
+                val same = PhonemeMapper.expected(activeSurah, spot.ayah)?.wordCount == ws.size
+                val at = if (same) spot.word else (spot.into * ws.size).toInt()
+                ws.getOrNull(at.coerceAtMost(ws.size - 1))?.let { standingKey = keyOf(it) }
             }
-            val lockedHeardAt = heardAtOf["$activeSurah:$lockedAyah"]
-            val aheadHeardAt = heardAtOf["$activeSurah:$ahead"]
-            // The tracker needs no forward-move gate: freshness is its own
-            // guard. `pruneEvidenceFrom` clears the next ayah's position on a
-            // backward move, so a timestamp there can only be newer because
-            // the reciter actually went on to recite it - which is exactly
-            // when the marker must follow, lock or no lock.
-            val aheadHasTracker = aheadHeardAt != null &&
-                (lockedHeardAt == null || aheadHeardAt > lockedHeardAt)
-            // Stale verdicts do not outrank a fresh position. If the reciter's
-            // latest emission is in the locked ayah, the next ayah's verdicts
-            // belong to an earlier pass and must not pull the marker off the
-            // voice.
-            val lockedHeardNow = lockedHeardAt != null &&
-                (aheadHeardAt == null || lockedHeardAt >= aheadHeardAt)
-            val aheadHasEvidence = (aheadHasVerdict || aheadHasTracker) && !lockedHeardNow
-            val pointerAyah = if (aheadHasEvidence) ahead else lockedAyah
-            var currentKey: String? = heardWordOf["$activeSurah:$pointerAyah"]?.let { idx ->
-                verseWords[pointerAyah]?.getOrNull(idx)?.let { keyOf(it) }
-            }
-            if (currentKey == null) {
-                currentKey = if (aheadHasEvidence) null else timedKey
-            }
-            if (currentKey == null) {
-                val ws = verseWords[pointerAyah] ?: emptyList()
-                var seen = false
-                for (w in ws) {
-                    val st = newMap[keyOf(w)] ?: WordStatus.SKIPPED
-                    // Only a real verdict counts as "this word is behind us".
-                    // UNKNOWN is unfinished, so it must stay a candidate for the
-                    // current-word pointer instead of being walked past.
-                    if (st == WordStatus.CORRECT || st == WordStatus.WRONG) seen = true
-                    if (st != WordStatus.CORRECT && seen) {
-                        currentKey = keyOf(w)
-                        break
-                    }
-                }
-            }
-            if (currentKey == null) {
-                // The standing word must never be null while a session is live.
-                //
-                // The loop above walks past a verdict to the following word, so
-                // a fully-spoken ayah - every word CORRECT or WRONG - finds no
-                // word after its last verdict and returned null, taking the
-                // pointer with it. The user reported it as "standingWord
-                // always null": the highlight disappears exactly when the ayah
-                // is finished, which is when they need it most, and the blue
-                // standing word is the only thing that says where they are.
-                //
-                // The fallback is the pointer ayah's own last word: it is a real
-                // word in the ayah being recited, it exists whenever the ayah
-                // does, and being the end of the ayah it matches the state of a
-                // recitation that has just finished it. Never the first word -
-                // that would jump the pointer backwards onto already-judged
-                // material.
-                currentKey = verseWords[pointerAyah]?.lastOrNull()?.let { keyOf(it) }
-            }
+            val currentKey = standingKey
+                ?: verseWords[lockedAyah]?.firstOrNull()?.let { keyOf(it) }
 
             // The page normally follows the lock. The one exception is the last
             // ayah of a surah, where following the lock is a deadlock: handoff
@@ -4654,10 +4293,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 // page forward again. The bar now sits one step below the
                 // handoff's own 0.60 and must hold for three frames, the same
                 // discipline the lock uses.
-                val cand = PhonemeMapper.expected(activeSurah + 1, 1)
-                val candCov = if (cand != null && obs.isNotEmpty()) {
-                    PhonemeMapper.align(obs, cand).coverage
-                } else 0f
+                val candCov = openingCov
                 handoffShowCov = candCov
                 // LATCH, and HOLD. Coverage is noisy frame to frame, so gating
                 // the page on a coverage threshold alone makes it flap: the
@@ -4691,25 +4327,475 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
                 // the surah.
                 handoffShowFrames = 0
             }
-            withContext(Dispatchers.Main) {
-                // Publishes are frame-rate; a diag would drown the tail. Name
-                // only the CHANGES: the walk-back session of 17 October could
-                // not explain from its record why the reader sat on the page
-                // ahead while the lock stood on 106:1, because no page hop was
-                // ever recorded. A diag here names every scope-driven hop the
-                // engine itself makes, so the next record can be argued with.
-                if (pageNumber != page) {
-                    diag("page publish %d → %d (scope=%s:%d)".format(
-                        pageNumber, page, activeSurah, lockedAyah))
-                }
-                pageNumber = page
-                _statusMap.value = newMap
-                _currentKey.value = currentKey
-                _currentPage.value = page
-                _activeVerse.value = lockedAyah
+            // Publishes are frame-rate; a diag would drown the tail. Name
+            // only the CHANGES: the walk-back session of 17 October could
+            // not explain from its record why the reader sat on the page
+            // ahead while the lock stood on 106:1, because no page hop was
+            // ever recorded. A diag here names every scope-driven hop the
+            // engine itself makes, so the next record can be argued with.
+            if (pageNumber != page) {
+                diag("page publish %d → %d (scope=%s:%d)".format(
+                    pageNumber, page, activeSurah, lockedAyah))
             }
-        } catch (_: Exception) {
+            pageNumber = page
+            _statusMap.value = newMap
+            _currentKey.value = currentKey
+            _currentPage.value = page
+            _activeVerse.value = lockedAyah
+        } catch (e: Exception) {
+            // Never silent. A frame that throws loses its verdicts, and an
+            // empty catch here hid the log-trim fault above: the session looked
+            // healthy and simply stopped judging.
+            noteFrameError(e)
         }
+    }
+
+    /**
+     * The first listener's own verdict and any guard that shaped it.
+     *
+     * The guards are [PhonemeMapper.defend]'s, shared with the second
+     * listener's path. The lock and the streak belong to the caller, which
+     * applies them after either listener has settled the word.
+     */
+    private fun heardAlone(
+        al: PhonemeMapper.Alignment, i: Int, key: String,
+        waqfStop: Boolean, optionalFinal: Boolean,
+        qalqalahEnabled: Boolean, unanchored: Boolean,
+    ): PhonemeMapper.Settled {
+        val s = al.statuses.getOrElse(i) { WordStatus.SKIPPED }
+        if (s == WordStatus.UNKNOWN && al.unitsMatched > 0) {
+            // Audio was heard, but phrasing is unclear. This is a note, not
+            // an accusation and not a reason to invent a terminal verdict.
+            addAdvisory(key, AdvisoryKind.LOW_EVIDENCE)
+        }
+        return PhonemeMapper.defend(
+            s, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored,
+        )
+    }
+
+    /**
+     * Put word [i] of ayah [a] to the second listener, when what was heard of it is not
+     * one of the right ways to say it. Null when it is, or when nobody can be asked: then
+     * the recogniser's word stands alone, as in [heardAlone].
+     */
+    private fun secondOpinion(
+        a: Int, i: Int, al: PhonemeMapper.Alignment, key: String, silent: Boolean,
+    ): Witness.Opinion? {
+        if (!witness.present || sessionStatuses[key] == WordStatus.CORRECT) return null
+        val words = PhonemeMapper.plain(activeSurah, a) ?: return null
+        val right = words.getOrNull(i) ?: return null
+        val from = (ayahObsStart["$activeSurah:$a"] ?: return null) - emissionBase
+        if (from < 0) return null
+        fun taken(n: Int) = emissionWord[from + n].let { it != null && it != key }
+        // Beside an ayah's first and last word lie the ayat around it, and this one knows
+        // nothing of them.
+        val first = i == 0
+        val last = i == words.lastIndex
+        fun next(n: Int, count: Int) = last && from + n + count <= emissionLog.size &&
+            PhonemeMapper.opens(emissionLog.subList(from + n, from + n + count), activeSurah, a + 1)
+        fun previous(n: Int) = first && PhonemeMapper.closes(emissionLog[from + n], activeSurah, a - 1)
+        var place = al.heardOf(i, free = { !taken(it) && !next(it, 1) && !previous(it) }) ?: return null
+        // وَلَدَ لَقَدْ: with the dal of the one not heard, that of the other was taken for it.
+        place.sounds.drop(1).firstOrNull { next(it, 3) }?.let { place = place.until(it) }
+        if (place.sounds.any(::taken)) return null
+        val opinion = witness.ask(
+            Witness.Word(
+                key, right, begins = first, ends = last,
+                earlier = (PhonemeMapper.plain(activeSurah, a - 1).orEmpty() + words.take(i)).takeLast(GOES_BACK),
+            ),
+            emissionLog, { emissionAt[it] }, place.from(from), silent,
+        ) ?: return null
+        if (opinion.answer == Witness.Answer.WAIT) return opinion
+        if (opinion.weight == null) return null
+        // An ayah the lock has not reached may still be the one before it, where they
+        // share a phrase: 97:1 and 97:2 both end on لَيْلَةُ ٱلْقَدْرِ. Said right is right in
+        // either; said wrong is only said of the ayah the reciter is known to be in.
+        if (a > lockedAyah && opinion.answer == Witness.Answer.WRONG) {
+            return Witness.Opinion(Witness.Answer.UNSURE, opinion.said, opinion.right, opinion.weight)
+        }
+        opinionOf[key] = opinion
+        return opinion
+    }
+
+    /** The sounds of word [i] have settled it. */
+    private fun claim(key: String, a: Int, i: Int, al: PhonemeMapper.Alignment) {
+        val from = (ayahObsStart["$activeSurah:$a"] ?: return) - emissionBase
+        for (n in al.emitWord.indices) if (al.emitWord[n] == i && from + n in emissionWord.indices) {
+            emissionWord[from + n] = key
+        }
+    }
+
+    /** Put a guard's reason on the word's advisory channel. */
+    private fun advisoryFor(key: String, guard: PhonemeMapper.Guard?) {
+        if (guard == null) return
+        val kind = when (guard) {
+            PhonemeMapper.Guard.WAQF_STOP -> AdvisoryKind.MISSED_RULING_POSSIBLE
+            PhonemeMapper.Guard.OPTIONAL_FINAL -> AdvisoryKind.UNMODELLED_FINAL
+            PhonemeMapper.Guard.MADD_FREE -> AdvisoryKind.MADD_FREE
+            PhonemeMapper.Guard.QALQALAH_FORM -> AdvisoryKind.QALQALAH_FORM
+            PhonemeMapper.Guard.UNANCHORED -> AdvisoryKind.UNANCHORED_AUDIO
+            PhonemeMapper.Guard.ONSET_ONLY -> AdvisoryKind.ONSET_ONLY
+            // The first alignment did not carry a charge. There is no new
+            // verdict kind for that; the note says that evidence is weak.
+            PhonemeMapper.Guard.NO_CHARGE -> AdvisoryKind.LOW_EVIDENCE
+        }
+        addAdvisory(key, kind)
+    }
+
+    /**
+     * Judge every word of the ayat around the lock by what was heard of it, and give the
+     * colours to show. [silent] when nobody is speaking and all that was said is decoded.
+     */
+    private fun judgeWindow(silent: Boolean = false): Map<String, WordStatus> {
+        _activeWindow.value = computeWindow()
+        val window = _activeWindow.value
+        val needWrong = wrongLatchFrames()
+        // Read each preference once per poll, not once per word. These are
+        // in-memory reads; the same facts are supplied to both listeners.
+        val waqfNeverAccuses = ReaderPrefs.waqfNeverAccuses(getApplication())
+        val qalqalahEnabled = ReaderPrefs.qalqalahFormNeverAccuses(getApplication())
+        val unanchoredNeverAccuses = ReaderPrefs.unanchoredNeverAccuses(getApplication())
+        witness.newRound()
+        // The paint map is the SESSION's verdicts, not the current window's.
+        //
+        // It used to be rebuilt from `window` - lockedAyah ± 1 - every poll,
+        // so a word lost its colour the moment the lock advanced past it and
+        // the reader scrolled. The user's report: "they just stay shortly
+        // and on a short scope, which is super telling".
+        //
+        // Seeding from sessionStatuses carries every verdict the reciter has
+        // EARNED forward. sessionStatuses holds exactly those: a word with
+        // no terminal verdict is removed rather than retained, so nothing
+        // not-yet-recited sticks - including ahead of the lock, which is
+        // judged live now and retained the moment a word there earns its
+        // verdict. The loop below re-judges the window every frame; the
+        // retention rule decides what a re-judgment may change, which is
+        // what makes the colour move as the reciter speaks.
+        //
+        // Decision, from the user: "as long as the user is active on the
+        // recitation and he carries on". sessionStatuses is cleared on
+        // loadSurah, jump, anchor and a new recite - which is exactly that.
+        val newMap = LinkedHashMap(sessionStatuses)
+        for (a in window) {
+            val ws = verseWords[a] ?: emptyList()
+            if (ws.isEmpty()) continue
+            val pw = PhonemeMapper.expected(activeSurah, a) ?: continue
+            // THIS ayah's audio, not the lock's slice. Judging a
+            // behind-the-lock ayah against `obs` is what re-aligned its
+            // words against the next ayah's speech and produced SKIPPED
+            // for a word the reciter had said perfectly.
+            var aObs = ayahObs(activeSurah, a)
+            if (pw.wordCount != ws.size) {
+                // The recognition phoneme table segments an ayah into words
+                // on phoneme-pHRASE boundaries and the Mushaf on
+                // orthographic words. Where they disagree - and they disagree
+                // for 4116 of 6236 ayat, 66 % of the Quran - pairing table
+                // word i with Mushaf word i would put a verdict on the WRONG
+                // WORD, which is the exact harm this feature exists to
+                // prevent. So do not judge, and say so.
+                //
+                // This used to `continue`, which dropped the ayah entirely:
+                // no status for any word, so every word rendered UNSTARTED
+                // and the ayah showed no highlight, no colouring and no
+                // sign that anything was wrong. Reported on device as "some
+                // ayat are not masked with colouring ... ayat 7, 8 and 10
+                // from al-Baqarah" - reproducible from any starting page,
+                // because it is a property of the data, not of timing.
+                //
+                // UNKNOWN rather than SKIPPED because both are non-verdicts,
+                // but UNKNOWN reaches the renderer as a non-null status, so
+                // resolveLayer still gives the ayah its RECITATION_AYAH
+                // highlight. The reader sees where the lock is; nothing is
+                // accused.
+                unjudgeableKeys.add("$activeSurah:$a")
+                for (i in ws.indices) {
+                    // Even here the retention rule holds. A word that has
+                    // earned a terminal verdict keeps it, or an ayah the
+                    // word-count mapping cannot judge would blank colours
+                    // it has already earned - "the right shown kept word
+                    // go disappear for a second".
+                    val k = keyOf(ws[i])
+                    val kept = sessionStatuses[k]
+                    newMap[k] = if (kept == WordStatus.CORRECT || kept == WordStatus.WRONG)
+                        kept else WordStatus.UNKNOWN
+                }
+                continue
+            }
+            // Empty window (ahead of the lock, or not yet visited): no
+            // evidence at all, which is UNKNOWN - not an accusation and
+            // not SKIPPED, which paints as a red strike.
+            // null means never visited; empty means visited with no audio
+            // yet. Both are "no verdict", but only the second can be a bug,
+            // so they are kept apart deliberately.
+            var al = if (aObs == null || aObs.isEmpty()) null
+                else PhonemeMapper.judge(aObs, pw)
+            // THE FIRST-WORD GUARD: a trim that unseats the ayah's opening
+            // word must not stand.
+            //
+            // The span-end trim removes the previous ayah's tail from this
+            // window's leading edge. When it removes too much - the recorded
+            // end overshot into this ayah's opening - the DP has nothing of
+            // word 0 to match, and the word is blamed for audio that was
+            // taken away from it. Measured on the user's 16 October
+            // sessions: words blamed on the first unit while their windows
+            // held another ayah's text.
+            //
+            // So when word 0 has zero matched units, judge it again against
+            // the untrimmed window - the validated wide window the 93.4%
+            // measurement covers - and use whichever alignment seats it. The
+            // size gate matters: when no trim applied, the two windows are
+            // identical and re-aligning would only burn a DP per poll for
+            // the ayahs whose first word genuinely has no audio yet. With
+            // it, the fallback fires only where trimmed-out audio exists to
+            // recover.
+            //
+            // The wide window reaches back into the PREVIOUS ayah's own
+            // audio, and the DP will seat this ayah's opening words there
+            // when they fit better than the truth. The comment here used to
+            // deny that this could invent an accusation; the phone's own
+            // sessions of 19 October showed it does.
+            //
+            // Measured over the three build-#249 sessions, with the app's own
+            // alignment re-run over each record (545 recorded verdicts
+            // reproduced, the arrival and span maps reproduced exactly):
+            // in Al-Imran the wide window for 3:118 was 136 symbols of
+            // which 80 (58.8%) were 3:117's own audio, and 40 of those
+            // were charged to 3:118's words 0-9. Four of that session's 16
+            // WRONG verdicts were pure borrow charges.
+            //
+            // A whole-window borrow test was written and measured, and it
+            // was REJECTED: it fired in 621 of 621 guard firings - the
+            // guard can only fire when the trim moved the left edge, which
+            // is exactly when the wide window reaches back - so it turned
+            // the fallback off, and it removed 4 to 6 accusations while
+            // costing 25 sound CORRECT verdicts across the three sessions.
+            //
+            // The wide window therefore stays as it is, and the next shape
+            // to try is the borrow test PER WORD: does the emission
+            // charged to THIS word lie before the previous ayah's recorded
+            // span end? That would keep the 300 opening words the wide
+            // window rescues and drop only the words charged on somebody
+            // else's audio.
+            //
+            // The handoff (`lastAyahObsCoverage`) keeps the trimmed
+            // window: the lock policy does not move on this change. The
+            // fallback belongs to VISITED ayat only. For the ahead ayah
+            // the wide window IS the flash - it reaches back into the
+            // audio of the ayah being recited - so an unseated opening
+            // there stays unseated and the word stays UNKNOWN.
+            // An honest gap beats a borrowed match.
+            if (al != null && ayahArrival["$activeSurah:$a"] != null &&
+                al.wordCoverage.getOrElse(0) { 0f } <= 0f
+            ) {
+                val wideObs = ayahObs(activeSurah, a, allowTrim = false)
+                if (wideObs != null && wideObs.size > (aObs?.size ?: 0)) {
+                    aObs = wideObs
+                    al = PhonemeMapper.judge(wideObs, pw)
+                }
+            }
+            // Remember where THIS ayah's speech ended, so the next ayah's
+            // window can start after it instead of holding its tail at the
+            // boundary. `emitWord` labels every emission the alignment
+            // consumed with the word it was charged to; the last one so
+            // labelled is the end of this ayah's speech. Only ever advances
+            // the NEXT ayah's left edge, so it can remove blamed prefix and
+            // cannot add blame. See ayahObs.
+            if (al != null && aObs != null && ayahArrival["$activeSurah:$a"] != null) {
+                val lastHit = al.emitWord.indices.lastOrNull { al.emitWord[it] >= 0 }
+                if (lastHit != null) {
+                    val spanBase = ayahWindowStartOf(activeSurah, a)
+                    if (spanBase >= 0) {
+                        val end = spanBase + lastHit + 1
+                        val prev = ayahSpanEnd["$activeSurah:$a"]
+                        if (prev == null || end > prev) {
+                            ayahSpanEnd["$activeSurah:$a"] = end
+                        }
+                    }
+                    // The LOCKED ayah also records where its own speech
+                    // ends, measured from the window actually served -
+                    // `emitWord` indices are relative to it, not to the
+                    // raw start. The ahead window uses this as its floor;
+                    // a raw-start origin here would sit short by the trim
+                    // and let the flash back in through the floor itself.
+                    if (a == lockedAyah && lockedObsStart >= 0) {
+                        val key = "$activeSurah:$a"
+                        val end = lockedObsStart + lastHit + 1
+                        if (lockedSpeechEndKey != key || end > lockedSpeechEnd) {
+                            lockedSpeechEndKey = key
+                            lockedSpeechEnd = end
+                        }
+                    }
+                }
+            }
+            if (al == null && aObs != null && ayahArrival["$activeSurah:$a"] != null) {
+                // Visited, yet no usable audio. That is not "the reciter was
+                // quiet" - it is an index that no longer points at anything.
+                // An ayah being recited ahead of the lock has no arrival
+                // yet, and its not-yet-audio is not a stale index.
+                sessionEmptyWindows++
+                sessionNoWindowWords += ws.size
+                for (i in ws.indices) addAdvisory(keyOf(ws[i]), AdvisoryKind.NO_AUDIO_WINDOW)
+            }
+            for (i in ws.indices) {
+                if (al == null) {
+                    // No usable window this poll: no evidence, so no NEW
+                    // verdict - and no ERASURE either. Writing UNKNOWN
+                    // over a retained terminal is what made a green word
+                    // blink off for a poll whenever a window degenerated
+                    // (the live map wins over the reader's record, so the
+                    // blank was what got painted): "the right shown kept
+                    // word go disappear for a second". The seed's value
+                    // stands.
+                    val k = keyOf(ws[i])
+                    val kept = sessionStatuses[k]
+                    newMap[k] = if (kept == WordStatus.CORRECT || kept == WordStatus.WRONG)
+                        kept else WordStatus.UNKNOWN
+                    archiveVerdict(k, WordStatus.UNKNOWN)
+                    continue
+                }
+                val key = keyOf(ws[i])
+                val opinion = secondOpinion(a, i, al, key, silent)
+                val waqfStop = waqfNeverAccuses && isWaqfJunction(key)
+                val optionalFinal = hasOptionalFinal(key)
+                val unanchored = unanchoredNeverAccuses &&
+                    ayahArrival["$activeSurah:${a - 1}"] == null
+                val settled = if (opinion != null) {
+                    PhonemeMapper.settleSecond(
+                        opinion, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored,
+                    )
+                } else {
+                    heardAlone(al, i, key, waqfStop, optionalFinal, qalqalahEnabled, unanchored)
+                }
+                advisoryFor(key, settled.guard)
+                var s = settled.status
+                // Both paths now share the charge bookkeeping, lock and
+                // persistence latch. A second answer can remove a charge or
+                // acquit one, but cannot originate one.
+                if (s == WordStatus.WRONG) {
+                    al.wrongStartFrac.getOrNull(i)?.takeIf { it >= 0f }?.let { wrongStartOf[key] = it }
+                    mistakeShapeOf[key] = MistakeShape(
+                        al.wordSubstituted.getOrElse(i) { 0 },
+                        al.wordMissed.getOrElse(i) { 0 },
+                        al.wordUnitsTotal.getOrElse(i) { 0 },
+                    )
+                }
+                if (s == WordStatus.WRONG && a != lockedAyah) s = WordStatus.SKIPPED
+                if (a == lockedAyah && s == WordStatus.WRONG) {
+                    val streak = (wrongStreak[key] ?: 0) + 1
+                    wrongStreak[key] = streak
+                    if (streak < needWrong) s = WordStatus.SKIPPED
+                } else {
+                    wrongStreak.remove(key)
+                }
+                // Where two can be asked, one alone accuses nobody.
+                if (opinion == null && s == WordStatus.WRONG && witness.present) s = WordStatus.UNKNOWN
+            // Retain a verdict the reciter has already earned.
+            //
+            // Behind the lock, `align` is being asked to score these words
+            // against the NEXT ayah's audio: the ring no longer holds their
+            // units. So SKIPPED there means "the evidence has moved on", not
+            // "the reciter skipped this" - and the old chain deleted the
+            // retained verdict on exactly that reading (the final `else`).
+            // The retention window was therefore precisely the window in
+            // which it was not needed, and it evaporated the moment it was.
+            // Every word of every recited ayah ended SKIPPED: 365 SKIPPED,
+            // 0 CORRECT, 0 WRONG over a 302 s recitation of 2:59-2:76 that
+            // reached 0.933 coverage. Recognition was never the problem.
+            //
+            // CORRECT is final; WRONG is acquitted by a live CORRECT
+            // (ok == total — every unit matched, the strongest evidence
+            // the engine can produce) but not by SKIPPED or UNKNOWN.
+            // Position-independent: behind, on and ahead of the lock.
+            // The locked ayah used to be provisional, with a live SKIPPED or
+            // UNKNOWN deleting the retained verdict on the reasoning that
+            // the ayah could be re-judged while the lock sat on it. But the
+            // painter prefers the engine's live map over the reader's own
+            // record ("the live map first ... never the other way round",
+            // MushafPageView), so every deletion was a green word going grey
+            // again mid-ayah - the "paint and unpaint" reported on the
+            // phone. The acquittal avoids that defect because only CORRECT
+            // - a terminal verdict with proof - can override WRONG.
+            // Ahead of the lock the same rule lets the next ayah colour
+            // while it is being recited (ayahObs serves it) instead of the
+            // batch arriving with the lock move.
+            if (s != sessionStatuses[key] && (s == WordStatus.CORRECT || s == WordStatus.WRONG)) claim(key, a, i, al)
+            val retained = sessionStatuses[key]
+            if (retained == WordStatus.CORRECT) {
+                s = retained
+            } else if (retained == WordStatus.WRONG && s == WordStatus.CORRECT) {
+                sessionStatuses[key] = s
+            } else if (retained == WordStatus.WRONG) {
+                s = retained
+            } else if (s == WordStatus.CORRECT || s == WordStatus.WRONG) {
+                sessionStatuses[key] = s
+            } else {
+                sessionStatuses.remove(key)
+            }
+            if (s == WordStatus.UNKNOWN) {
+                val total = al.wordUnitsTotal.getOrElse(i) { 0 }
+                val substituted = al.wordSubstituted.getOrElse(i) { 0 }
+                val missed = al.wordMissed.getOrElse(i) { 0 }
+                val cov = al.wordCoverage.getOrElse(i) { -1f }
+                val why = when {
+                    substituted > 0 && cov < 1f -> "not-enough-heard"
+                    substituted > 0 -> "no-terminal"
+                    missed > 0 -> "nothing-matched"
+                    total == 0 -> "no-data"
+                    cov >= 1f -> "no-terminal"
+                    else -> "no-evidence"
+                }
+                unknownShapeOf[key] = UnknownShape(
+                    why = why,
+                    coverage = if (total == 0) -1f else cov,
+                    substituted = substituted,
+                    missed = missed,
+                    units = total,
+                    window = aObs?.isNotEmpty() == true,
+                    anchored = ayahArrival["$activeSurah:$a"] != null,
+                    retained = retained != null,
+                )
+            } else {
+                unknownShapeOf.remove(key)
+            }
+            newMap[key] = s
+                // Archive every verdict as it is reached, including SKIPPED.
+                // The paint map will discard most of these within a second;
+                // the record must not, or a clean session reads as an empty
+                // one and a busy one is indistinguishable from a broken one.
+                archiveVerdict(key, s)
+            }
+        }
+        pruneAyahWindows(activeSurah, lockedAyah)
+        // Expire retained verdicts outside lock±2 so the map cannot grow
+        // without bound. Only this map forgets: the record keeps every
+        // verdict and the reader's own earned map covers the ayat the
+        // prune drops.
+        val keep = (lockedAyah - 2)..(lockedAyah + 2)
+        sessionStatuses.keys.removeAll { k ->
+            val v = k.split(":").getOrNull(1)?.toIntOrNull()
+            v == null || v !in keep
+        }
+        for ((k, v) in sessionStatuses) newMap.putIfAbsent(k, v)
+        wrongStreak.keys.removeAll { k -> !k.startsWith("$activeSurah:$lockedAyah:") }
+        // After the verdicts, not before them: the last word is judged when the reader falls
+        // silent, and no poll comes after that to count it. A test waits for its last word.
+        rebuildScopeProgress()
+        return newMap
+    }
+
+    /**
+     * Name a failed frame once per distinct fault, with where it happened.
+     *
+     * Counted in the record as `frameErrors`, because a diag line can roll out
+     * of the ring while the damage it describes stays in the verdicts.
+     */
+    private fun noteFrameError(e: Exception) {
+        frameErrors++
+        val at = e.stackTrace.firstOrNull { it.className.startsWith("com.iqra.quran") }
+        val m = "${e::class.simpleName}: ${e.message ?: "-"} at ${at?.methodName}:${at?.lineNumber}"
+        if (m == lastFrameError) return
+        lastFrameError = m
+        diag("frame error: $m")
     }
 
     /**
@@ -4722,6 +4808,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
      *  session cancelled while preparing left no record at all and a
      *  truncated session was indistinguishable from a complete one.
      */
+    @Synchronized
     fun stopRecite(reason: String = "user stop") {
         // Retire the session even if it never reached the recording state: a
         // session that is still preparing would otherwise carry on and start
@@ -4756,12 +4843,18 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         // Close the WAV BEFORE the final flush: a few more samples can land
         // between the flush and `recorder.stop()` below, and the record's
         // `audioSamples` must equal the WAV's frames exactly.
+        if (sessionRan && _recording.value) hearTheRest()
         stopSessionTee()
         if (sessionRan) runCatching { flushSessionRecord(ended = true, reason = reason) }
         sessionActive = false
         cancelRepeat()
-        SherpaZipformer.closeStream()
+        clearPause()
+        _preparing.value = false
+        ear.closeStream()
         if (!_recording.value) {
+            // Never reached the microphone: its header and empty WAV would sit
+            // in the history as a session in which nothing was recited.
+            if (hadSession) discardSessionFiles()
             resetSessionUi()
             // Only a session that actually existed can be cancelled. A jump
             // with nothing running has nothing to end, and saying otherwise
@@ -4776,12 +4869,34 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         endSession(reason, "recite", endedGen)
     }
 
+    /**
+     * Let the recogniser finish before the session is written.
+     *
+     * It reports a sound only after the half second that follows it, so a reader who ends
+     * right after the last word used to lose the verdict on that word.
+     */
+    private fun hearTheRest() {
+        if (listeningPaused || !ear.hasStream()) return
+        recorder.readSince(fedAbs)?.let { fresh ->
+            fedAbs += fresh.size
+            if (_gateReason.value == "decoding" && fresh.isNotEmpty()) runZipformerFrame(fresh)
+        }
+        runZipformerFrame(FloatArray(ear.lookahead), silent = true)
+    }
+
     // ---- Reference recitation audio (streamed once, then kept) ----
     // Mirrors quran_android's gapless scheme: download.quranicaudio.com/quran/<reciter>/<NNN>.mp3
     // The first listen streams while the file saves in the background (on by
     // default), so every replay after it reads the local copy. The reciter is
     // a Settings choice, not the constant it used to be.
     private var mediaPlayer: MediaPlayer? = null
+    private val playingTurn = com.iqra.quran.audio.AudioTurn(app) { pausePlayback() }
+
+    /** The recitation's turn: a call or another player pauses it, so that nothing
+     *  heard in between is judged. */
+    private val recitingTurn = com.iqra.quran.audio.AudioTurn(app) {
+        if (_recording.value) setPaused(true)
+    }
     private val _playingSurah = MutableStateFlow(-1)
     val playingSurah: StateFlow<Int> = _playingSurah
     private val _playLoading = MutableStateFlow(false)
@@ -4830,6 +4945,8 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
             return
         }
         stopPlayback()
+        if (_recording.value) setPaused(true)
+        playingTurn.take(alone = false)
         _playError.value = null
         val app = getApplication<Application>()
         val reciter = Reciters.byId(AudioPrefs.reciter(app))
@@ -4978,14 +5095,35 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         if (_playLoading.value) return
         try {
             if (_playPaused.value) {
+                if (_recording.value) setPaused(true)
+                playingTurn.take(alone = false)
                 mp.start()
                 _playPaused.value = false
-            } else if (mp.isPlaying) {
-                mp.pause()
+            } else pausePlayback()
+        } catch (_: IllegalStateException) {
+        }
+    }
+
+    /** Pause the reference audio if it is sounding; the place is kept. */
+    private fun pausePlayback() {
+        try {
+            mediaPlayer?.takeIf { it.isPlaying }?.let {
+                it.pause()
                 _playPaused.value = true
             }
         } catch (_: IllegalStateException) {
         }
+    }
+
+    /**
+     * The app is no longer on screen. A recitation in progress is paused.
+     *
+     * Android silences the microphone of an app nobody can see, so the engine
+     * would go on judging silence - and where it does not, it would go on
+     * recording behind a screen the reader has left.
+     */
+    fun leftTheScreen() {
+        if (_recording.value) setPaused(true)
     }
 
     fun seekPlay(ms: Int) {
@@ -5091,6 +5229,7 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
     }
 
     fun stopPlayback() {
+        playingTurn.release()
         playPoll?.cancel()
         playPoll = null
         mediaPlayer?.stop()
@@ -5112,14 +5251,20 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         // Queued lines still flush (shutdown() is not shutdownNow()), then
         // diag() starts counting rejections instead of writing.
         diagIo.shutdown()
-        SherpaZipformer.close()
+        ear.close()
         SherpaVad.close()
         super.onCleared()
     }
 
     companion object {
-        /** Rolling context replayed after a lock move: 1.5s at 16kHz. */
-        private const val TAIL_SAMPLES = 24000
+        /** Audio the level meter and the noise-floor probe look at: 0.5 s. */
+        private const val MIC_LEVEL_SAMPLES = 8000
+
+        /** Sounds after which a stream is changed for a new one: at the next silence, and
+         *  when a reader who never stops has come to the second number, at once. A page of
+         *  the mushaf is about 1,000. */
+        private const val STREAM_LONG = 1000
+        private const val STREAM_TOO_LONG = 4000
 
         /**
          * Session emission log capacity, in symbols.
@@ -5162,11 +5307,10 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
          * Guarded by window_anchor_parity.
          */
         private const val MIN_WINDOW_SYMBOLS = 32
-        /** Consecutive zero-token recoveries before we stop and report failure
-         *  rather than looping a recovery that cannot succeed. */
-        private const val MAX_STARVATION_RECOVERIES = 3
-        // Below this RMS the rolling window is effectively silence -> skip decoding.
-        private const val SILENCE_RMS = 0.0025f
+        /** Samples of voice without one sound reported, after which the recogniser is looked
+         *  at, and how often it is started again before the reader is told. */
+        private const val DEAF_AFTER = 16000 * 8
+        private const val MAX_REVIVALS = 3
         /** Recorder rate. One place, because measureTone derives a filter from it. */
         private const val RECORDER_SAMPLE_RATE = 16000
         /** Where the recitation voice is split into "body" and "articulation". */
@@ -5226,16 +5370,46 @@ fun toggleSelectAyah(surah: Int, ayah: Int) {
         private const val ADVANCE_COVERAGE = 0.60f
         private const val STRONG_COVERAGE = 0.85f
         private const val WEAK_COVERAGE = 0.40f
-        // A repeat pass is armed only once the target's slice falls back to
-        // near silence. Without this, the coverage that completed the previous
-        // pass can still sit in the slice and count the next one instantly.
-        private const val REPEAT_START_COVERAGE = 0.25f
+        /** How much of a repeated ayah's last word must be heard to end a pass. */
+        private const val REPEAT_LAST_WORD = 0.5f
         // How long the lock must be motionless, in a state no gate can leave,
         // before the escape above advances it. Measured deadlock in surah 55 ran
         // ~30 s; 12 s is well clear of that and well above the 3-5 s a healthy
         // lock takes between moves at 100 wpm.
         private const val PINNED_ESCAPE_MS = 12_000L
-        private const val JUMP_COVERAGE = 0.92f
+
+        // Following the voice (see `locateVoice`). 32 sounds are about five
+        // seconds: long enough that an unrelated place explains well under half
+        // of them, short enough to be past the point where the reciter moved. The
+        // recogniser gets about nine sounds in ten, so 0.70 is a poor hearing of
+        // the right place and still far above a good one of the wrong place.
+        // Three frames, like the hand-off: one lucky frame moves nothing.
+        private const val FOLLOW_TAIL = 32
+        /** Enough sounds to say the voice has NOT left an ayah. The first ayah of a
+         *  passage may have no more: 97:1 has twenty, and half of them are 97:2's too. */
+        private const val HERE_MIN = 12
+        private const val FOLLOW_IDENTITY = 0.70f
+        private const val FOLLOW_LEAD = 0.12f
+        private const val FOLLOW_LEAD_FAR = 0.25f
+        private const val FOLLOW_FRAMES = 3
+        private const val FOLLOW_BACK = 6
+        private const val FOLLOW_AHEAD = 14
+
+        /** An ayah passed over counts as recited when this much of it was heard. */
+        private const val PASSED_AYAH_HEARD = 0.50f
+
+        /** Words a reciter may go back to take up the meaning again. */
+        private const val GOES_BACK = 12
+
+        // The standing word uses a shorter tail, so it keeps up with the voice.
+        // It decides nothing, and it looks only around the lock, so it can accept
+        // a rougher match.
+        private const val STAND_TAIL = 14
+        private const val STAND_MIN = 4
+        private const val STAND_IDENTITY = 0.50f
+
+        /** How far back the last ayah and the next surah's opening are read. */
+        private const val OPENING_WINDOW = 700
         private const val BACK_COVERAGE = 0.80f
         private const val HANDOFF_COVERAGE = 0.60f
 

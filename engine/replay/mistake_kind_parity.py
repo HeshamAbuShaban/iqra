@@ -23,9 +23,9 @@ What must hold:
      the counts are a partition, not a re-alignment;
   4. the Kotlin derives the three arrays inside align's own ref-loop (the
      deletion increment inside the `qi < 0` branch), the session captures
-     them only on the WRONG path beside `wu`, clears them with the other
-     per-session maps, the record writer writes them only on WRONG rows, and
-     the reader parses all three;
+     them on the one post-settlement WRONG path shared by both listeners,
+     clears them with the other per-session maps, the record writer writes
+     them only on WRONG rows, and the reader parses all three;
   5. the counting comparator can actually disagree - a function that answers
      all-zeros must fail this check, or the case list proves nothing.
 
@@ -166,16 +166,22 @@ def main() -> int:
             bad.append("the substitution increment is not on the differing "
                        "branch; a matched unit must not count as substituted")
 
-    # ...the session captures them on the WRONG path, beside `wu`...
+    # ...the session captures them on the one WRONG path shared by both
+    # listeners, after settlement and before the lock/streak latch...
     vm = VIEWMODEL.read_text(encoding="utf-8")
     capture = re.search(
         r"if \(s == WordStatus\.WRONG\) \{\s*"
-        r"al\.wrongStartFrac\.getOrNull\(i\)\?\.let \{ wrongStartOf\[key\] = it \}\s*"
-        r"al\.wordSubstituted", vm)
+        r"al\.wrongStartFrac\.getOrNull\(i\)\?\.takeIf \{ it >= 0f \}\?\.let \{ wrongStartOf\[key\] = it \}\s*"
+        r"mistakeShapeOf\[key\] = MistakeShape\(\s*"
+        r"al\.wordSubstituted\.getOrElse\(i\) \{ 0 \},\s*"
+        r"al\.wordMissed\.getOrElse\(i\) \{ 0 \},\s*"
+        r"al\.wordUnitsTotal\.getOrElse\(i\) \{ 0 \}", vm)
     if capture is None:
-        bad.append("the kind capture no longer sits on the WRONG path beside "
-                   "the `wu` capture; the record's kind split would drift from "
-                   "the frame that charged the word")
+        bad.append("the kind capture is not on the shared post-settlement WRONG "
+                   "path; the record's kind split would drift from the frame "
+                   "that charged the word")
+    if "var s = settled.status" not in vm or "PhonemeMapper.settleSecond(" not in vm:
+        bad.append("the kind capture is not shared by the first and second listeners")
     if "mistakeShapeOf.clear()" not in vm:
         bad.append("mistakeShapeOf is never cleared; the next session's report "
                    "would inherit this one's kind split")

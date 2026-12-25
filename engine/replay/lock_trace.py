@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Faithful port of the app's WHOLE lock policy, as a reusable module.
 
+The app before 23 December 2026 began a new stream at each lock move and played the
+last 1.5 s into it. It does not any more; `two_witnesses.py` guards that. What follows
+is about the app as it was, and so are the numbers this file gives.
+
 Why this file exists
 --------------------
 `lock_policy.py` claimed 28/28 but could not fail: it only ever scored

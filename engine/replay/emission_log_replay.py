@@ -5,9 +5,10 @@ WHY THIS IS A SEPARATE TOOL
 ---------------------------
 `word_window_yield.py` measures the lock policy over token DUMPS - clean gold
 audio, no stream resets inside a session. The app is not like that:
-`resetAudioPipeline()` / `resetStream()` run on every lock move and every
-starvation recovery, and sherpa's `getResult()` returns tokens **since the last
-`reset()`**. Two previous fixes passed the dump-based harness and left the screen
+a stream can begin again inside one, and sherpa's `getResult()` returns tokens
+**since the last `reset()`**. Until 23 December 2026 that was at every lock move and
+every starvation recovery, and the fixture is from then. Now it is at a silence, once
+the stream is long. The rule for the log is the same. Two previous fixes passed the dump-based harness and left the screen
 with no colouring at all, because that harness never sees a reset.
 
 So this tool replays the poll-by-poll `(symbols, lock)` the phone actually wrote,
@@ -99,16 +100,22 @@ def run(polls, mode):
 
 
 def main():
-    # The slice is a per-stream cursor like `streamConsumed`. A full pipeline
-    # reset starts a new stream, so leaving the old slice makes the first
-    # frames after a recovery drop every symbol behind the old stream's count.
+    # The lock's evidence starts at an absolute position in the session log. It
+    # was a per-stream cursor once, and every stream reset that forgot to move it
+    # made the next frames drop their symbols. A position in the log cannot go
+    # stale that way - provided the lock really reads the log.
     vm_path = os.path.join(
         ROOT, "android/app/src/main/java/com/iqra/quran/ui/PracticeViewModel.kt")
     vm = open(vm_path, encoding="utf-8").read()
-    m = re.search(r"private fun resetAudioPipeline\(\) \{([\s\S]*?)\n    \}", vm)
-    if not m or "sliceStart = 0" not in m.group(1):
-        print("FAIL: resetAudioPipeline does not reset sliceStart; a recovery "
-              "leaves the per-stream slice past the new stream.")
+    m = re.search(r"private fun lockEvidence\(\): List<String> \{([\s\S]*?)\n    \}", vm)
+    if not m or "sliceFrom.coerceIn(emissionBase, end)" not in m.group(1) \
+            or "emissionLog.subList(from - emissionBase" not in m.group(1):
+        print("FAIL: the lock's evidence is not read from the session log at "
+              "sliceFrom; a stream reset can leave it pointing past the stream.")
+        return 1
+    if "val obs = lockEvidence()" not in vm or "res.symbols.drop(" in vm:
+        print("FAIL: the lock is decided on the current stream's symbols, which "
+              "restart at every reset.")
         return 1
 
     fixture = os.path.join(ROOT, "engine/replay/fixtures/session_frozen_log.json")

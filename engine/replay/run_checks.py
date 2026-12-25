@@ -48,13 +48,14 @@ CHECKS = [
     ("ui_state_parity", "none",
      "every reader remember() keys the navigation values it reads"),
     ("word_alignment_parity", "none",
-     "how many ayat get no word verdict, and that it is not getting worse"),
+     "every word of the mushaf has its own sounds, and its text is the verified one"),
     ("search_parity", "none",
      "search tables match the validated dual-reading behaviour"),
     ("ring_buffer", "none",
      "ring wrap-around, eviction and resync behave as the loop expects"),
     ("session_stream", "none",
-     "every session gets a live native stream; the log cannot claim audio"),
+     "every session gets a live native stream, a failed start leaves nothing behind, "
+     "and a pause ends with its session"),
     # Needs the dumps despite importing cleanly: with no real observations it
     # measures nothing, and a "PASS" over an empty set would be a lie.
     ("word_rule_sweep", "dumps",
@@ -76,7 +77,7 @@ CHECKS = [
     ("advisory_parity", "none",
      "advisories inform, they never accuse: not red, not streaked, not in hide"),
     ("jump_rejudge_parity", "none",
-     "a jump past an ayah re-judges it against its own window, CORRECT-only"),
+     "the ayat a lock move passes over are each judged on their own audio, CORRECT-only"),
     ("pref_consumption", "none",
      "every Settings toggle is consumed beyond the settings UI, and the vibrate "
      "buzz is composed wherever a session records"),
@@ -88,7 +89,8 @@ CHECKS = [
     ("dead_code", "none",
      "nothing in the recognition surface is declared and never referenced"),
     ("honest_numbers", "none",
-     "no data and zero percent stay distinct, and the live list paints one word index"),
+     "no data and zero percent stay distinct, a word not heard is not a mistake, and "
+     "deleting one session deletes one"),
     ("tone_measurement", "none",
      "the crest reads a measured tone, not words-per-minute: judged audio, as a "
      "ratio, one-pole, brightness only"),
@@ -99,7 +101,8 @@ CHECKS = [
      "the speech-admission path nothing else tests: the gate stays an OR, a missing "
      "VAD means no opinion, and a quiet reciter is not gated shut"),
     ("pause_scope_report", "none",
-     "pause is visible, the default scope is non-empty, and a record carries its denominator"),
+     "the live screen says what is true: paused, loading, failed or not hearing; and a "
+     "record carries its denominator"),
     ("unused_imports", "none",
      "no import names a component that is not used - the residue of deleted features"),
     ("device_blame_parity", "none",
@@ -115,10 +118,10 @@ CHECKS = [
      "the ahead ayah is judged against its own audio only, and a dead poll cannot "
      "erase a retained verdict"),
     ("standing_word", "none",
-     "the standing word follows the voice, a repeat pass is credited once, and "
-     "the session clock does not gain the replayed tail"),
+     "the marker and the lock follow the voice, a refrain moves neither, and a "
+     "repeat pass is counted once"),
     ("page_turn_boundary", "none",
-     "a page opens a new surah only when it starts one, not when it holds one"),
+     "a page turn arms the next surah only on the page that opens it"),
     ("doc_check_count", "none",
      "the documents name the same number of checks the gate runs"),
     ("final_vowel_parity", "none",
@@ -135,6 +138,8 @@ CHECKS = [
      "contradiction still accuses"),
     ("selection_parity", "none",
      "long-press selects then extends a range, order kept, tap or chrome ends it"),
+    ("one_voice_parity", "none",
+     "the engine hears one voice, and nothing recited leaves the phone"),
     ("paint_scope_parity", "none",
      "a verdict is permanent for the session, and hide reveals on the verdict"),
     ("reader_ink_parity", "none",
@@ -153,6 +158,9 @@ CHECKS = [
     ("mistake_kind_parity", "none",
      "a WRONG row can say what kind of mistake it charged, from the one "
      "traceback, to the record and the report"),
+    ("two_witnesses", "none",
+     "a red needs both listeners and a certain place, and one thread changes a session "
+     "at a time"),
 ]
 
 # Scripts that need a dump argument rather than running bare.

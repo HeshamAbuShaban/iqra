@@ -22,4 +22,13 @@
     <string name="reader_hint_frozen">مجرى الميكروفون متجمد — أوقف التسميع ثم ابدأه من جديد.</string>
     <string name="reader_hint_gate_silence">تسمع البوابة صمتاً — بوابة %1$s مغلقة، فلا يصل شيء إلى فاكّ الترميز. ارفع صوتك.</string>
     <string name="reader_hint_no_match">لم تطابق أي آية بعد — تلُ الآية المتوقعة بوضوح.</string>
+
+    <!-- Why the engine is not listening. One per PracticeViewModel.EngineHint. -->
+    <string name="hint_files_missing">لا يوجد على هذا الهاتف بعد ما يستمع إليك. افتح الإعدادات ثم إدارة ملفات البيانات.</string>
+    <string name="hint_start_failed">تعذّر تشغيل محرّك الصوت. أعد المحاولة أو أعد تشغيل التطبيق.</string>
+    <string name="hint_mic_denied">يحتاج اقرأ إلى الميكروفون ليسمعك. اسمح به من إعدادات الهاتف لهذا التطبيق.</string>
+    <string name="hint_mic_unavailable">تعذّر فتح الميكروفون. قد يكون تطبيق آخر يستخدمه.</string>
+    <string name="hint_mic_lost">استخدم تطبيق آخر الميكروفون. ما تلوته محفوظ.</string>
+    <string name="hint_decoder_stopped">توقّف محرّك الصوت عن الاستجابة. ما تلوته محفوظ؛ ابدأ من جديد للمتابعة.</string>
+    <string name="hint_word_boxes_missing">مواضع الكلمات غير موجودة على هذا الهاتف بعد، لذلك إخفاء الكلمات متوقف. القراءة والبحث يعملان.</string>
 </resources>

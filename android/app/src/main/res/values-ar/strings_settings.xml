@@ -56,6 +56,26 @@
     <string name="settings_diagnostics_title">تشخيصات التعرّف</string>
     <string name="settings_diagnostics_subtitle">يعرض حالة المحرك في تقرير الجلسة: سلامة نافذة الصوت، ولحظات تعطل فكّ التشفير. الصمت على الشاشة ليس تشخيصاً.</string>
 
+    <!-- ===== VoiceChooser: بماذا يستمع التطبيق ===== -->
+    <string name="voice_title">محرّك الاستماع</string>
+    <string name="voice_subtitle">يسمع تلاوتك على هذا الهاتف ولا يرسل شيئاً إلى أي مكان. وأي تغيير يبدأ من تلاوتك القادمة.</string>
+    <string name="voice_quranlab">Quran-Lab</string>
+    <string name="voice_quranlab_note">المحرّك الذي بُني عليه «اقرأ» وضُبط. توفّر أنت ملفّه: انسخه إلى مجلد Iqra.</string>
+    <string name="voice_tilawa_lite">تلاوة، الصغير</string>
+    <string name="voice_tilawa_lite_note">تنزيله مجاني. يسمع الحروف والحركات كما تنطقها. جديد في «اقرأ»: جُرِّب على تسجيلات، ولم يُجرَّب بعد على هواتف كثيرة.</string>
+    <string name="voice_tilawa_full">تلاوة، الكبير</string>
+    <string name="voice_tilawa_full_note">مثله، وأدقّ قليلاً وأثقل على البطارية.</string>
+    <string name="voice_in_use">قيد الاستعمال</string>
+    <string name="voice_not_here">غير موجود على هذا الهاتف</string>
+    <string name="voice_use">استعمال هذا</string>
+    <string name="voice_remove">حذفه من هذا الهاتف</string>
+    <string name="voice_download">تنزيل · %1$s</string>
+    <string name="voice_progress">%1$s من %2$s</string>
+    <string name="voice_failed">توقّف التنزيل. ما وصل محفوظ، فأعد المحاولة ليُكمل من حيث توقّف.</string>
+    <string name="settings_second_title">سماع الكلمة المشكوك فيها مرتين</string>
+    <string name="settings_second_subtitle">إذا شكّ المحرّك في كلمة سمعها وحدها محرّكٌ صغير ثانٍ، ولا تُلوَّن بالأحمر إلا إذا سمع كلاهما خطأً.</string>
+    <string name="settings_licences">المصادر والتراخيص</string>
+
     <!-- ===== SettingsScreen: الصوت المرجعي ===== -->
     <string name="settings_section_reference_audio">الصوت المرجعي</string>
     <string name="settings_reciter">القارئ</string>
@@ -98,7 +118,7 @@
     <string name="settings_mushaf">المصحف</string>
     <string name="settings_mushaf_value">٦٠٤ صفحة · المدينة</string>
     <string name="settings_ondevice_value">على الجهاز فقط</string>
-    <string name="settings_privacy_note">لا شيء مما تتلوه يترك جهازك. لا حساب، ولا خادم، ولا وصول إلى الشبكة أثناء التشغيل.</string>
+    <string name="settings_privacy_note">لا شيء مما تتلوه يغادر الجهاز: لا إلى خادم ولا إلى نسخة احتياطية سحابية. لا يوجد حساب. تُستخدم الشبكة فقط لتنزيل بيانات التطبيق والتلاوات المرجعية التي تطلب سماعها.</string>
 
     <!-- ===== SettingsScreen: حوار مسح السجل ===== -->
     <string name="settings_clear_history_title">مسح سجل التسميع؟</string>
@@ -110,11 +130,13 @@
 
     <!-- ===== DataSetupScreen ===== -->
     <string name="setup_title">جهِّز مصحفك</string>
-    <string name="setup_subtitle">تُنزَّل صور الصفحات والبيانات مرةً واحدةً وتُحفظ في مجلد مشترك، فتبقى تحديثات التطبيق صغيرة. ونموذج التسميع توفّره أنت، مرةً واحدة.</string>
+    <string name="setup_subtitle">تُنزَّل صور الصفحات والبيانات مرةً واحدةً وتُحفظ في مجلد مشترك، فتبقى تحديثات التطبيق صغيرة. وما يستمع إلى تلاوتك ملفٌّ آخر: توفّره أنت، أو تنزّل واحداً مجانياً من هنا.</string>
     <string name="setup_detail_gated">مطلوب · انسخه إلى %1$s</string>
     <string name="setup_detail_will_download">سيُنزَّل (%1$s)</string>
     <string name="setup_gate_title">ملفٌّ واحد يجب أن توفّره</string>
     <string name="setup_gate_text">نموذج model.int8.onnx محميٌّ من مؤلفيه، فلا يمكن تنزيله تلقائياً. انسخه عبر USB إلى:\n%1$s\nثم اضغط «إعادة الفحص».</string>
+    <string name="setup_free_title">أو نزِّل محرّكاً مجانياً</string>
+    <string name="setup_free_text">محرّك «تلاوة» من Yazin Sai يمكن تنزيله من هنا، ويمكنك تبديل المحرّك لاحقاً من الإعدادات.</string>
     <string name="setup_allow_access">السماح بالوصول إلى المجلد المشترك (اختياري)</string>
     <string name="setup_download_failed">فشل بعض التنزيلات — اضغط «إعادة الفحص»</string>
     <string name="setup_download_missing">تنزيل الملفات الناقصة</string>

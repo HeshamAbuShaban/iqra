@@ -2,20 +2,12 @@ package com.iqra.quran.ml
 
 import android.util.Log
 import com.iqra.quran.data.WordStatus
-import org.json.JSONObject
-import java.io.File
+import java.io.InputStream
 
 /**
- * Maps zipformer phoneme emissions onto mushaf words using the canonical
- * phonemisation table (ordered_quran_phonemes.json: "S:A" ->
- * {"aya_phonemes_list": [...]}). Pure logic, no audio, no Android UI.
- *
- * CRITICAL: the table's `aya_phonemes_list` entries are per-WORD phoneme
- * STRINGS ("بِسمِ"), but the model emits per-PHONEME UNITS ("بِ", "س", "مِ").
- * Comparing them directly yields coverage of exactly 0.00 - no ayah can ever
- * be detected. Every expected word is therefore EXPLODED into the model's own
- * unit inventory (tokens.txt) before alignment, with a unit->word map kept so
- * per-word verdicts still work.
+ * Compares what was heard with the text of the Quran, word by word. Pure logic: no
+ * audio, no Android screens. The text comes from a [SpokenText], written in the sounds
+ * of the model that listens.
  */
 /**
  * Fraction of a word's own units that must be heard before a WRONG verdict is
@@ -170,13 +162,12 @@ private val FINAL_VOWELLESS = "نهمردبةقلسعجثزتفطظشح"
 private val SHORT_VOWELS = charArrayOf('َ', 'ُ', 'ِ', 'ْ')
 
 /**
- * The id for a word-FINAL consonant, ignoring the case vowel on it.
+ * The id for one of these consonants, ignoring the case vowel on it.
  *
  * [canonicalId] applies this to EVERY unit, not only the last one, so the
  * shipped matcher is the GLOBAL-collapse variant: 'نَ' mid-word and bare 'ن'
- * share an id, and a mid-word short vowel can never decide a verdict. 'ن'
- * inside 'مِن' is a different sound from the 'ن' that ends 'مِنْ', which is
- * why the harness rule is position-aware instead - and the two rules were
+ * share an id, and a mid-word short vowel can never decide a verdict. The
+ * harness rule is position-aware instead - and the two rules were
  * measured to disagree on 187 words: the app accuses 489, the harness 566,
  * and making the app position-aware would add 81 accusations on the
  * reference reciter (all marginal, all false on reference audio). See
@@ -201,37 +192,13 @@ private fun canonicalId(u: String): String {
     // which it cannot do reliably, so the same reciter scores wrong more
     // often. It must never be the basis for a verdict - the pref doc says so,
     // and this branch is the only thing that makes the setting real.
-    if (!maddEquivalenceMatching) return u
+    if (!maddEquivalenceMatching) return finalVowelId(u) ?: u
     return when {
         u in ALEF_MADD -> "<madd-alef>"
         u in WAW_MADD -> "<madd-waw>"
         u in YAA_MADD -> "<madd-ya>"
         else -> finalVowelId(u) ?: u
     }
-}
-
-/**
- * The same equivalence, for a unit known to be the LAST of its word.
- *
- * This is a NO-OP in the shipped default: [canonicalId] already applies
- * [finalVowelId] to every unit, so the last unit was rewritten before it got
- * here, and the non-final branch at the call site means exactly the same
- * thing. It is kept because the call site documents the intent, and because
- * a position-aware [canonicalId] - the harness rule, measured but not
- * shipped (docs/STATUS.md, 20 October) - would make it load-bearing again.
- */
-internal fun finalUnitId(u: String): String = finalVowelId(u) ?: canonicalId(u)
-
-/**
- * Look up an emitted symbol that only matches a word-FINAL unit.
- *
- * The emitted side cannot know which units end a word, so this is a fallback
- * consulted only after [canonicalId] missed. It returns -1 when the ayah does not
- * assert that consonant at any word's end, which keeps the substitution intact.
- */
-private fun finalEmissionId(u: String, ids: Map<String, Int>): Int {
-    val fv = finalVowelId(u) ?: return -1
-    return ids[fv] ?: -1
 }
 
 object PhonemeMapper {
@@ -277,125 +244,26 @@ object PhonemeMapper {
         Log.i(TAG, "madd-equivalent matching set to $on")
     }
 
-    @Volatile private var table: Map<String, List<String>>? = null
+    /** The text as the model in use writes it. */
+    @Volatile private var text: SpokenText = TaughtText
+    private val expectedCache = HashMap<Int, Expected>()
 
-    /** Model unit inventory, longest-first for greedy matching. */
-    @Volatile private var unitsByLength: List<String>? = null
-    @Volatile private var unitSet: Set<String>? = null
-    private val expectedCache = HashMap<String, Expected>()
-
-    /**
-     * Word-aligned units per ayah, from `word_aligned_phonemes.json`.
-     *
-     * The canonical table segments an ayah on phoneme-PHRASE boundaries: idgham
-     * across a word boundary, or a waqf mark, merges two Mushaf words into one
-     * entry. The word count is therefore lost by the physics of connected
-     * recitation, and `PracticeViewModel` refuses to judge an ayah whose counts
-     * disagree - which silently left 4,116 of 6,236 ayat (66%) with no colouring
-     * at all. Not a rendering fault: no status reached the renderer.
-     *
-     * This table carries the same model units, attributed to Mushaf words by the
-     * Quran-Lab tajweed dataset (`word_index` per phone, with its own lab's
-     * bijection onto the old 250-unit inventory, stated as aligned across all
-     * 6,236 ayat with 0 mismatches). It is the SAME units, so the flat sequence
-     * the DP runs over is identical for 6,170 of 6,236 ayat and differs by one
-     * unit on the other 66 - a doubled alef present or absent, or a vowel
-     * attached to the neighbouring consonant. Only word ownership moves.
-     */
-    private var wordTable: Map<String, Array<Array<String>>>? = null
-
-    @Volatile private var wordTableLoaded = false
-
-    /**
-     * Idempotent. Kept separate from [ensureTable] so a missing word-aligned
-     * file degrades to the old behaviour rather than failing the engine.
-     */
+    /** Compare with [text] from now on. Between sessions only. False when it cannot be
+     *  read, and then nothing changes. */
     @Synchronized
-    fun ensureWordTable(source: java.io.InputStream): Boolean {
-        if (wordTableLoaded) return wordTable != null
-        wordTableLoaded = true
-        return try {
-            val root = JSONObject(source.bufferedReader().use { it.readText() })
-            val map = HashMap<String, Array<Array<String>>>(7000)
-            val keys = root.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val arr = root.optJSONArray(k) ?: continue
-                val words = Array(arr.length()) { _ -> emptyArray<String>() }
-                for (i in 0 until arr.length()) {
-                    val wa = arr.optJSONArray(i) ?: continue
-                    words[i] = Array(wa.length()) { j -> wa.optString(j) }
-                }
-                map[k] = words
-            }
-            wordTable = map
-            Log.i(TAG, "word-aligned table ready (${map.size} ayat)")
-            true
+    fun use(text: SpokenText, asset: (String) -> InputStream): Boolean {
+        val read = try {
+            text.load(asset)
         } catch (t: Throwable) {
-            Log.w(TAG, "word-aligned table load failed", t)
+            Log.w(TAG, "the text could not be read", t)
             false
         }
-    }
-
-    /** Idempotent; ~5 MB JSON parsed once per process. */
-    fun ensureTable(file: File): Boolean {
-        if (table != null) return true
-        return try {
-            if (!file.exists() || file.length() == 0L) return false
-            val root = JSONObject(file.bufferedReader().use { it.readText() })
-            val map = HashMap<String, List<String>>(7000)
-            val keys = root.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val o = root.optJSONObject(k) ?: continue
-                val arr = o.optJSONArray("aya_phonemes_list") ?: continue
-                val words = ArrayList<String>(arr.length())
-                for (i in 0 until arr.length()) words.add(arr.optString(i))
-                map[k] = words
-            }
-            table = map
-            Log.i(TAG, "phoneme table ready (${map.size} ayat)")
-            true
-        } catch (t: Throwable) {
-            Log.w(TAG, "phoneme table load failed", t)
-            false
+        if (read && this.text !== text) {
+            this.text = text
+            expectedCache.clear()
         }
+        return read
     }
-
-    /**
-     * Load the acoustic model's unit inventory from tokens.txt. Without this
-     * the expected side cannot be expressed in the model's own alphabet.
-     */
-    fun ensureUnits(tokensFile: File): Boolean {
-        if (unitsByLength != null) return true
-        return try {
-            if (!tokensFile.exists() || tokensFile.length() == 0L) return false
-            val set = HashSet<String>(512)
-            tokensFile.bufferedReader().useLines { lines ->
-                for (line in lines) {
-                    val s = line.trimEnd('\n', '\r')
-                    if (s.isEmpty()) continue
-                    val sp = s.lastIndexOf(' ')
-                    if (sp <= 0) continue
-                    val sym = s.substring(0, sp)
-                    if (sym.isNotEmpty()) set.add(sym)
-                }
-            }
-            if (set.isEmpty()) return false
-            unitSet = set
-            // Longest first: units are multi-codepoint and ambiguous if
-            // scanned shortest-first ("ا" vs "اا" vs "اااااا").
-            unitsByLength = set.sortedByDescending { it.length }
-            Log.i(TAG, "model unit inventory ready (${set.size} units)")
-            true
-        } catch (t: Throwable) {
-            Log.w(TAG, "unit inventory load failed", t)
-            false
-        }
-    }
-
-    fun isReady(): Boolean = table != null && unitsByLength != null
-
 
     /**
      * An ayah expressed in the model's own alphabet: the phoneme UNITS to
@@ -406,7 +274,31 @@ object PhonemeMapper {
         val units: List<String>,
         /** units[i] belongs to word unitWord[i]. */
         val unitWord: IntArray,
+        /** Per word, every other right way to say it. Only [judge] looks at these. */
+        val otherWays: List<List<List<String>>> = emptyList(),
     ) {
+        /** Per word its ways, the usual one first. */
+        private val ways: List<List<List<String>>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val usual = List(wordCount) { ArrayList<String>() }
+            for (i in units.indices) usual[unitWord[i]].add(units[i])
+            List(wordCount) { w -> listOf(usual[w]) + otherWays.getOrNull(w).orEmpty() }
+        }
+
+        internal val paths: UnitAligner.Paths by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            UnitAligner.Paths(
+                ways.map { w -> w.map { f -> IntArray(f.size) { idOf(f[it]) } } },
+                ways.map { w -> w.map { f -> IntArray(f.size) { letterOf(f[it]) } } },
+            )
+        }
+
+        internal fun unitAt(column: Int): String =
+            ways[paths.word[column]][paths.way[column]][paths.unit[column]]
+
+        /** Each unit's process-wide id, comparable across ayat. */
+        val textIds: IntArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            IntArray(units.size) { textId(units[it]) }
+        }
+
         @Volatile private var ids: Map<String, Int>? = null
 
         /**
@@ -420,96 +312,55 @@ object PhonemeMapper {
             get() {
                 var m = ids
                 if (m == null) {
-                    m = HashMap<String, Int>(units.size * 2)
-                    // The last unit of a word registers BOTH its bare form and
-                    // the form with a case vowel, so the reciter's `نَ` can find
-                    // the id the table gave the bare `ن`. Registering the extra
-                    // key cannot make a wrong word right: it only lets the DP
-                    // treat two spellings of one final sound as a match, and the
-                    // id is only reachable if this ayah really asserts that
-                    // consonant at the end of a word.
-                    val lastIdx = HashMap<Int, Int>(wordCount)
-                    for (k in unitWord.indices) lastIdx[unitWord[k]] = k
-                    val isFinal = BooleanArray(units.size)
-                    for (k in lastIdx.values) if (k < isFinal.size) isFinal[k] = true
-                    for (i in units.indices) {
-                        val u = units[i]
-                        if (!m.containsKey(canonicalId(u))) m[canonicalId(u)] = m.size
-                        if (isFinal[i]) {
-                            val fv = finalVowelId(u)
-                            if (fv != null && !m.containsKey(fv)) m[fv] = m.size
-                        }
-                    }
+                    m = HashMap(units.size * 2)
+                    for (u in units) m.getOrPut(canonicalId(u)) { m.size }
+                    // After the usual units, so that these keep their ids. A sound that
+                    // only another way has is still no sound of the usual one.
+                    for (w in otherWays) for (f in w) for (u in f) m.getOrPut(canonicalId(u)) { m.size }
                     ids = m
                 }
                 return m
             }
+
+        internal fun idOf(unit: String): Int = symbolIds[canonicalId(unit)] ?: -1
     }
 
-    /** Split a word's phoneme string into model units (greedy longest match). */
-    private fun explode(wordPhonemes: String): List<String> {
-        val ordered = unitsByLength ?: return wordPhonemes.split(" ").filter { it.isNotEmpty() }
-        val out = ArrayList<String>(wordPhonemes.length)
-        var i = 0
-        val n = wordPhonemes.length
-        while (i < n) {
-            var matched = false
-            for (u in ordered) {
-                if (u.length <= n - i && wordPhonemes.regionMatches(i, u, 0, u.length)) {
-                    out.add(u)
-                    i += u.length
-                    matched = true
-                    break
-                }
-            }
-            if (!matched) i++ // codepoint the model does not emit
-        }
-        return out
-    }
-
-    /** Expected units for an ayah, cached. Null if the table has no entry. */
+    /** An ayah as it should be said, cached. Null when the text has no such ayah. */
     @Synchronized
     fun expected(surah: Int, ayah: Int): Expected? {
-        val key = "$surah:$ayah"
-        expectedCache[key]?.let { return it }
-        // Word-aligned first: it carries the same units with Mushaf-correct
-        // ownership. Already exploded, so explode() is skipped entirely.
-        wordTable?.get(key)?.let { wa ->
-            if (wa.isNotEmpty()) {
-                var n = 0
-                for (w in wa) n += w.size
-                if (n > 0) {
-                    val units = ArrayList<String>(n)
-                    val unitWord = ArrayList<Int>(n)
-                    for (wi in wa.indices) {
-                        for (u in wa[wi]) {
-                            units.add(u)
-                            unitWord.add(wi)
-                        }
-                    }
-                    val e = Expected(wa.size, units, unitWord.toIntArray())
-                    if (expectedCache.size > 8000) expectedCache.clear()
-                    expectedCache[key] = e
-                    return e
-                }
-            }
-        }
-        val words = table?.get(key) ?: return null
-        if (words.isEmpty()) return null
-        val units = ArrayList<String>(words.size * 4)
-        val unitWord = ArrayList<Int>(words.size * 4)
-        for (wi in words.indices) {
-            for (u in explode(words[wi])) {
-                units.add(u)
-                unitWord.add(wi)
-            }
-        }
-        if (units.isEmpty()) return null
-        val e = Expected(words.size, units, unitWord.toIntArray())
-        if (expectedCache.size > 8000) expectedCache.clear()
-        expectedCache[key] = e
-        return e
+        val key = surah * 1000 + ayah
+        return expectedCache[key] ?: expected(surah, ayah, text)?.also { expectedCache[key] = it }
     }
+
+    /** The same in [text], whichever model is listening now: to read an old record. */
+    fun expected(surah: Int, ayah: Int, text: SpokenText): Expected? {
+        val words = text.words(surah, ayah) ?: return null
+        val owner = IntArray(words.sumOf { it.size })
+        var at = 0
+        for (w in words.indices) repeat(words[w].size) { owner[at++] = w }
+        if (at == 0) return null
+        return Expected(words.size, words.flatten(), owner, text.otherWays(surah, ayah))
+    }
+
+    /** Sounds heard after a word that show it is over, and that its place is settled. */
+    private const val GONE_ON = 2
+    private const val SETTLED_AFTER = 6
+
+    /** How much of the word beside it must have been heard to vouch for a word's place. */
+    private const val BESIDE_HEARD = 0.75f
+
+    /** Whether [heard] could be the first sounds of an ayah: letter by letter it opens it. */
+    fun opens(heard: List<String>, surah: Int, ayah: Int): Boolean {
+        val units = expected(surah, ayah)?.units ?: return false
+        return heard.size <= units.size && heard.indices.all { letterOf(units[it]) == letterOf(heard[it]) }
+    }
+
+    /** Whether [unit] could be the last sound of an ayah. */
+    fun closes(unit: String, surah: Int, ayah: Int): Boolean =
+        expected(surah, ayah)?.units?.lastOrNull()?.let { letterOf(it) == letterOf(unit) } ?: false
+
+    /** Every right way to say each word of an ayah, in plain letters and vowels. */
+    fun plain(surah: Int, ayah: Int): List<List<String>>? = text.plain(surah, ayah)?.map(::withStops)
 
     data class Alignment(
         val statuses: List<WordStatus>,
@@ -592,11 +443,171 @@ object PhonemeMapper {
          * other substitution is NOT flagged, so blame is not hidden.
          */
         val wrongAtQalqalahForm: BooleanArray = BooleanArray(0),
+        /** Per word, how many of its first and of its last units nothing was heard for. */
+        private val missingAtStart: IntArray = IntArray(0),
+        private val missingAtEnd: IntArray = IntArray(0),
     ) {
+        /** How a neighbour of a word was heard: not right beside it, right beside it, or
+         *  also well enough to know which sounds are whose. */
+        enum class Beside { NO, YES, WHOLE }
+
+        /**
+         * What was heard where a word stands: indices of the sounds.
+         *
+         * [over]: the reciter has gone on from it. [settled]: far enough that its place
+         * will not change any more; while an ayah is being recited, words are seated on
+         * sounds that turn out to be others'. [before] and [after] are its neighbours. An
+         * ayah's first word has none before it, and is well placed where nothing else was
+         * said; [after] is null for the last.
+         */
+        class Place(
+            val sounds: IntRange, val over: Boolean, val settled: Boolean, val before: Beside, val after: Beside?,
+        ) {
+            /** The same place in a list that has [n] sounds before this one. */
+            fun from(n: Int) = Place(sounds.first + n..sounds.last + n, over, settled, before, after)
+
+            /** The same without its last sounds, from [n] on. */
+            fun until(n: Int) = Place(sounds.first until n, over, settled, before, after)
+        }
+
+        /**
+         * Where word [w] was heard. The sounds taken for it, and at an edge where it
+         * lacks one also those beside it that are [free]: something else said in its
+         * place. An empty range when there are none. Null when nothing after the word was
+         * heard either, so it has not been reached.
+         */
+        fun heardOf(w: Int, free: (Int) -> Boolean = { true }): Place? {
+            var first = -1
+            var last = -1
+            var before = -1
+            var after = emitWord.size
+            var later = 0
+            for (i in emitWord.indices) {
+                val owner = emitWord[i]
+                if (owner == w) {
+                    if (first < 0) first = i
+                    last = i
+                } else if (owner in 0 until w) before = i
+                else if (owner > w) {
+                    if (later++ == 0) after = i
+                }
+            }
+            val ends = w == wordUnitsTotal.size - 1
+            if (first < 0) {
+                if (later == 0) return null
+                first = if (before >= 0) before + 1 else after
+                last = after - 1
+            } else {
+                var room = missingAtStart.getOrElse(w) { 0 }
+                while (room-- > 0 && first - 1 > before && free(first - 1)) first--
+                room = missingAtEnd.getOrElse(w) { 0 }
+                while (room-- > 0 && last + 1 < after && free(last + 1)) last++
+            }
+            // Of an ayah's last word what follows is the next ayah's, and no word here
+            // claims it.
+            val gone = emitWord.size - 1 - last
+            val over = if (ends) gone >= GONE_ON else later >= GONE_ON
+            fun beside(n: Int, touches: Boolean) = when {
+                !touches -> Beside.NO
+                wordCoverage[n] >= BESIDE_HEARD -> Beside.WHOLE
+                else -> Beside.YES
+            }
+            return Place(
+                first..last, over,
+                settled = over && gone >= SETTLED_AFTER,
+                before = if (w == 0) (if (first == 0) Beside.WHOLE else Beside.NO)
+                else beside(w - 1, before == first - 1 && emitWord.getOrNull(before) == w - 1 && missingAtEnd[w - 1] == 0),
+                after = if (ends) null
+                else beside(w + 1, after == last + 1 && emitWord.getOrNull(after) == w + 1 && missingAtStart[w + 1] == 0),
+            )
+        }
+
         /** Fraction of this ayah's phonemes the emission accounts for. */
         val coverage: Float
             get() = if (unitsTotal == 0) 0f else unitsMatched.toFloat() / unitsTotal
     }
+
+    /**
+     * The letter behind a unit, whatever its vowel, length or doubling. The small
+     * waw and ya of a long vowel are the letters they stand for.
+     */
+    private fun letterOf(u: String): Int {
+        for (c in u) {
+            if (c == '\u06E5') return '\u0648'.code
+            if (c == '\u06E6') return '\u064A'.code
+            if (c in '\u0621'..'\u063A' || c in '\u0641'..'\u064A') return c.code
+        }
+        return -1 - (u.hashCode() and 0x7FFFFFFF)
+    }
+
+    private val textIdOf = HashMap<String, Int>()
+
+    /** One id space for every ayah. [Expected.symbolIds] is per ayah, so it
+     *  cannot compare what was heard with several ayat at once. */
+    private fun textId(u: String): Int = synchronized(textIdOf) {
+        textIdOf.getOrPut(canonicalId(u)) { textIdOf.size }
+    }
+
+    /**
+     * Where the last sounds heard sit in the text.
+     *
+     * [identity] is the share of them the text explains, [lead] how much better
+     * that place is than any other: a phrase the passage repeats has no lead.
+     */
+    class Place(
+        val ayah: Int,
+        /** Zero-based word within the ayah. */
+        val word: Int,
+        /** How far into the ayah, 0..1. */
+        val into: Float,
+        val identity: Float,
+        val lead: Float,
+    )
+
+    /** Find the reciter in ayat [from]..[to] of [surah]. Null without evidence. */
+    fun locate(tail: List<String>, surah: Int, from: Int, to: Int): Place? {
+        if (tail.isEmpty()) return null
+        val ayat = (from..to).mapNotNull { a -> expected(surah, a)?.let { a to it } }
+        val size = ayat.sumOf { it.second.units.size }
+        if (size == 0) return null
+        val text = IntArray(size)
+        var at = 0
+        for ((_, e) in ayat) {
+            e.textIds.copyInto(text, at)
+            at += e.textIds.size
+        }
+        val cost = UnitAligner.locate(IntArray(tail.size) { textId(tail[it]) }, text)
+        var best = 1
+        for (j in 1..size) if (cost[j] < cost[best]) best = j
+        // The neighbouring positions are the same place, a sound early or late.
+        var rival = tail.size
+        for (j in 1..size) {
+            if (kotlin.math.abs(j - best) > tail.size / 2 && cost[j] < rival) rival = cost[j]
+        }
+        var start = 0
+        for ((a, e) in ayat) {
+            if (best <= start + e.units.size) {
+                val unit = best - start - 1
+                return Place(
+                    a, e.unitWord[unit], (unit + 1f) / e.units.size,
+                    1f - cost[best] / tail.size.toFloat(),
+                    (rival - cost[best]) / tail.size.toFloat(),
+                )
+            }
+            start += e.units.size
+        }
+        return null
+    }
+
+    /** Units as the ids of [expected]; -1 where the ayah has no such unit. */
+    private fun ids(units: List<String>, expected: Expected) = IntArray(units.size) { expected.idOf(units[it]) }
+
+    /**
+     * How many of [emitted]'s symbols it took to say [expected] as far as it
+     * was said; 0 when none of it was heard. See [UnitAligner.endOf].
+     */
+    fun heardThrough(emitted: List<String>, expected: Expected): Int =
+        UnitAligner.endOf(ids(emitted, expected), ids(expected.units, expected))
 
     /**
      * Unit-level edit DP of emitted phonemes against an ayah's expected units.
@@ -609,55 +620,60 @@ object PhonemeMapper {
         emitted: List<String>,
         expected: Expected,
         probs: FloatArray? = null,
+    ): Alignment = align(emitted, expected, probs, forVerdict = false)
+
+    /**
+     * The alignment a VERDICT is read from.
+     *
+     * Same flags, same rules as [align], but each word is seated where it was
+     * said - see [UnitAligner.seat]. [align] stays as it is for the lock, whose
+     * thresholds were measured on its coverage.
+     */
+    fun judge(emitted: List<String>, expected: Expected): Alignment =
+        align(emitted, expected, null, forVerdict = true)
+
+    private fun align(
+        emitted: List<String>,
+        expected: Expected,
+        probs: FloatArray?,
+        forVerdict: Boolean,
     ): Alignment {
         val m = expected.wordCount
-        val flat = expected.units
-        val wordOf = expected.unitWord
         val n = emitted.size
-        val len = flat.size
-        if (len == 0 || n == 0) {
+        if (expected.units.isEmpty() || n == 0) {
             return Alignment(
-                if (len == 0) List(m) { WordStatus.SKIPPED } else emptyList(),
+                if (expected.units.isEmpty()) List(m) { WordStatus.SKIPPED } else emptyList(),
                 IntArray(n) { -1 },
                 FloatArray(m) { -1f },
-                0, len,
+                0, expected.units.size,
             )
         }
-        // Units are interned to ints once per ayah, so the hot loop compares
-        // ints instead of Arabic strings. Value-identical: an emitted symbol
-        // outside this ayah's vocabulary becomes -1, which can never equal a ref
-        // id (every expected unit is in the map by construction), so it stays a
-        // substitution exactly as the string compare was.
-        val ids = expected.symbolIds
-        // The LAST unit of each word is matched through the final-vowel rule.
-        // Everywhere else uses the plain canonical id, because a vowel inside a
-        // word is load-bearing: the 'ن' in 'مِن' is not the 'ن' that ends 'مِنْ'.
-        val isFinal = BooleanArray(len)
-        val lastOfWord = HashMap<Int, Int>(expected.wordCount)
-        for (k in flat.indices) lastOfWord[wordOf[k]] = k
-        for (k in lastOfWord.values) isFinal[k] = true
-        val ref = IntArray(len) {
-            val u = flat[it]
-            ids[if (isFinal[it]) finalUnitId(u) else canonicalId(u)] ?: -1
-        }
-        // No safe-call: `emitted` is a List<String>, so element access is
-        // non-null and the `?.let` plus the trailing `?: -1` on the line this
-        // replaces could never fire. The reference side above does it right.
-        //
-        // An emitted symbol is matched through the final-vowel rule only when
-        // the DP can tell it belongs to a word-final position. It cannot, until
-        // the alignment has run - so instead the query side interns BOTH forms
-        // of a consonant that can end a word, and the reference side is the
-        // narrower of the two. That is sound because `symbolIds` is built from
-        // the reference side: a bare `ن` only gets an id here if the ayah
-        // actually asserts one.
-        val qry = IntArray(n) { ids[canonicalId(emitted[it])] ?: finalEmissionId(emitted[it], ids) }
+        // Units are interned to ints once per ayah, so the hot loop compares ints
+        // instead of Arabic strings. A sound the ayah does not have becomes -1,
+        // which never equals an expected id, so it stays a substitution.
+        val qry = ids(emitted, expected)
 
         // The traceback itself lives in UnitAligner so CI can execute it on the
         // JVM. Everything below is DERIVED from that one path, so the flags, the
         // word map and the coverage cannot drift from the alignment that
         // produced them - there is only one traceback in the codebase.
-        val refToQuery = UnitAligner.refToQuery(qry, ref)
+        val flat: List<String>
+        val wordOf: IntArray
+        val refToQuery: IntArray
+        if (forVerdict) {
+            // A verdict compares each word with the way it was said.
+            val paths = expected.paths
+            val seats = UnitAligner.seat(qry, IntArray(n) { letterOf(emitted[it]) }, paths)
+            flat = seats.columns.map(expected::unitAt)
+            wordOf = IntArray(flat.size) { paths.word[seats.columns[it]] }
+            refToQuery = seats.sounds
+        } else {
+            flat = expected.units
+            wordOf = expected.unitWord
+            refToQuery = UnitAligner.refToQuery(qry, ids(flat, expected))
+        }
+        val ref = ids(flat, expected)
+        val len = flat.size
 
         val matched = BooleanArray(len)
         val wrong = BooleanArray(len)
@@ -823,6 +839,15 @@ object PhonemeMapper {
             when {
                 total == 0 -> WordStatus.SKIPPED
                 ok == total -> WordStatus.CORRECT
+                // The ayah's very last sound. The voice fades on it at a stop,
+                // the recogniser often misses it, and a reciter who carries on
+                // into the next ayah lawfully says it another way - the table
+                // holds only the stop. A last word otherwise heard whole, with
+                // nothing contradicting it, is not held back by that one sound.
+                // The old alignment let these pass by accident, finding the
+                // missing sound somewhere in the next ayah.
+                forVerdict && wi == m - 1 && total >= 3 && ok == total - 1 &&
+                    refToQuery[len - 1] < 0 -> WordStatus.CORRECT
                 // Barely covered AND contradicted is a different claim from bare
                 // coverage, and this used to conflate them.
                 //
@@ -877,31 +902,158 @@ object PhonemeMapper {
                 if (cnt[wi] > 0) wordProb[wi] = sum[wi] / cnt[wi]
             }
         }
+        val missingAtStart = IntArray(m)
+        val missingAtEnd = IntArray(m)
+        val begun = BooleanArray(m)
+        for (k in flat.indices) {
+            val w = wordOf[k]
+            if (refToQuery[k] >= 0) { begun[w] = true; missingAtEnd[w] = 0 }
+            else { if (!begun[w]) missingAtStart[w]++; missingAtEnd[w]++ }
+        }
         return Alignment(
             statuses, emitWord, wordProb, unitsMatched, len, wordHeard,
             wrongAtWordStart, wrongAtWordEnd, wrongStartFrac, wrongAtMadd,
             wordSubstituted, wordMissed, wordUnitsTotal, wrongAtQalqalahForm,
+            missingAtStart, missingAtEnd,
         )
     }
 
-    /** Word holding the most recent emission within [recencySec] of now. */
-    fun timedWord(
-        emitWord: IntArray,
-        timestamps: FloatArray,
-        audioSec: Float,
-        recencySec: Float = 2.5f,
-    ): Int? {
-        if (emitWord.isEmpty() || timestamps.isEmpty()) return null
-        var best = -1
-        var bestTs = -1f
-        val lim = minOf(emitWord.size, timestamps.size)
-        for (k in 0 until lim) {
-            if (emitWord[k] >= 0 && timestamps[k] >= bestTs) {
-                bestTs = timestamps[k]
-                best = emitWord[k]
-            }
+    /**
+     * How much of a word must have been heard before its answer may be called
+     * right: most of the word came through and the rest was misheard, but a
+     * word of which little was heard may still hold a slip nobody noticed.
+     * Read by [settleSecond].
+     */
+    const val HEARD_ENOUGH = 0.50f
+
+    /**
+     * A guard that takes blame away from a red verdict. The session turns each
+     * one into the advisory note on the word; none of them ever adds blame.
+     * Shared by BOTH listeners' paths so the guards cannot drift apart.
+     */
+    enum class Guard {
+        /** Stopped at a marked waqf junction, where stopping is a second legal reading. */
+        WAQF_STOP,
+        /** The mismatch sits on a final letter the register does not require to be sounded. */
+        OPTIONAL_FINAL,
+        /** The word's first contradiction is on a free-choice madd. */
+        MADD_FREE,
+        /** Every contradiction is a marked qalqalah answered by its plain form. */
+        QALQALAH_FORM,
+        /** The window's leading audio is unattributable (no arrival anchors it). */
+        UNANCHORED,
+        /** The only contradiction is the word's opening unit; the rest matched. */
+        ONSET_ONLY,
+        /**
+         * The first alignment carries no charge of its own: its own scoring
+         * would not call this word wrong, so the second listener alone may not
+         * either (#406). A mention is not a guard; this one is.
+         */
+        NO_CHARGE,
+    }
+
+    /** What an answer became, and the guard that shaped it, if any. */
+    data class Settled(val status: WordStatus, val guard: Guard?)
+
+    /**
+     * The guards that may take a charge away, for either listener's answer.
+     *
+     * [status] arrives red or not; everything here can do is return UNKNOWN
+     * with the reason, never the other way: blame removed, never added. The
+     * facts only a session knows - a pref, a waqf mark, an arrival - are
+     * passed in, so this stays a pure function of the alignment and those
+     * facts and can be tested without a device.
+     *
+     * - Waqf stop at a marked junction: stopping is a second legal reading,
+     *   and the expected table encodes only the join. When the mismatch sits
+     *   at the next word's first unit, "stopped on the mark" and "read it
+     *   wrongly" are the same observation (measured: the 17 October circling
+     *   experiment and the waqf builds before it).
+     * - Optional final: the table asserts a sound the reciter is free not to
+     *   make; measured on the user's own 6 July sessions, 5 of 16 WRONG
+     *   verdicts sat on exactly these words. Narrow on purpose: the mismatch
+     *   must be at the word's LAST unit.
+     * - Free-choice madd: the register lists several legal lengths at ~19% of
+     *   madd sites and the table asserts one; a different legal realisation
+     *   is charged on a sound the engine cannot represent.
+     * - Qalqalah form: every contradiction is a charged unit whose expectation
+     *   is a MARKED qalqalah unit (U+0687) answered by the same letter body
+     *   without the mark. Measured: 59 of 2,115 corpus charges removed, zero
+     *   added.
+     * - Unanchored window: an ayah whose previous ayah has no arrival has no
+     *   anchor, so its leading audio is unattributable. Measured twice: the
+     *   circling experiment charged 106:1:1 against 107's audio; the page-602
+     *   walk charged 106:1:1 at wu=1000 with the mismatch at the LAST unit,
+     *   so a guard requiring wrongAtWordStart would not have fired.
+     * - Onset only: the word's first sound is weak, clipped or carried over
+     *   from the previous word. On 67:15:9 three sessions charged the onset
+     *   with three different heard tokens while six of seven units matched
+     *   every time, and the reciter confirmed the word was said correctly. A
+     *   second substitution or a missed unit in the same word is not this
+     *   class.
+     */
+    fun defend(
+        status: WordStatus, al: Alignment, i: Int,
+        waqfStop: Boolean, optionalFinal: Boolean,
+        qalqalahEnabled: Boolean, unanchored: Boolean,
+    ): Settled {
+        if (status != WordStatus.WRONG) return Settled(status, null)
+        if (waqfStop && al.wrongAtWordStart.getOrElse(i) { false }) {
+            return Settled(WordStatus.UNKNOWN, Guard.WAQF_STOP)
         }
-        if (best < 0 || bestTs < 0) return null
-        return if (audioSec - bestTs <= recencySec) best else null
+        if (optionalFinal && al.wrongAtWordEnd.getOrElse(i) { false }) {
+            return Settled(WordStatus.UNKNOWN, Guard.OPTIONAL_FINAL)
+        }
+        if (al.wrongAtMadd.getOrElse(i) { false }) {
+            return Settled(WordStatus.UNKNOWN, Guard.MADD_FREE)
+        }
+        if (qalqalahEnabled && al.wrongAtQalqalahForm.getOrElse(i) { false }) {
+            return Settled(WordStatus.UNKNOWN, Guard.QALQALAH_FORM)
+        }
+        if (unanchored) {
+            return Settled(WordStatus.UNKNOWN, Guard.UNANCHORED)
+        }
+        if (al.wrongAtWordStart.getOrElse(i) { false } &&
+            al.wordSubstituted.getOrElse(i) { 0 } == 1 &&
+            al.wordMissed.getOrElse(i) { 0 } == 0
+        ) {
+            return Settled(WordStatus.UNKNOWN, Guard.ONSET_ONLY)
+        }
+        return Settled(status, null)
+    }
+
+    /**
+     * What the SECOND listener's answer may become for word [i].
+     *
+     * The listener confirms or refutes the first alignment; it may never
+     * originate a charge the first alignment's own scoring does not carry.
+     * #406 (67:16:2 and 67:22:6, user's device report): a word the first
+     * listener could not accuse - its status is not WRONG - turned red here,
+     * and every guard in [defend] was skipped. A red now needs BOTH: the
+     * first alignment already accusing, and no guard taking it away.
+     */
+    fun settleSecond(
+        o: Witness.Opinion, al: Alignment, i: Int,
+        waqfStop: Boolean, optionalFinal: Boolean,
+        qalqalahEnabled: Boolean, unanchored: Boolean,
+    ): Settled = when (o.answer) {
+        // An answer that is no answer decides nothing.
+        Witness.Answer.WAIT, Witness.Answer.UNSURE -> Settled(WordStatus.UNKNOWN, null)
+        // Most of the word came through and the rest was misheard. A word of
+        // which little was heard may still hold a slip nobody noticed.
+        Witness.Answer.RIGHT -> Settled(
+            if (al.wordCoverage.getOrElse(i) { 0f } >= HEARD_ENOUGH) WordStatus.CORRECT else WordStatus.UNKNOWN,
+            null,
+        )
+        Witness.Answer.WRONG -> when {
+            // Nothing said: no verdict, and no charge to weigh.
+            o.said.isEmpty() -> Settled(WordStatus.SKIPPED, null)
+            // #406: the first alignment does not accuse this word, so a
+            // second listener alone may not either. 67:16:2 differs only on
+            // an advisory unit; 67:22:6 falls through to the onset guard.
+            al.statuses.getOrElse(i) { WordStatus.SKIPPED } != WordStatus.WRONG ->
+                Settled(WordStatus.UNKNOWN, Guard.NO_CHARGE)
+            else -> defend(WordStatus.WRONG, al, i, waqfStop, optionalFinal, qalqalahEnabled, unanchored)
+        }
     }
 }

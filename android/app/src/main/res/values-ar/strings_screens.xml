@@ -5,6 +5,8 @@
     <string name="home_cd_last_read">العودة إلى آخر قراءة</string>
     <string name="home_cd_practice">سجل تدريبك</string>
     <string name="home_cd_settings">الإعدادات</string>
+    <string name="home_no_voice">لا يستطيع «اقرأ» أن يسمعك بعد. انقر لاختيار محرّك الاستماع.</string>
+    <string name="home_voice_coming">يجري تنزيل محرّك الاستماع: %1$s من %2$s.</string>
     <string name="home_search_hint">ابحث عن سورة، أو عن كلمة من آية</string>
     <string name="home_cd_clear">مسح</string>
     <string name="home_section_surahs">السور</string>
@@ -101,7 +103,8 @@
     <string name="plan_age">منذ %1$s يوماً</string>
     <string name="plan_today">اليوم</string>
     <string name="studio_coverage_hint">كل مربع سورة. الأغمق يعني كلمات أكثر حُكم عليها، لا درجة أعلى. انقر مربعاً لترى وضوحه وجلساته.</string>
-    <string name="plan_hint">الترتيب = الأخطاء × (١ + لوغاريتم عمر آخر خطأ). الخطأ الطازج لا يتقدّم؛ القديم يصعد.</string>
+    <string name="plan_hint">الترتيب = الأخطاء × (١ + لوغاريتم أيام آخر خطأ)، ويُنصَّف بتلاوة سليمة بعده. تلاوتان سليمتان تُخرجان الآية من القائمة.</string>
+    <string name="plan_practise">تدرّب</string>
     <string name="practice_show_all">أظهر %1$s أخرى</string>
     <string name="practice_show_less">أقل</string>
     <string name="studio_clarity">الوضوح</string>
@@ -204,7 +207,9 @@
     <string name="live_stay">إبقاء</string>
     <string name="live_ayah_one">آية واحدة</string>
     <string name="live_ayah_n">%1$d آيات</string>
-    <string name="live_state_listening">يستمع</string>
+    <string name="live_state_preparing">جارٍ التحضير…</string>
+    <string name="live_try_again">أعد المحاولة</string>
+    <string name="live_open_setup">الإعداد</string>
     <string name="live_state_tap">انقر الضوء للبدء</string>
     <string name="live_state_quiet">لا أسمعك</string>
     <string name="live_state_go">تفضّل</string>
@@ -251,6 +256,7 @@
     <string name="console_heard_meta">وحدة في سجل الجلسة: %1$d · الأساس %2$d · الأحدث عند %3$d م.ث</string>
     <string name="console_reading_title">التلاوة، وبقعها</string>
     <string name="console_no_session">لا تسميع جارٍ</string>
+    <string name="console_record_loading">يُقرأ سجلّ الجلسة…</string>
     <string name="console_spot_waqf">موضع وقف</string>
     <string name="console_spot_final">نهاية غير مسموعة</string>
     <string name="console_spot_low">دليل رقيق</string>

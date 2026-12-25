@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """How many words actually get a verdict, with the window rule the app uses.
 
+The app before 23 December 2026 began a new stream at each lock move and played the
+last 1.5 s into it. It does not any more; `two_witnesses.py` guards that. What follows
+is about the app as it was, and so are the numbers this file gives.
+
 NOT IN THE CI GATE - it replays real corpus audio through the DP and takes
 minutes. Run it by hand after touching the evidence window, the emission log, the
 lock thresholds or the verdict rules. `evidence_window_parity.py` is the fast

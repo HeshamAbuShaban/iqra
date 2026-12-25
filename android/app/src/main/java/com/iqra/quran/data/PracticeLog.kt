@@ -183,8 +183,8 @@ object PracticeLog {
          * is why every reader of it must use `getOrNull(4)`.
          */
         val perAyah: Map<String, IntArray>,
-        /** "surah:ayah:word" -> [times missed, session startedAt]. Misses ONLY - see parseRecord. */
-        val hardWords: Map<String, LongArray>,
+        /** The "surah:ayah:word" keys that ended WRONG, in the record's order. */
+        val missed: List<String>,
         /**
          * The session's own audio, when the record names it (build 260 on): a
          * WAV beside the record in filesDir/sessions/. `audioStartMs` is the
@@ -205,6 +205,8 @@ object PracticeLog {
          * never carries it.
          */
         val emissions: List<String> = emptyList(),
+        /** Which model heard them; see `VoiceModel`. Empty before models had names. */
+        val model: String = "",
         val emMs: List<Long> = emptyList(),
         /** Engine advisories from this session - things the engine noticed but would not decide. */
         val advisories: List<AdvisoryNote> = emptyList(),
@@ -251,6 +253,9 @@ object PracticeLog {
         val key: String, val st: String, val wu: Int? = null, val wt: Int? = null,
         val wa: Int? = null,
         val wsub: Int? = null, val wmiss: Int? = null, val wunits: Int? = null,
+        /** What was heard of it and the right form it was weighed against, in plain
+         *  sounds, when a second listener was asked about the word. */
+        val heard: String? = null, val right: String? = null,
     )
 
     /**
@@ -403,7 +408,14 @@ object PracticeLog {
     }
 
     /** A word you keep getting wrong, with enough context to act on it. */
-    data class HardWord(val key: String, val misses: Int, val lastAt: Long) {
+    data class HardWord(
+        val key: String,
+        /** Sessions that ended with it wrong. A word merely not heard is not a miss. */
+        val misses: Int,
+        val lastAt: Long,
+        /** Sessions since the last miss that ended with it right. */
+        val cleanSince: Int = 0,
+    ) {
         val surah: Int get() = key.substringBefore(':').toIntOrNull() ?: 0
         val ayah: Int get() = key.split(":").getOrNull(1)?.toIntOrNull() ?: 0
         val wordInAyah: Int get() = key.split(":").getOrNull(2)?.toIntOrNull() ?: 0
@@ -455,81 +467,28 @@ object PracticeLog {
 
     // ---- the durable aggregate -------------------------------------------
 
+    /**
+     * The history: one [SessionShare] per record, by file name.
+     *
+     * [earlier] is what a version 1 file had added up for sessions it no longer
+     * knew by name. It cannot be taken apart, only kept.
+     */
     private class Agg {
-        var sessions = 0
-        var correct = 0L
-        var wrong = 0L
-        var skipped = 0L
-        var unknown = 0L
-        /** Distinct "surah:ayah" reached, summed over distinct records. */
-        var ayat = 0L
-        val surahs = HashMap<Int, IntArray>()      // correct, wrong, skipped, unknown, sessions
-        val hard = HashMap<String, LongArray>()    // misses, lastAt
-        val days = TreeSetSet()
-        val recent = ArrayList<String>()           // record names, newest first
-
-        /**
-         * name -> [flushedAt, correct, wrong, skipped, unknown, ayatCount].
-         *
-         * The engine re-writes a record every ~25 s while a session runs, so the
-         * same file legitimately changes underneath us and gets folded again. The
-         * previous version recorded only the timestamp and then ADDED the new
-         * counts on top of the old ones, so a ten-minute session inflated its own
-         * totals ~24 times. A re-fold has to be able to take the old contribution
-         * back out, which means storing it.
-         */
-        val folded = HashMap<String, LongArray>()
-
-        /** name -> that record's hard-word counts, so a re-fold can be undone too. */
-        val foldedHard = HashMap<String, Map<String, Long>>()
-
-        /** name -> that record's letter contribution, undone on re-fold the same way. */
-        val foldedLetters = HashMap<String, Long>()
-        var letters = 0L
-
-        /** name -> that record's completed-ayat contribution, undone on re-fold. */
-        val foldedAyatDone = HashMap<String, Long>()
-        var ayatDone = 0L
-
-        /**
-         * name -> that record's per-surah contribution.
-         *
-         * The undo block below took back sessions, correct, wrong, skipped,
-         * unknown, ayat and hard - everything except [surahs]. Since the engine
-         * rewrites a record every ~25 s, a ten-minute session folded into
-         * `surahs` roughly twenty-four times while the headline numbers
-         * survived the undo. The screen then read "322 CORRECT" above a By-surah
-         * row claiming thousands. A part of the record the undo cannot reach is
-         * a number nobody can trust, so it is stored and subtracted like the
-         * rest.
-         */
-        val foldedSurahs = HashMap<String, Map<Int, LongArray>>()
-
-        /**
-         * record name -> one point on the practice timeline.
-         *
-         * `[dayKey, accuracy*1000, wpm, judged, wrong, durationSec, surah, ayat]`.
-         *
-         * This exists because every chart with a time axis was impossible before it.
-         * `Agg` held lifetime totals and a set of days, so "has my accuracy gone up"
-         * had no data behind it, and `Record.wpm` only exists for the handful of
-         * files that survive pruning - which is why the surface showed one number
-         * with no trend and no comparison. Keyed by record name, so re-folding a
-         * session replaces its point instead of appending a second one, and a
-         * trend line stays a line.
-         */
-        val series = HashMap<String, LongArray>()
+        val shares = LinkedHashMap<String, SessionShare>()
+        var earlier = Earlier()
     }
 
-    /** A sorted set of Long day keys, without pulling in java.util.TreeSet ceremony. */
-    private class TreeSetSet : Iterable<Long> {
-        private val m = HashMap<Long, Boolean>()
-        fun add(k: Long) { m[k] = true }
-        override fun iterator(): Iterator<Long> = m.keys.iterator()
-        fun sorted(): List<Long> = m.keys.sorted()
-        val size: Int get() = m.size
-        fun replaceWith(list: List<Long>) { m.clear(); list.forEach { m[it] = true } }
-    }
+    private class Earlier(
+        val sessions: Int = 0,
+        val correct: Long = 0L,
+        val wrong: Long = 0L,
+        val skipped: Long = 0L,
+        val unknown: Long = 0L,
+        val ayat: Long = 0L,
+        /** surah -> correct, wrong, skipped, unknown, sessions. */
+        val surahs: Map<Int, IntArray> = emptyMap(),
+        val days: List<Long> = emptyList(),
+    )
 
     // ---- live path (unchanged behaviour, kept on purpose) ----------------
 
@@ -631,104 +590,24 @@ object PracticeLog {
         var added = 0
         // Oldest first, so a partial fold is still a prefix rather than a hole.
         files.sortedBy { it.name }.forEach { f ->
-            val seen = agg.folded[f.name]
             val flushed = f.lastModified()
-            if (seen != null && seen.size >= 1 && seen[0] >= flushed) return@forEach
+            val have = agg.shares[f.name]
+            // Re-fold a share that predates the per-ayah counts: the record is
+            // still on the phone, so its counts can still be read once. A
+            // share whose record was pruned stays as it is - unverifiable,
+            // never guessed.
+            if (have != null && have.flushedAt >= flushed && have.perAyah != null) return@forEach
             val r = try { parseRecord(f.name, f.readText()) } catch (e: Exception) {
                 Log.w(TAG, "unreadable session record ${f.name}", e); null
             }
             if (r == null) return@forEach
 
-            // A re-fold REPLACES this record's contribution. The engine re-writes
-            // the file every ~25 s, so without taking the old numbers back out a
-            // ten-minute session counted itself roughly twenty-four times - and
-            // `Agg.sessions`, which is what the "N sessions" tile reads, inflated
-            // once per flush of any session that was ever resumed.
-            agg.folded[f.name]?.let { prev ->
-                if (prev.size >= 6) {
-                    agg.sessions--
-                    agg.correct -= prev[1]; agg.wrong -= prev[2]
-                    agg.skipped -= prev[3]; agg.unknown -= prev[4]
-                    agg.ayat -= prev[5]
-                    agg.foldedHard[f.name]?.forEach { (k, n) ->
-                        val h = agg.hard[k]
-                        if (h != null) {
-                            h[0] = (h[0] - n).coerceAtLeast(0L)
-                            if (h[0] == 0L) agg.hard.remove(k)
-                        }
-                    }
-                    agg.foldedLetters[f.name]?.let { prevL ->
-                        agg.letters = (agg.letters - prevL).coerceAtLeast(0L)
-                    }
-                    agg.foldedLetters.remove(f.name)
-                    agg.foldedAyatDone[f.name]?.let { prevA ->
-                        agg.ayatDone = (agg.ayatDone - prevA).coerceAtLeast(0L)
-                    }
-                    agg.foldedAyatDone.remove(f.name)
-                    agg.foldedHard.remove(f.name)
-                    agg.foldedSurahs.remove(f.name)?.forEach { (s, a) ->
-                        val acc = agg.surahs[s]
-                        if (acc != null) {
-                            acc[0] = (acc[0] - a[0]).coerceAtLeast(0L).toInt()
-                            acc[1] = (acc[1] - a[1]).coerceAtLeast(0L).toInt()
-                            acc[2] = (acc[2] - a[2]).coerceAtLeast(0L).toInt()
-                            acc[3] = (acc[3] - a[3]).coerceAtLeast(0L).toInt()
-                            acc[4] = (acc[4] - 1L).coerceAtLeast(0L).toInt()
-                            if (acc.sum() == 0) agg.surahs.remove(s)
-                        }
-                    }
-                }
-            }
-            agg.folded[f.name] = longArrayOf(
-                flushed, r.correct.toLong(), r.wrong.toLong(), r.skipped.toLong(),
-                r.unknown.toLong(), r.perAyah.size.toLong(),
-            )
-
-            agg.recent.remove(f.name)
-            agg.sessions++
-            agg.correct += r.correct; agg.wrong += r.wrong
-            agg.skipped += r.skipped; agg.unknown += r.unknown
-            agg.ayat += r.perAyah.size
-            agg.days.add(r.dayKey)
-            r.perSurah.forEach { (s, a) ->
-                val acc = agg.surahs.getOrPut(s) { IntArray(5) }
-                acc[0] += a[0]; acc[1] += a[1]; acc[2] += a[2]; acc[3] += a[3]; acc[4]++
-            }
-            val mine = HashMap<String, Long>()
-            r.hardWords.forEach { (k, v) ->
-                val h = agg.hard.getOrPut(k) { LongArray(2) }
-                h[0] += v[0].toLong(); h[1] = maxOf(h[1], v[1])
-                mine[k] = v[0].toLong()
-            }
-            agg.foldedHard[f.name] = mine
-            agg.letters += r.letters ?: 0L
-            agg.foldedLetters[f.name] = r.letters ?: 0L
-            agg.ayatDone += (r.ayatDone?.toLong() ?: 0L)
-            agg.foldedAyatDone[f.name] = (r.ayatDone ?: 0).toLong()
-            agg.foldedSurahs[f.name] = HashMap<Int, LongArray>().also { m ->
-                r.perSurah.forEach { (s, a) ->
-                    m[s] = longArrayOf(
-                        a[0].toLong(), a[1].toLong(), a[2].toLong(), a[3].toLong(),
-                    )
-                }
-            }
-            val dur = r.durationSec ?: 0
-            // Both 0% and "nothing judged" used to encode as 0, and the decoder
-            // could not tell them apart, so a genuinely failed session vanished
-            // from the trend and from the "up/down on your previous session"
-            // comparison. This file states that "no data yet" and "zero
-            // percent" are different claims, so the encoding does too: 0 means
-            // zero percent, -1 means nothing was judged.
-            val acc = r.accuracy
-            agg.series[f.name] = longArrayOf(
-                r.dayKey,
-                if (acc == null) -1L else (acc * 1000f).toLong().coerceIn(0L, 1000L),
-                (r.wpm * 10f).toLong().coerceIn(0L, 2000L),
-                r.judged.toLong(), r.wrong.toLong(),
-                dur.toLong(), r.surahStart.toLong(), r.perAyah.size.toLong(),
-            )
-            agg.recent.add(0, f.name)
-            while (agg.recent.size > 40) agg.recent.removeAt(agg.recent.size - 1)
+            // The engine rewrites a record every ~25 s, so the same name comes
+            // back with more in it. Its share is replaced whole.
+            agg.shares.remove(f.name)
+            val missedBefore = HashSet<String>()
+            agg.shares.values.forEach { missedBefore.addAll(it.missed) }
+            agg.shares[f.name] = shareOf(r, flushed, missedBefore)
             added++
         }
         if (added > 0) saveAgg(ctx, agg)
@@ -736,6 +615,36 @@ object PracticeLog {
     }
 
     /** Tolerant parse: every field optional, because the schema has moved on. */
+    /** What [r] adds to the history. [missedBefore] are words any session missed. */
+    private fun shareOf(r: Record, flushedAt: Long, missedBefore: Set<String>): SessionShare {
+        val ayatOf = HashMap<Int, MutableList<Int>>()
+        r.perAyah.keys.forEach { k ->
+            val surah = k.substringBefore(':').toIntOrNull() ?: return@forEach
+            val ayah = k.substringAfter(':').toIntOrNull() ?: return@forEach
+            ayatOf.getOrPut(surah) { ArrayList() }.add(ayah)
+        }
+        return SessionShare(
+            flushedAt = flushedAt,
+            startedAt = r.startedAt,
+            dayKey = r.dayKey,
+            correct = r.correct, wrong = r.wrong, skipped = r.skipped, unknown = r.unknown,
+            ayat = r.perAyah.size,
+            letters = r.letters ?: 0L,
+            ayatDone = r.ayatDone ?: 0,
+            wpm = r.wpm,
+            durationSec = r.durationSec ?: 0,
+            surah = r.surahStart,
+            surahs = r.perSurah.mapValues { (_, v) -> v.copyOf(4) },
+            reached = ayatOf.mapValues { (_, v) -> PracticeShares.runs(v) },
+            missed = r.missed,
+            recovered = r.wordRows
+                .filter { it.st == "CORRECT" && it.key in missedBefore }.map { it.key },
+            // Four slots, like surahs: the record's fifth (the ayah's own word
+            // count) is the session's denominator, not the share's business.
+            perAyah = r.perAyah.mapValues { (_, v) -> v.copyOf(4) },
+        )
+    }
+
     private fun parseRecord(name: String, body: String): Record? {
         val o = JSONObject(body)
         val c = o.optJSONObject("counters") ?: JSONObject()
@@ -745,7 +654,6 @@ object PracticeLog {
         // is weak. Collapsing to four session totals throws away the only part of
         // this that a person can act on.
         val perAyah = LinkedHashMap<String, IntArray>()
-        val hard = LinkedHashMap<String, LongArray>()
         var correct = 0; var wrong = 0; var skipped = 0; var unknown = 0
         val ah = o.optJSONArray("ayahStatus")
         if (ah != null) {
@@ -768,38 +676,21 @@ object PracticeLog {
                 correct += cc; wrong += ww; skipped += ss; unknown += uu
             }
         }
-        // Misses only, and that has to be decided here rather than assumed.
+        // Every row is kept, and what counts as a miss is read off the status.
         //
-        // Until commit cf9a2bb the engine filtered this array to WRONG/UNKNOWN
-        // before writing it, so a "hardest words" list could be built from
-        // everything present. cf9a2bb moved the verdicts into a session archive
-        // that records EVERY verdict including CORRECT - correctly, because the
-        // paint map it replaced is pruned to lock +/- 2 and cannot be the record.
-        //
-        // The filter did not move with it. So the old `if (st != "WRONG") bump = 1`
-        // started counting every correctly recited word as a miss, and a flawless
-        // recitation produced a "hardest words" list headed by words the user got
-        // right, each drawn with red error pips downstream. The set is now derived
-        // from the status, and CORRECT/SKIPPED are excluded because neither is a
-        // mistake: one is success, the other is the model declining to judge.
+        // This has been wrong in both directions. The writer once sent only
+        // WRONG and UNKNOWN rows; when it began to send them all, a flawless
+        // recitation produced a list of "hardest words" headed by the ones said
+        // right. Then UNKNOWN counted as half a miss, so words the engine had not
+        // heard were listed, in red, as words that slipped. Only WRONG is a miss.
         val rows = ArrayList<Record.WordRow>()
         val ws = o.optJSONArray("words")
         if (ws != null) {
-            val startedAt = o.optLong("startedAt", 0L)
             for (i in 0 until ws.length()) {
                 val w = ws.optJSONObject(i) ?: continue
                 val k = w.optString("key")
                 if (k.isEmpty()) continue
                 val st = w.optString("st")
-                val weight = when (st) {
-                    "WRONG" -> 2L
-                    "UNKNOWN" -> 1L
-                    else -> 0L
-                }
-                if (weight > 0L) {
-                    val cur = hard.getOrPut(k) { LongArray(2) }
-                    cur[0] += weight; cur[1] = startedAt
-                }
                 // Every row is kept, whatever its status - the population the
                 // report's log walks through. wu/wt are optional by design:
                 // records written before the capture carry neither, and a
@@ -814,6 +705,8 @@ object PracticeLog {
                         wsub = if (w.has("wsub")) w.optInt("wsub") else null,
                         wmiss = if (w.has("wmiss")) w.optInt("wmiss") else null,
                         wunits = if (w.has("wunits")) w.optInt("wunits") else null,
+                        heard = if (w.has("hd")) w.optString("hd") else null,
+                        right = if (w.has("rt")) w.optString("rt") else null,
                     )
                 )
             }
@@ -838,10 +731,12 @@ object PracticeLog {
             frames = o.optJSONArray("frames")?.length() ?: 0,
             correct = correct, wrong = wrong, skipped = skipped, unknown = unknown,
             judgedWords = c.optInt("judgedWords", 0),
-            perSurah = per, perAyah = perAyah, hardWords = hard,
+            perSurah = per, perAyah = perAyah,
+            missed = rows.filter { it.st == "WRONG" }.map { it.key },
             audioFile = o.optString("audioFile", "").ifEmpty { null },
             audioStartMs = o.optLong("audioStartMs", 0L),
             audioSamples = o.optLong("audioSamples", 0L),
+            model = o.optString("model"),
             emissions = run {
                 val arr = o.optJSONArray("emissions") ?: org.json.JSONArray()
                 List(arr.length()) { i -> arr.optString(i) }
@@ -873,116 +768,181 @@ object PracticeLog {
     }
 
     private fun loadAgg(ctx: Context): Agg {
-        val a = Agg()
         val f = File(ctx.filesDir, AGG)
-        if (!f.isFile) return a
+        if (!f.isFile) return Agg()
         return try {
             val o = JSONObject(f.readText())
-            a.sessions = o.optInt("n", 0)
-            a.correct = o.optLong("c", 0); a.wrong = o.optLong("w", 0)
-            a.skipped = o.optLong("k", 0); a.unknown = o.optLong("u", 0)
-            a.ayat = o.optLong("a", 0)
-            o.optJSONObject("surahs")?.let { so ->
-                so.keys().forEach { key ->
-                    so.optJSONArray(key)?.let { arr ->
-                        a.surahs[key.toIntOrNull() ?: 0] = IntArray(5) { arr.optInt(it, 0) }
+            if (o.optInt("v", 1) < 2) fromVersion1(o) else Agg().also { a ->
+                o.optJSONObject("shares")?.let { so ->
+                    so.keys().asSequence().sorted().forEach { name ->
+                        so.optJSONObject(name)?.let { a.shares[name] = shareFrom(it) }
                     }
                 }
-            }
-            o.optJSONObject("hard")?.let { ho ->
-                ho.keys().forEach { key ->
-                    ho.optJSONArray(key)?.let { arr ->
-                        a.hard[key] = LongArray(2) { arr.optLong(it, 0L) }
-                    }
+                o.optJSONObject("earlier")?.let { e ->
+                    a.earlier = Earlier(
+                        sessions = e.optInt("n"),
+                        correct = e.optLong("c"), wrong = e.optLong("w"),
+                        skipped = e.optLong("k"), unknown = e.optLong("u"),
+                        ayat = e.optLong("a"),
+                        surahs = intsByKey(e.optJSONObject("surahs")),
+                        days = longs(e.optJSONArray("days")),
+                    )
                 }
             }
-            o.optJSONArray("days")?.let { da ->
-                for (i in 0 until da.length()) da.optLong(i).let { if (it > 0) a.days.add(it) }
-            }
-            o.optJSONArray("recent")?.let { ra ->
-                for (i in 0 until ra.length()) ra.optString(i).let { if (it.isNotEmpty()) a.recent.add(it) }
-            }
-            // `folded` was name -> flushedAt before the re-fold fix. Read both
-            // shapes; a name with only a timestamp has no stored contribution, so
-            // the totals already in this file are kept and the next fold of that
-            // name is treated as its first.
-            o.optJSONObject("folded")?.let { fo ->
-                fo.keys().forEach { key ->
-                    when (val v = fo.opt(key)) {
-                        is Long -> a.folded[key] = LongArray(6).also { it[0] = v }
-                        is Int -> a.folded[key] = LongArray(6).also { it[0] = v.toLong() }
-                        else -> {}
-                    }
-                    fo.optJSONArray(key)?.let { arr ->
-                        a.folded[key] = LongArray(6) { arr.optLong(it, 0L) }
-                    }
-                }
-            }
-            o.optJSONObject("series")?.let { so ->
-                so.keys().forEach { key ->
-                    so.optJSONArray(key)?.let { arr ->
-                        a.series[key] = LongArray(arr.length()) { arr.optLong(it, 0L) }
-                    }
-                }
-            }
-            o.optJSONObject("foldedHard")?.let { fo ->
-                fo.keys().forEach { key ->
-                    fo.optJSONObject(key)?.let { inner ->
-                        val m = HashMap<String, Long>()
-                        inner.keys().forEach { w -> m[w] = inner.optLong(w, 0L) }
-                        a.foldedHard[key] = m
-                    }
-                }
-            }
-            o.optJSONObject("foldedSurahs")?.let { fo ->
-                fo.keys().forEach { key ->
-                    fo.optJSONObject(key)?.let { inner ->
-                        val m = HashMap<Int, LongArray>()
-                        inner.keys().forEach { s ->
-                            m[s.toInt()] = LongArray(4) { inner.optJSONArray(s)?.optLong(it, 0L) ?: 0L }
-                        }
-                        a.foldedSurahs[key] = m
-                    }
-                }
-            }
-            a
         } catch (e: Exception) {
             Log.w(TAG, "aggregate unreadable, rebuilding from records", e)
             Agg()
         }
     }
 
+    private fun shareFrom(o: JSONObject): SessionShare {
+        val c = longs(o.optJSONArray("c"))
+        fun at(i: Int) = c.getOrElse(i) { 0L }
+        return SessionShare(
+            flushedAt = o.optLong("f"),
+            startedAt = o.optLong("t"),
+            dayKey = o.optLong("d"),
+            correct = at(0).toInt(), wrong = at(1).toInt(),
+            skipped = at(2).toInt(), unknown = at(3).toInt(),
+            ayat = at(4).toInt(), letters = at(5), ayatDone = at(6).toInt(),
+            wpm = at(7) / 10.0, durationSec = at(8).toInt(), surah = at(9).toInt(),
+            surahs = intsByKey(o.optJSONObject("s")).mapValues { (_, v) -> v.copyOf(4) },
+            reached = intsByKey(o.optJSONObject("r")),
+            missed = strings(o.optJSONArray("m")),
+            recovered = strings(o.optJSONArray("g")),
+            // Absent is null - the share predates the field and must stay
+            // unverifiable; an empty object is an empty map and is known.
+            perAyah = o.optJSONObject("p")?.let { intsByAyahKey(it) },
+        )
+    }
+
+    /** "surah:ayah" -> counts, as [saveAgg] writes them. */
+    private fun intsByAyahKey(o: JSONObject): Map<String, IntArray> {
+        val out = HashMap<String, IntArray>()
+        o.keys().forEach { k ->
+            val a = o.optJSONArray(k) ?: return@forEach
+            out[k] = IntArray(a.length()) { a.optInt(it) }
+        }
+        return out
+    }
+
+    /**
+     * A version 1 file: running totals, with some of what each session added.
+     *
+     * What it can say per session becomes that session's share. Its misses can be
+     * told apart exactly: a session listed a word once, with weight 2 for WRONG
+     * and 1 for UNKNOWN, and only the first was ever a mistake. Whatever the
+     * totals hold beyond those sessions is kept as [Earlier]: a history that
+     * shrinks on an update reads as a loss, and would be one.
+     *
+     * Records still on the phone are read again, because version 1 did not keep
+     * which ayat they reached: their shares are marked as never read.
+     */
+    private fun fromVersion1(o: JSONObject): Agg {
+        val a = Agg()
+        val folded = o.optJSONObject("folded") ?: JSONObject()
+        val hard = o.optJSONObject("foldedHard") ?: JSONObject()
+        val surahs = o.optJSONObject("foldedSurahs") ?: JSONObject()
+        val series = o.optJSONObject("series") ?: JSONObject()
+        folded.keys().asSequence().sorted().forEach { name ->
+            // A bare timestamp has no figures of its own; they are in the totals.
+            val v = folded.optJSONArray(name)?.let { longs(it) } ?: return@forEach
+            val p = longs(series.optJSONArray(name))
+            a.shares[name] = SessionShare(
+                flushedAt = 0L,
+                // "s-<started>-<surah>-#<build>.json"
+                startedAt = name.split("-").getOrNull(1)?.toLongOrNull() ?: 0L,
+                dayKey = p.getOrElse(0) { 0L },
+                correct = v.getOrElse(1) { 0L }.toInt(), wrong = v.getOrElse(2) { 0L }.toInt(),
+                skipped = v.getOrElse(3) { 0L }.toInt(), unknown = v.getOrElse(4) { 0L }.toInt(),
+                ayat = v.getOrElse(5) { 0L }.toInt(),
+                letters = 0L, ayatDone = 0,
+                wpm = p.getOrElse(2) { 0L } / 10.0,
+                durationSec = p.getOrElse(5) { 0L }.toInt(),
+                surah = p.getOrElse(6) { 0L }.toInt(),
+                surahs = intsByKey(surahs.optJSONObject(name)).mapValues { (_, x) -> x.copyOf(4) },
+                reached = emptyMap(),
+                missed = hard.optJSONObject(name)?.let { h ->
+                    h.keys().asSequence().filter { h.optLong(it) >= 2L }.toList()
+                }.orEmpty(),
+                recovered = emptyList(),
+            )
+        }
+        val known = a.shares.values
+        val bySurah = PracticeShares.bySurah(known)
+        val sessionsOf = HashMap<Int, Int>()
+        known.forEach { sh -> sh.surahs.keys.forEach { sessionsOf[it] = (sessionsOf[it] ?: 0) + 1 } }
+        val days = known.map { it.dayKey }.toHashSet()
+        fun rest(total: Long, part: Long) = (total - part).coerceAtLeast(0L)
+        a.earlier = Earlier(
+            sessions = rest(o.optLong("n"), known.size.toLong()).toInt(),
+            correct = rest(o.optLong("c"), known.sumOf { it.correct.toLong() }),
+            wrong = rest(o.optLong("w"), known.sumOf { it.wrong.toLong() }),
+            skipped = rest(o.optLong("k"), known.sumOf { it.skipped.toLong() }),
+            unknown = rest(o.optLong("u"), known.sumOf { it.unknown.toLong() }),
+            ayat = rest(o.optLong("a"), known.sumOf { it.ayat.toLong() }),
+            surahs = intsByKey(o.optJSONObject("surahs")).mapValues { (n, v) ->
+                val part = bySurah[n]
+                IntArray(5) { i ->
+                    val mine = if (i == 4) sessionsOf[n] ?: 0 else part?.get(i) ?: 0
+                    (v.getOrElse(i) { 0 } - mine).coerceAtLeast(0)
+                }
+            }.filterValues { it.any { x -> x > 0 } },
+            days = longs(o.optJSONArray("days")).filter { it > 0L && it !in days },
+        )
+        return a
+    }
+
+    private fun longs(a: JSONArray?): List<Long> =
+        if (a == null) emptyList() else List(a.length()) { a.optLong(it) }
+
+    private fun strings(a: JSONArray?): List<String> =
+        if (a == null) emptyList() else List(a.length()) { a.optString(it) }
+
+    private fun intsByKey(o: JSONObject?): Map<Int, IntArray> {
+        val out = HashMap<Int, IntArray>()
+        o?.keys()?.forEach { k ->
+            val a = o.optJSONArray(k) ?: return@forEach
+            out[k.toIntOrNull() ?: return@forEach] = IntArray(a.length()) { a.optInt(it) }
+        }
+        return out
+    }
+
+    private fun byKey(m: Map<Int, IntArray>) = JSONObject().apply {
+        m.forEach { (k, v) -> put("$k", JSONArray(v.toList())) }
+    }
+
     private fun saveAgg(ctx: Context, a: Agg) {
         try {
             val o = JSONObject()
-            o.put("v", 1); o.put("n", a.sessions)
-            o.put("c", a.correct); o.put("w", a.wrong)
-            o.put("k", a.skipped); o.put("u", a.unknown); o.put("a", a.ayat)
-            o.put("surahs", JSONObject().apply {
-                a.surahs.forEach { (k, v) -> put("$k", JSONArray(v.toList())) }
-            })
-            o.put("hard", JSONObject().apply {
-                a.hard.forEach { (k, v) -> put(k, JSONArray(v.toList())) }
-            })
-            o.put("days", JSONArray().apply { a.days.sorted().forEach { put(it) } })
-            o.put("recent", JSONArray().apply { a.recent.forEach { put(it) } })
-            o.put("folded", JSONObject().apply {
-                a.folded.forEach { (k, v) -> put(k, JSONArray(v.toList())) }
-            })
-            o.put("foldedHard", JSONObject().apply {
-                a.foldedHard.forEach { (k, m) ->
-                    put(k, JSONObject().apply { m.forEach { (w, n) -> put(w, n) } })
-                }
-            })
-            o.put("foldedSurahs", JSONObject().apply {
-                a.foldedSurahs.forEach { (k, m) ->
-                    put(k, JSONObject().apply {
-                        m.forEach { (s, v) -> put("$s", JSONArray(v.toList())) }
+            o.put("v", 2)
+            o.put("shares", JSONObject().apply {
+                a.shares.forEach { (name, s) ->
+                    put(name, JSONObject().apply {
+                        put("f", s.flushedAt); put("t", s.startedAt); put("d", s.dayKey)
+                        put("c", JSONArray(listOf(
+                            s.correct, s.wrong, s.skipped, s.unknown, s.ayat, s.letters,
+                            s.ayatDone, (s.wpm * 10).toLong(), s.durationSec, s.surah,
+                        )))
+                        put("s", byKey(s.surahs)); put("r", byKey(s.reached))
+                        put("m", JSONArray(s.missed)); put("g", JSONArray(s.recovered))
+                        // Only when the fold knew the counts: a null written
+                        // as an empty object would read as "known empty" and
+                        // stop [ingest] from ever re-folding the record that
+                        // could repair it.
+                        s.perAyah?.let { pa ->
+                            put("p", JSONObject().apply {
+                                pa.forEach { (k, v) -> put(k, JSONArray(v.toList())) }
+                            })
+                        }
                     })
                 }
             })
-            o.put("series", JSONObject().apply {
-                a.series.forEach { (k, v) -> put(k, JSONArray(v.toList())) }
+            val e = a.earlier
+            o.put("earlier", JSONObject().apply {
+                put("n", e.sessions); put("c", e.correct); put("w", e.wrong)
+                put("k", e.skipped); put("u", e.unknown); put("a", e.ayat)
+                put("surahs", byKey(e.surahs)); put("days", JSONArray(e.days))
             })
             val dest = File(ctx.filesDir, AGG)
             val tmp = File(ctx.filesDir, AGG + ".tmp")
@@ -1023,13 +983,14 @@ object PracticeLog {
     } catch (e: Exception) { null }
 
     /**
-     * Delete one session - its record, the audio that belongs to it, and its
-     * folded contribution. The aggregate cache is dropped so the next
-     * [summarise] re-folds what remains; a cache that kept the deleted
-     * session's counts would have the screen reporting a session that no
-     * longer exists, which is the same lie as a counter that survives a
-     * browse. Returns false when nothing was deleted, so the caller can say
-     * so rather than claim a success it did not have.
+     * Delete one session: its record, the audio that belongs to it, and its share
+     * of the history - and nothing else.
+     *
+     * This used to drop the whole aggregate and let the next [summarise] rebuild
+     * it from the records left on the phone. Only the newest are kept there, so
+     * deleting one session deleted every older one from the totals, the streak
+     * and the words to work on. Returns false when nothing was deleted, so the
+     * caller can say so rather than claim a success it did not have.
      */
     fun deleteSession(ctx: Context, name: String): Boolean {
         val dir = File(ctx.filesDir, SESSIONS)
@@ -1039,13 +1000,38 @@ object PracticeLog {
         val tmp = File(dir, "$name.tmp")
         val had = f.isFile
         val ok = runCatching {
+            // Read before the record goes: a session never folded has no share.
+            ingest(ctx)
             if (f.isFile) f.delete()
             if (audio.isFile) audio.delete()
             if (tmp.isFile) tmp.delete()
-            File(ctx.filesDir, AGG).delete()
-            File(ctx.filesDir, "$AGG.tmp").delete()
+            val agg = loadAgg(ctx)
+            val gone = agg.shares.remove(name)
+            if (gone != null) {
+                saveAgg(ctx, agg)
+                forgetLive(ctx, gone, agg.shares.values)
+            }
         }.isSuccess
         return ok && had
+    }
+
+    /**
+     * Drop the live rows only [gone] stood behind.
+     *
+     * A live row is one surah on one day, kept in case the engine's record was
+     * never written. While records cover it, it is not counted; with the last of
+     * them deleted it would be, and the session would be back in the totals.
+     */
+    private fun forgetLive(ctx: Context, gone: SessionShare, left: Collection<SessionShare>) {
+        val surahs = gone.surahs.keys + gone.surah
+        val still = left.filter { it.dayKey == gone.dayKey }.flatMap { it.surahs.keys + it.surah }.toSet()
+        val rows = load(ctx)
+        val keep = rows.filterNot {
+            dayKeyOf(it.millis) == gone.dayKey && it.surah in surahs && it.surah !in still
+        }
+        if (keep.size < rows.size) {
+            writeJson(liveFile(ctx), JSONArray().also { arr -> keep.forEach { arr.put(it.toJson()) } })
+        }
     }
 
     /**
@@ -1073,7 +1059,19 @@ object PracticeLog {
     fun summarise(ctx: Context, data: QuranData? = null): Summary {
         ingest(ctx)
         val a = loadAgg(ctx)
-        val days = a.days.sorted()
+        val old = a.earlier
+        // Practice only: a session in which nothing was judged stays in the list
+        // below, where its report can say why, and counts for nothing else.
+        val shares = a.shares.values.filter { it.counts }
+        val days = (PracticeShares.days(shares) + old.days).distinct().sorted()
+
+        val perSurah = HashMap<Int, IntArray>()
+        for (part in listOf(PracticeShares.bySurah(shares), old.surahs)) {
+            for ((n, v) in part) {
+                val acc = perSurah.getOrPut(n) { IntArray(5) }
+                for (i in 0 until 5) acc[i] += v.getOrElse(i) { 0 }
+            }
+        }
 
         // Live rows the engine's own records never saw - a session that ended
         // before its record was flushed still counts.
@@ -1085,18 +1083,17 @@ object PracticeLog {
         // some rows counted toward the per-surah list while being excluded from
         // the headline totals beside it. Two numbers, one screen, no agreement.
         val live = load(ctx)
-        val seenDays = HashSet<Long>()
-        for (d in a.days) seenDays.add(d)
+        val seenDays = days.toHashSet()
         val liveOnly = live.filter { l ->
             val dk = dayKeyOf(l.millis)
-            !a.surahs.containsKey(l.surah) || !seenDays.contains(dk)
+            !perSurah.containsKey(l.surah) || !seenDays.contains(dk)
         }
         val liveCorrect = liveOnly.sumOf { it.correct }
         val liveWrong = liveOnly.sumOf { it.wrong }
         val liveSkipped = liveOnly.sumOf { it.skipped }
-        val totalCorrect = a.correct + liveCorrect
-        val totalWrong = a.wrong + liveWrong
-        val totalSkipped = a.skipped + liveSkipped
+        val totalCorrect = old.correct + shares.sumOf { it.correct } + liveCorrect
+        val totalWrong = old.wrong + shares.sumOf { it.wrong } + liveWrong
+        val totalSkipped = old.skipped + shares.sumOf { it.skipped } + liveSkipped
         val totalJudged = (totalCorrect + totalWrong).toInt()
 
         // Per-surah mastery is assembled from BOTH stores. Folding only the
@@ -1116,11 +1113,13 @@ object PracticeLog {
         }
 
         val bySurah = HashMap<Int, SurahProgress>()
-        a.surahs.entries.filter { it.key > 0 }.forEach { (s, v) ->
+        perSurah.entries.filter { it.key > 0 }.forEach { (s, v) ->
             bySurah[s] = SurahProgress(
-                surah = s, sessions = v[4], reached = 0, ayahCount = ayahCounts[s] ?: 0,
+                surah = s, sessions = v[4],
+                reached = PracticeShares.reached(shares, s),
+                ayahCount = ayahCounts[s] ?: 0,
                 correct = v[0], wrong = v[1], skipped = v[2], unknown = v[3],
-                lastPractised = 0L,
+                lastPractised = shares.filter { s in it.surahs }.maxOfOrNull { it.startedAt } ?: 0L,
             )
         }
         // The same rows the headline totals use, not `live`. Feeding per-surah from
@@ -1150,52 +1149,48 @@ object PracticeLog {
         }
         val surahs = bySurah.values.sortedByDescending { it.judged }
 
-        val hardest = a.hard.entries
-            .filter { it.value[0] > 0 }
-            .sortedByDescending { it.value[0] }
-            .take(40)
-            .map { HardWord(it.key, it.value[0].toInt(), it.value[1]) }
+        val hardest = PracticeShares.toWorkOn(shares).take(40)
+            .map { HardWord(it.key, it.times, it.lastAt, it.cleanSince) }
 
-        val recent = a.recent.take(20).mapNotNull { recordByName(ctx, it) }
+        // Newest first, by when it began. The name carries that too, but not as a
+        // number that sorts: "s-9..." comes after "s-10...".
+        val recent = a.shares.entries.sortedByDescending { it.value.startedAt }
+            .asSequence().mapNotNull { recordByName(ctx, it.key) }.take(20).toList()
 
         val allDays = (days + liveOnly.map { dayKeyOf(it.millis) }).distinct().sorted()
 
-        val totalUnknown = a.unknown + liveOnly.sumOf { it.unknown }
+        val totalUnknown = old.unknown + shares.sumOf { it.unknown } + liveOnly.sumOf { it.unknown }
         val withUnknown = totalCorrect + totalWrong + totalSkipped + totalUnknown
 
         // Oldest first, and built from the persisted series rather than from
         // `recent`, because `recent` only holds records that still exist on disk.
-        val series = a.series.entries
+        val series = a.shares.entries
+            .sortedBy { it.value.startedAt }
             .map { (name, v) ->
                 SessionPoint(
-                    dayKey = v.getOrElse(0) { 0L },
-                    // 0 is zero percent; -1 is "nothing was judged". Collapsing
-                    // the two erased a failed session from the trend.
-                    accuracy = when (val acc = v.getOrElse(1) { 0L }) {
-                        -1L -> null
-                        else -> acc / 1000f
-                    },
-                    wpm = v.getOrElse(2) { 0L } / 10.0,
-                    judged = v.getOrElse(3) { 0L }.toInt(),
-                    wrong = v.getOrElse(4) { 0L }.toInt(),
-                    durationSec = v.getOrElse(5) { 0L }.toInt(),
-                    surah = v.getOrElse(6) { 0L }.toInt(),
-                    ayat = v.getOrElse(7) { 0L }.toInt(),
+                    dayKey = v.dayKey,
+                    // Null is "nothing was judged", which is not zero percent.
+                    accuracy = if (v.judged > 0) v.correct.toFloat() / v.judged else null,
+                    wpm = v.wpm.coerceIn(0.0, 200.0),
+                    judged = v.judged,
+                    wrong = v.wrong,
+                    durationSec = v.durationSec,
+                    surah = v.surah,
+                    ayat = v.ayat,
                     name = name,
                 )
             }
-            .sortedBy { it.dayKey }
 
         return Summary(
-            sessions = a.sessions + liveOnly.size,
+            sessions = old.sessions + shares.size + liveOnly.size,
             judgedWords = totalJudged,
-            letters = a.letters.takeIf { a.letters > 0L },
-            ayatDone = a.ayatDone.takeIf { a.ayatDone > 0L },
-            totalTimeSec = a.series.values.sumOf { it.getOrElse(5) { 0L } },
+            letters = shares.sumOf { it.letters }.takeIf { it > 0L },
+            ayatDone = shares.sumOf { it.ayatDone.toLong() }.takeIf { it > 0L },
+            totalTimeSec = shares.sumOf { it.durationSec.toLong() },
             // Distinct ayat, from the per-ayah map. The old value was
             // `Agg.ayahs`, which accumulated `perSurah.size` - a count of
             // surahs per session - and was then displayed under the word "ayat".
-            ayahs = a.ayat.toInt() + liveOnly.size,
+            ayahs = (old.ayat + shares.sumOf { it.ayat.toLong() }).toInt() + liveOnly.size,
             // Same correction as Record.accuracy: only words the engine actually
             // judged are in the denominator, so a run of skipped words produces no
             // figure instead of a zero.
@@ -1207,14 +1202,43 @@ object PracticeLog {
             days = allDays,
             recent = recent,
             hardest = hardest,
-            recordsIngested = a.sessions,
+            recordsIngested = a.shares.size,
             series = series,
         )
     }
 
 
+    /**
+     * The newest [n] sessions, without reading the rest.
+     *
+     * For the home screen, which shows two rows and one place to resume. Asking
+     * [summarise] for them parsed twenty records - twice, and on the main thread,
+     * each time the screen came up.
+     */
+    fun latest(ctx: Context, n: Int): List<Record> = try {
+        File(ctx.filesDir, SESSIONS)
+            .listFiles { _, name -> name.endsWith(".json") }.orEmpty()
+            .sortedByDescending { it.name.split("-").getOrNull(1)?.toLongOrNull() ?: 0L }
+            .asSequence().mapNotNull { recordByName(ctx, it.name) }.take(n).toList()
+    } catch (e: Exception) {
+        Log.w(TAG, "could not list session records", e); emptyList()
+    }
+
     /** Sessions worth remembering is a judgement; the caller decides by opening one. */
     fun record(ctx: Context, name: String): Record? = recordByName(ctx, name)
+
+    /**
+     * "surah:ayah" -> consecutive clean sessions, from the durable shares.
+     * See [PracticeShares.cleanPasses] for what counts and what never does.
+     *
+     * Ingests first, so the session whose report is open counts itself: the
+     * line under an ayah is the streak AFTER this recitation, not before it.
+     * Like [summarise], a read for the UI belongs off the main thread.
+     */
+    fun cleanPasses(ctx: Context): Map<String, Int> {
+        ingest(ctx)
+        return PracticeShares.cleanPasses(loadAgg(ctx).shares.values)
+    }
 
     // ---- day keys --------------------------------------------------------
 

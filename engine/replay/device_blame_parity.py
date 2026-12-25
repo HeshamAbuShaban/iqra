@@ -148,7 +148,8 @@ def main() -> int:
         ("the times are appended in lockstep with the symbols",
          re.search(r"emissionLog\.add\(symbols\[i\]\)\s*\n\s*emissionMs\.add\(nowMs\)", raw) is not None),
         ("the trim keeps the times in lockstep with the log",
-         re.search(r"emissionMs\.clear\(\)\s*\n\s*emissionMs\.addAll\(keptMs\)", raw) is not None),
+         re.search(r"emissionLog\.subList\(0, drop\)\.clear\(\)\s*\n"
+                   r"\s*emissionMs\.subList\(0, drop\)\.clear\(\)", raw) is not None),
         ("the clear keeps the times in lockstep with the log",
          re.search(r"fun clearEmissionLog\(\)[\s\S]{0,200}?emissionMs\.clear\(\)", raw) is not None),
         ("the reader splits the verdict lag with the times",
