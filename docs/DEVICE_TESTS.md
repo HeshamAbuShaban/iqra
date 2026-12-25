@@ -68,7 +68,8 @@ simulation, so this is the test that matters most.
 ## 5. Two listeners (new on 23 December)
 
 A doubtful word is now heard a second time by a small model, and nothing turns red unless
-both listeners find the same fault. On recordings that works. A phone has not done it yet.
+both listeners find the same fault. On recordings that works. The original phone test is
+still outstanding, and the Phase 1 settlement refactor has not been run on a phone either.
 
 - **Do**: recite one page as you always do, and in it make three slips on purpose: one
   wrong vowel, one letter changed for its neighbour (`س` for `ص`), one word left out.
@@ -79,6 +80,21 @@ both listeners find the same fault. On recordings that works. A phone has not do
   three, `frameErrors` 0, and `pollSec` no higher than in a session with "Listen twice"
   turned off in Settings. A red that you did not say wrongly is the most useful thing you
   can send.
+
+#### Phase 1 settlement handoff — device-unverified
+
+The new pure JVM fixtures cover two charge-boundary shapes, but they are not phone
+evidence. On a future session that reaches these words, inspect the record for:
+
+- **67:16:2**, with an advisory-only first `UNKNOWN` and a second `WRONG`: the result
+  must be `UNKNOWN` with `LOW_EVIDENCE` (`NO_CHARGE`), never a new `WRONG`.
+- **67:22:6**, with an onset-only first `WRONG` and a second `WRONG`: the result must be
+  `UNKNOWN` with `ONSET_ONLY`, never a new `WRONG`.
+
+A guarded or `NO_CHARGE` answer must not arm the wrong streak. Keep the three deliberate
+slips and the `hd`/`rt`/`dw`, `frameErrors=0`, and `pollSec` checks above in the same
+handoff. No such phone run or #406 reproduction has been obtained; this section is a
+test plan, not a measured result.
 
 ## 6. Another voice engine (new on 23 December)
 
