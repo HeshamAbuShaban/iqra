@@ -13,7 +13,7 @@ import com.k2fsa.sherpa.onnx.OnlineStream
  * Any failure degrades to null or false, and leaves its reason in [lastError] or
  * [lastOpError].
  */
-class SherpaStream(private val model: VoiceModel) : Recogniser {
+class SherpaStream(override val model: VoiceModel) : Recogniser {
     override val id get() = model.id
     /** A letter that waits for its vowel is reported that much later. */
     override val lookahead = model.lookahead + if (model.separateVowels) (VOWEL_WAIT * 16000).toInt() else 0

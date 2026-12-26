@@ -2,6 +2,7 @@ package com.k2fsa.sherpa.onnx
 
 import android.content.res.AssetManager
 import com.iqra.quran.audio.AudioRecorder
+import java.io.File
 import sim.Clock
 import sim.Room
 
@@ -88,14 +89,59 @@ class OnlineStream(internal val real: Int = -1) {
  * sherpa-onnx's streaming recognizer, with a perfect ear and none of the model. When
  * there is real audio it is the real one, by way of `ear.py`.
  *
- * Checked against `online-stream.cc` and `online-recognizer-ctc-impl.h`: a chunk
- * is 48 frames and needs 61; `reset()` moves the start and discards no audio, so
- * what was fed and not decoded comes first in the new segment; timestamps count
- * from that start, on a 40 ms grid.
+ * The chunk and the amount needed before decoding come from the selected model's
+ * metadata, not from Quran-Lab's 48/61-frame constants. `reset()` moves the start and
+ * discards no audio, so what was fed and not decoded comes first in the new segment;
+ * timestamps count from that start, on a 40 ms grid.
  */
 class OnlineRecognizer(assetManager: AssetManager? = null, val config: OnlineRecognizerConfig) {
-    private val chunk = 48 * 160L
-    private val needed = 61 * 160L
+    companion object {
+        private data class Timing(
+            val chunk: Long,
+            val required: Long,
+            val tokenize: ((String) -> List<String>)?,
+        )
+
+        /** The app supplies these at simulation setup. Keeping the registry here avoids
+         *  compiling the fake against the app's model classes before they are built. */
+        private val timings = HashMap<String, Timing>()
+
+        @Synchronized
+        fun registerModel(
+            path: String,
+            chunk: Int,
+            required: Int,
+            tokenize: ((String) -> List<String>)? = null,
+        ) {
+            timings[File(path).absolutePath] = Timing(chunk.toLong(), required.toLong(), tokenize)
+        }
+
+        private fun timingFor(path: String): Timing =
+            checkNotNull(timings[File(path).absolutePath]) {
+                "no simulation timing registered for $path; putFilesOnThePhone() must run first"
+            }
+    }
+
+    private val timing = timingFor(config.modelConfig.zipformer2Ctc.model)
+    private val chunk = timing.chunk
+    private val needed = timing.required
+
+    /** Add one app-level unit to the fake's token stream. For a separate-vowel model,
+     *  the app will join those tokens again in SherpaStream.decodeReady(). */
+    private fun addSound(s: OnlineStream, unit: String, time: Float) {
+        val tokenize = timing.tokenize
+        if (tokenize == null) {
+            s.units.add(unit)
+            s.times.add(time)
+            return
+        }
+        val tokens = tokenize(unit)
+        check(tokens.isNotEmpty()) { "the simulation tokenizer dropped $unit" }
+        for (token in tokens) {
+            s.units.add(token)
+            s.times.add(time)
+        }
+    }
 
     private val real = Ear.on && config.modelConfig.let { Ear.model(it.zipformer2Ctc.model, it.tokens) }
 
@@ -126,15 +172,14 @@ class OnlineRecognizer(assetManager: AssetManager? = null, val config: OnlineRec
                 }
             }
             for ((at, unit) in heard.sortedBy { it.first }) {
-                s.units.add(unit)
-                s.times.add((at - s.start) / 640 * 0.04f)
+                addSound(s, unit, (at - s.start) / 640 * 0.04f)
             }
             s.processed += chunk
         } else {
             s.processed = minOf(s.fed - s.start, s.processed + chunk)
             while (Room.due()) {
-                s.units.add(Room.sounds[Room.next++].unit)
-                s.times.add((s.fed - s.start) / 16000f)
+                val sound = Room.sounds[Room.next++]
+                addSound(s, sound.unit, (s.fed - s.start) / 16000f)
             }
         }
         Clock.now += Room.decodeMs

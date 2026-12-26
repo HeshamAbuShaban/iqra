@@ -36,6 +36,28 @@ class SpokenTextTest {
         assertNull(PlainText.words(0, 1))
     }
 
+    @Test
+    fun `plain units survive the separate-vowel token round trip`() {
+        load(PlainText)
+        var words = 0
+        for (s in 1..114) for (a in 1..286) {
+            val forms = PlainText.words(s, a) ?: break
+            val others = PlainText.otherWays(s, a)
+            for ((w, first) in forms.withIndex()) {
+                for (word in listOf(first) + others.getOrNull(w).orEmpty()) {
+                    val tokens = word.flatMap(::plainUnitToTokens)
+                    val heard = letterAndVowel(
+                        tokens.toTypedArray(), FloatArray(tokens.size) { 0f }, Float.MAX_VALUE,
+                    )
+                    assertEquals("$s:$a:${w + 1}", word, heard.symbols)
+                    words++
+                }
+            }
+        }
+        // Every first form and every alternative retained by otherWays(), not a sample.
+        assertEquals(93_338, words)
+    }
+
     private fun ways(surah: Int, ayah: Int, word: Int, text: SpokenText) =
         listOf(text.words(surah, ayah)!![word - 1]) + text.otherWays(surah, ayah)[word - 1]
 

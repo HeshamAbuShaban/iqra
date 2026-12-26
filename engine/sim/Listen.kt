@@ -113,8 +113,8 @@ private val ROOM = (System.getProperty("sim.room") ?: "0").toFloat()
  */
 fun listen(args: List<String>) {
     check(Ear.on) { "this needs the real recognizer: see README.md" }
-    val model = VoiceModel.of(args[0])
-    check(model.id == args[0]) { "no model ${args[0]}; there are ${VoiceModel.all.map { it.id }}" }
+    val model = VoiceModel.find(args[0])
+        ?: error("no model ${args[0]}; there are ${VoiceModel.all.map { it.id }}")
     val share = args[1].toDouble()
     val table = TreeMap<String, TreeMap<String, Int>>()
     val accused = ArrayList<String>()

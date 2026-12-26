@@ -814,6 +814,9 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     private var handoffPageShown = false
 
     private var sessionStartedAtMs = 0L
+    /** The actual recogniser id latched for this record. Null until Voice.choose()
+     *  has selected it on IO; flushSessionRecord refuses to write before then. */
+    private var sessionModelId: String? = null
     private var startSurahToFile = 0
     private var pollsSinceFlush = 0
 
@@ -950,6 +953,9 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         // session held 192 frames and reported moves=0, because exactly that
         // happened. Only an explicit end write may run once the session is over.
         if (!ended && !sessionActive) return
+        // A chosen preference is not evidence that this recogniser decoded anything.
+        // Until Voice.choose() has latched the actual object on IO, write no header.
+        val modelId = sessionModelId ?: return
         val dir = sessionsDir()
         val f = File(dir, currentSessionName())
         val tmp = File(dir, currentSessionName() + ".tmp")
@@ -959,7 +965,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
         // position, so its `wu` was only ever 0 or 1000; readers branch on
         // this field rather than guessing which normalisation wrote a value.
         sb.append("{\"v\":2,\"build\":\"").append(buildTag).append('"')
-            .append(",\"model\":\"").append(ear.id).append('"')
+            .append(",\"model\":\"").append(modelId).append('"')
             .append(",\"startedAt\":").append(sessionStartedAtMs)
             .append(",\"flushedAt\":").append(System.currentTimeMillis())
             .append(",\"ended\":").append(ended)
@@ -3274,7 +3280,8 @@ private fun computeWindow(): List<Int> {
         _currentKey.value = verseWords[lockedAyah]?.firstOrNull()?.let { keyOf(it) }
     }
 
-    /** What the app listens with. Changes only between sessions, in [ensureVoice]. */
+    /** What the app listens with. Changes only at a session boundary, when the
+     *  start coroutine selects it on IO; [ensureVoice] then verifies that object. */
     private val ear: Recogniser get() = Voice.ear
 
     /** Voice engine readiness: the model's files, the text in its sounds, and a live
@@ -3287,7 +3294,13 @@ private fun computeWindow(): List<Int> {
     private fun ensureVoice(): EngineHint? {
         return try {
             val app = getApplication<Application>()
-            Voice.choose(app)
+            // The caller selected this exact object on IO before writing the header.
+            // Do not choose again here: a second choice would make the record and
+            // the stream disagree, and the start must fail instead.
+            if (!sessionEngineMatches(sessionModelId, ear.id)) {
+                diag("engine identity changed during start: record=$sessionModelId ear=${ear.id}")
+                return EngineHint.START_FAILED
+            }
             // Short-circuit ONLY when a live stream exists. Asking merely "is the
             // recognizer loaded" was the bug: stopRecite() releases the stream (and
             // any page swipe calls stopRecite), so from the second session onwards
@@ -3306,8 +3319,15 @@ private fun computeWindow(): List<Int> {
             PhonemeMapper.setMaddEquivalence(ReaderPrefs.maddNeverAccuses(app))
             // The text must be written in the sounds of the model that listens,
             // otherwise nothing it hears can match.
-            val textReady = PhonemeMapper.use(VoiceModel.chosen(app).text) { app.assets.open(it) }
+            // Bind the text to the recogniser that was just selected, not to a
+            // second read of the preference. A replacement recogniser carries the
+            // same contract, so the lock and verdict code need no model-specific branch.
+            val textReady = PhonemeMapper.use(ear.text) { app.assets.open(it) }
             val ok = textReady && ear.ensure(app) && ear.startStream()
+            if (ok && !sessionEngineReady(sessionModelId, ear.id, ear.hasStream())) {
+                diag("engine identity or stream changed during start: record=$sessionModelId ear=${ear.id}")
+                return EngineHint.START_FAILED
+            }
             streamBegins()
             // Optional: without it a doubtful word stays without a verdict.
             listenTwice = ReaderPrefs.listenTwice(app)
@@ -3462,13 +3482,10 @@ private fun computeWindow(): List<Int> {
         // A new session invalidates any loop still winding down from the last
         // one, so it cannot feed the stream this session is about to create.
         val gen = ++sessionGen
-        // Write the header LAST. If the process dies before the first timer
-        // tick there is still a file naming the session that died - but the
-        // write used to happen before the counters, the frame ring and the
-        // generation were reset, so the crash-window file held the PREVIOUS
-        // session's frame tail and counters under the NEW session's name and
-        // timestamp: a franken-record whose every field looked plausible.
-        flushSessionRecord(ended = false)
+        // No record is written on Main. The IO start below selects the actual
+        // recogniser first and only then writes its id. This keeps the crash
+        // window without ever attributing a session to a preference alone.
+        sessionModelId = null
         // Set here, not inside the engine start: the model takes seconds to
         // load, and until this is true the screen has nothing honest to say.
         _preparing.value = true
@@ -3481,13 +3498,30 @@ private fun computeWindow(): List<Int> {
             var vadReady = false
             val problem = startLock.withLock {
                 if (gen != sessionGen) return@withLock null
-                vadReady = SherpaVad.ensure(app)
-                ensureVoice()
+                try {
+                    // Select and close/swap engines on IO, never on Main. The
+                    // header is written only after this actual object exists.
+                    Voice.choose(app)
+                    if (gen != sessionGen) return@withLock null
+                    sessionModelId = ear.id
+                    flushSessionRecord(ended = false)
+                    vadReady = SherpaVad.ensure(app)
+                    ensureVoice()
+                } catch (e: Exception) {
+                    diag("engine selection/start threw: ${e::class.simpleName}: ${e.message ?: "-"}")
+                    EngineHint.START_FAILED
+                }
             }
             // Cancelled while loading: stopRecite has already tidied up.
             if (gen != sessionGen) return@launch
             if (problem != null) {
                 withContext(Dispatchers.Main) { abandonStart(gen, problem) }
+                return@launch
+            }
+            // Do not let a second selection or a lost stream slip past the
+            // identity check: no microphone and no verdict without this exact ear.
+            if (!sessionEngineReady(sessionModelId, ear.id, ear.hasStream())) {
+                withContext(Dispatchers.Main) { abandonStart(gen, EngineHint.START_FAILED) }
                 return@launch
             }
             ear.resetCounters()
