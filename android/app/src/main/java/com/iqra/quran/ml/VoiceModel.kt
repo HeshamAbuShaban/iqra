@@ -34,10 +34,17 @@ class VoiceModel(
 ) {
     /** Samples it needs past a sound before it reports it. sherpa waits for one frame more
      *  than it reads, and the window of a frame ends 120 samples after the frame does. */
-    val lookahead: Int get() = (reads + 1) * FRAME + 120
+    val lookahead: Int get() = requiredSamples + FRAME + 120
+
+    /** Samples in one decoding chunk. Kept separate from the native look-ahead so
+     *  a desktop fake can use the same metadata instead of hardcoding one model. */
+    val decodeChunkSamples: Int get() = moves * FRAME
+
+    /** Samples of audio the native decoder needs before it can decode a chunk. */
+    val requiredSamples: Int get() = reads * FRAME
 
     /** Samples it moves on by each time it decodes. */
-    val step: Int get() = moves * FRAME
+    val step: Int get() = decodeChunkSamples
 
     /**
      * A model that may be redistributed: where it is, and what must arrive. [shape] is
@@ -114,8 +121,12 @@ class VoiceModel(
 
         val all = listOf(QURAN_LAB, TILAWA_LITE, TILAWA_FULL)
 
+        /** Look up a named model without silently turning an unknown name into another
+         *  model. Callers replaying records should use this and report the unknown id. */
+        fun find(id: String): VoiceModel? = all.firstOrNull { it.id == id }
+
         /** Records from before models had names were all made with the first one. */
-        fun of(id: String): VoiceModel = all.firstOrNull { it.id == id } ?: QURAN_LAB
+        fun of(id: String): VoiceModel = find(id) ?: QURAN_LAB
 
         fun chosen(context: Context): VoiceModel = of(ReaderPrefs.voiceModel(context))
     }

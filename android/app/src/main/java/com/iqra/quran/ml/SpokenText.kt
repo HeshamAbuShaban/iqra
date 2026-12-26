@@ -174,6 +174,30 @@ internal fun letterAndVowel(tokens: Array<String>, times: FloatArray, decodedTo:
 internal const val VOWEL_WAIT = 0.4f
 private val VOWELS = mapOf("a" to 'a', "i" to 'i', "u" to 'u', "aa" to 'A', "ii" to 'I', "uu" to 'U')
 
+/**
+ * The tokens that [letterAndVowel] turns back into one plain-text unit.
+ *
+ * Live audio never needs this direction: the recogniser supplies tokens. The desktop
+ * fake does, because its `Sound` and session records contain the app's already-joined
+ * units. Keeping the inverse beside the decoder makes a model with separate vowels
+ * replayable without a second, drifting token table.
+ */
+internal fun plainUnitToTokens(unit: String): List<String> {
+    val length = LENGTH.indexOf(unit)
+    if (length >= 0) return listOf(arrayOf("aa", "ii", "uu")[length])
+    if (unit in arrayOf("aa", "ii", "uu")) return listOf(unit)
+    if (unit.length == 2) {
+        val vowel = when {
+            unit[1] in HARAKAT -> HARAKAT.indexOf(unit[1])
+            unit[1] in SHORT -> SHORT.indexOf(unit[1])
+            else -> -1
+        }
+        if (vowel >= 0) return listOf(unit[0].toString(), SHORT[vowel].toString())
+    }
+    require(unit.length == 1) { "not a plain-text unit: $unit" }
+    return listOf(unit)
+}
+
 // ---- the two texts ---------------------------------------------------------
 
 /** The forms of a word that the matcher has to be told of. One that only gives the last
