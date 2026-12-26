@@ -152,15 +152,31 @@ def check_start_and_pause(failures):
         if need not in pause:
             failures.append(f"clearPause does not restore `{need}`")
 
-    # The model and the text must come from the same choice, made before the live
-    # stream is looked at: a stream of the model used last is not the one chosen now.
+    # Select the actual recogniser on IO before the first header write. A
+    # preference read is not proof that this object will decode the session.
+    chosen = start.find("Voice.choose(app)")
+    latched = start.find("sessionModelId = ear.id")
+    header = start.find("flushSessionRecord(ended = false)")
+    if not (0 <= chosen < latched < header):
+        failures.append("the record header is not written after the actual recogniser is selected")
+    if "sessionModelId = null" not in start:
+        failures.append("a new session can inherit the previous session's model id")
+    if "!sessionEngineReady(sessionModelId, ear.id, ear.hasStream())" not in start:
+        failures.append("the session can reach the microphone without the latched live engine")
+
     voice = body("private fun ensureVoice(")
-    chosen = voice.find("Voice.choose(app)")
-    if chosen < 0 or chosen > voice.find("ear.hasStream()"):
-        failures.append("a session may start on the model used last instead of the one chosen")
-    if "PhonemeMapper.use(VoiceModel.chosen(app).text)" not in voice:
-        failures.append("the text is not written in the sounds of the model that listens; "
-                        "nothing it hears could match")
+    if "Voice.choose(app)" in voice:
+        failures.append("ensureVoice selects a second engine after the record was latched")
+    if "!sessionEngineMatches(sessionModelId, ear.id)" not in voice:
+        failures.append("ensureVoice does not refuse an engine identity change")
+    if "!sessionEngineReady(sessionModelId, ear.id, ear.hasStream())" not in voice:
+        failures.append("ensureVoice can report ready without the latched live stream")
+    if "PhonemeMapper.use(ear.text)" not in voice:
+        failures.append("the text is not bound to the recogniser that listens; "
+                        "a second VoiceModel.chosen(app) read can select different sounds")
+    recogniser = (ROOT / "android/app/src/main/java/com/iqra/quran/ml/Recogniser.kt").read_text(encoding="utf-8")
+    if "val text: SpokenText get() = model.text" not in recogniser:
+        failures.append("a recogniser does not derive its expected text from its own model")
 
 
 def simulate(failures):

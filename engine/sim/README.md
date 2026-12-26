@@ -30,8 +30,17 @@ with exactly one wrong sound than life has, and those are the words the app accu
 Compare two builds with them. Do not quote them as what a reader will see.
 
 In those three there is no speech model and no microphone. The stand-in for sherpa
-follows `online-stream.cc`: the same chunk, the same look-ahead, and a reset that keeps
-the audio it has not decoded. Say **simulated** when you write down a number from them.
+follows `online-stream.cc`: the chunk and required audio come from the selected
+`VoiceModel` metadata, and a reset keeps the audio it has not decoded. For a model with
+separate letter/vowel tokens, the fake uses the same plain-unit/token inverse as the
+app's decoder; `SpokenTextTest` contains a round-trip check over the shipped word forms.
+Say **simulated** when you write down a number from them.
+
+Choose the model for `check`, `score` and `chain` with, for example,
+`SIM_OPTS="-Dsim.model=tilawa-v3-lite"`. `records` instead selects the model named by
+each record (an empty model on an old record means Quran-Lab); an unknown model id is an
+error, not a silent replay as Quran-Lab. `listen` remains the path for real audio and the
+real recognizer.
 
 ## Real voices: `listen`
 

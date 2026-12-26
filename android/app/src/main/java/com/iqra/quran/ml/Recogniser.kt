@@ -17,6 +17,13 @@ class Heard(val symbols: List<String>, val timestamps: FloatArray)
  * serialise the ones that touch its stream.
  */
 interface Recogniser {
+    /** The model description this recogniser was built for. The text and record id
+     *  must come from this same object; a second, independent choice can drift. */
+    val model: VoiceModel
+
+    /** The Quran text written in this model's sounds. */
+    val text: SpokenText get() = model.text
+
     /** Names the model in session records. Never reuse one for another model. */
     val id: String
 
@@ -63,18 +70,57 @@ interface Recogniser {
     fun resetCounters()
 }
 
+/** Whether the record's latched identity names this exact recogniser. Ids are unique
+ *  by contract; a preference read is not a substitute for this latch. */
+internal fun sessionEngineMatches(recordModelId: String?, engineId: String): Boolean =
+    recordModelId != null && recordModelId == engineId
+
+/** The additional liveness requirement before audio or a verdict is allowed. */
+internal fun sessionEngineReady(recordModelId: String?, engineId: String, streamLive: Boolean): Boolean =
+    sessionEngineMatches(recordModelId, engineId) && streamLive
+
+/** Builds a recogniser for one model description. Install another implementation at
+ *  [Voice.install] without changing the lock, verdict or screen code. */
+fun interface RecogniserFactory {
+    fun create(model: VoiceModel): Recogniser
+}
+
+/** The production factory. Keeping it here makes the default explicit and testable. */
+object SherpaRecogniserFactory : RecogniserFactory {
+    override fun create(model: VoiceModel): Recogniser = SherpaStream(model)
+}
+
 /** The recogniser in use. One at a time: a model holds a hundred megabytes. */
 object Voice {
     @Volatile var ear: Recogniser = SherpaStream(VoiceModel.QURAN_LAB)
         private set
 
+    @Volatile private var requestedFactory: RecogniserFactory = SherpaRecogniserFactory
+    @Volatile private var activeFactory: RecogniserFactory = SherpaRecogniserFactory
+
+    /** Create one without touching the process-wide recogniser. Tests and other
+     *  hosts can therefore supply a different engine with the same model contract. */
+    fun create(model: VoiceModel, factory: RecogniserFactory = SherpaRecogniserFactory): Recogniser =
+        factory.create(model)
+
+    /** Install the factory to use at the next session boundary. This does not close a
+     *  live stream: callers must install between sessions, as [choose] already does. */
+    @Synchronized
+    fun install(factory: RecogniserFactory) {
+        requestedFactory = factory
+    }
+
     /** Bring in the model the reader chose. Between sessions, never inside one. */
     @Synchronized
     fun choose(context: Context): Recogniser {
         val model = VoiceModel.chosen(context)
-        if (model.id != ear.id) {
+        val factory = requestedFactory
+        // The factory is part of the identity too: installing a replacement for the
+        // same model must not leave the old Sherpa object in use.
+        if (model.id != ear.id || model !== ear.model || factory !== activeFactory) {
             ear.close()
-            ear = SherpaStream(model)
+            ear = create(model, factory)
+            activeFactory = factory
         }
         return ear
     }

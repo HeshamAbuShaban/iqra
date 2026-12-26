@@ -111,8 +111,16 @@ chooses one in Settings. Do not delete an old model when you add a new one.
 | `separateVowels` | True when the model writes a letter and its vowel as two tokens |
 | `source` | Address, size and SHA-256, when the licence lets the app fetch it. Without it the reader has to copy the files to the phone. |
 
-**Another kind of model needs one class** that implements `Recogniser`, and one line in
-`Voice.choose`.
+**Another kind of model needs one class** that implements `Recogniser`, and a factory
+installed at the session boundary—no lock, verdict, or screen branch:
+
+```kotlin
+Voice.install(RecogniserFactory { model -> MyRecogniser(model) })
+```
+
+The recogniser exposes its `VoiceModel`; its expected `text` and session record id must
+come from that same model. `Voice.create(model, factory)` is the side-effect-free form
+used by tests. Install between sessions, never while a stream is live.
 
 **The second listener is a part of its own.** `ml/SecondListener.kt` gets a second or
 two of audio and says how likely each sound is, moment by moment. It works with any

@@ -17,7 +17,8 @@ and timestamp - every field plausible, the record a lie.
   1. the final write is guarded on the session having run,
   2. no unguarded final write exists anywhere,
   3. the start header is written after the counters, the ring and the
-     generation were reset.
+     generation were reset, and only after Voice.choose() has latched the
+     actual recogniser on IO.
 
 `sessionRan` is the right predicate, not `_recording`: a mic-start failure
 never sets `_recording` but must still leave a record (ran=yes durMs=3 fed=0),
@@ -49,6 +50,14 @@ def main():
     end = vm.index("\n    fun ", start + 1)
     body = vm[start:end]
     flush = body.index("flushSessionRecord(ended = false)")
+    choose = body.find("Voice.choose(app)")
+    latch = body.find("sessionModelId = ear.id")
+    if not (0 <= choose < latch < flush):
+        failures.append("the start header is not written after the actual recogniser is selected")
+    if "val modelId = sessionModelId ?: return" not in vm or ".append(modelId)" not in vm:
+        failures.append("the record does not refuse an unlatched model identity")
+    if "sessionModelId ?: ear.id" in vm:
+        failures.append("the record can fall back to a different recogniser's id")
     for anchor in ("resetSessionCounters()", "frameRing.clear()", "++sessionGen"):
         if body.index(anchor) > flush:
             failures.append("the start header is written before %s - a crash "
