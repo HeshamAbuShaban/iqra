@@ -3493,3 +3493,24 @@ model choice end to end:
   `6114 of 6115`; keeping it as a fixed prefix passed.
 - **Device:** `adb devices` had no device. Nothing was installed; the phone remains on build
   `#409`. The PR branch was pushed only; nothing merged to `main`.
+
+### Cancellation between engine ready and `sessionRan` (27 December, local)
+
+Review found a remaining window: after the engine-ready check passed,
+`stopRecite()` could increment `sessionGen` on another thread and clean up, then the
+start coroutine set `sessionRan = true` without rechecking the generation. Stale
+`sessionRan` then made a later stop write a record for a session that never ran.
+
+The transition now rechecks `gen` and `sessionActive` under the same monitor
+`stopRecite` holds and sets `sessionRan` inside that block. `session_stream.py` pins
+the guarded transition.
+
+**Measured locally, default model:**
+- New simulation case `cancelling after the engine is ready` passes. With the
+  transition checks disabled it fails (`sessionRan` stayed set, and a later stop left
+  a session JSON), so the case can fail.
+- `session_stream.py`, `record_flush_guard.py`, and `two_witnesses.py` pass. Removing
+  the recheck from the transition makes `session_stream.py` fail.
+- `./android/gradlew -p android --offline compileDebugKotlin testDebugUnitTest`:
+  **170 tests, 0 failed**.
+- The attached emulator was not touched.
