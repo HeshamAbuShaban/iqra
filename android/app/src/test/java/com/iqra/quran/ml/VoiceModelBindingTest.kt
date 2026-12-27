@@ -30,7 +30,8 @@ class VoiceModelBindingTest {
         override fun hear(audio: FloatArray): List<String>? = null
         override fun resetStream() {}
         override fun closeStream() {}
-        override fun close() {}
+        var closed = false
+        override fun close() { closed = true }
         override fun resetCounters() {}
     }
 
@@ -50,6 +51,27 @@ class VoiceModelBindingTest {
         assertSame(model, ear.model)
         assertSame(PlainText, ear.text)
         assertEquals(model.id, ear.id)
+    }
+
+    @Test
+    fun `installing a factory swaps the recogniser at the next choose`() {
+        val first = ReplacementRecogniser(VoiceModel.QURAN_LAB)
+        val second = ReplacementRecogniser(VoiceModel.QURAN_LAB)
+        try {
+            Voice.install(RecogniserFactory { first })
+            assertSame(first, Voice.choose(VoiceModel.QURAN_LAB))
+
+            Voice.install(RecogniserFactory { second })
+            assertSame(second, Voice.choose(VoiceModel.QURAN_LAB))
+            assertTrue(first.closed)
+            assertFalse(second.closed)
+
+            assertSame(second, Voice.choose(VoiceModel.QURAN_LAB))
+            assertFalse(second.closed)
+        } finally {
+            Voice.install(SherpaRecogniserFactory)
+            Voice.choose(VoiceModel.QURAN_LAB)
+        }
     }
 
     @Test

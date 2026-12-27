@@ -1,6 +1,10 @@
 import com.iqra.quran.audio.AudioRecorder
 import com.iqra.quran.audio.AudioTurn
 import com.iqra.quran.data.Mushaf
+import com.iqra.quran.ml.Recogniser
+import com.iqra.quran.ml.RecogniserFactory
+import com.iqra.quran.ml.SherpaRecogniserFactory
+import com.iqra.quran.ml.SherpaStream
 import com.iqra.quran.ml.Voice
 import com.iqra.quran.ui.PracticeViewModel
 import java.io.File
@@ -19,6 +23,17 @@ private fun expect(what: String, holds: Boolean, found: Any? = null) {
 @Suppress("UNCHECKED_CAST")
 private fun <T> PracticeViewModel.hidden(name: String): T =
     javaClass.getDeclaredField(name).also { it.isAccessible = true }.get(this) as T
+
+/** Runs [beforeEnsure] just before the engine loads, to cancel a start mid-load. */
+private class HookedRecogniser(
+    private val inner: Recogniser,
+    private val beforeEnsure: () -> Unit,
+) : Recogniser by inner {
+    override fun ensure(context: android.content.Context): Boolean {
+        beforeEnsure()
+        return inner.ensure(context)
+    }
+}
 
 /** A recitation without a fault, heard without one. Returns when it ends. */
 private fun MutableList<Sound>.say(from: Long, surah: Int, ayat: Iterable<Int>, pause: Long = 500): Long {
@@ -200,15 +215,32 @@ private val cases = linkedMapOf<String, (PracticeViewModel) -> Unit>(
         expect("nothing is thrown", failed == 0, "$failed times")
         expect("every record is finished", whole == times, "$whole of $times")
     },
+    "cancelling while the engine loads" to { vm ->
+        val model = simulatedModel
+        Voice.install(RecogniserFactory { m -> HookedRecogniser(SherpaStream(m)) { vm.stopRecite("user stop") } })
+        try {
+            vm.reciteAt(112, 1)
+            Clock.run(3000)
+            expect("the cancelled start leaves no session", !vm.recording.value && !vm.preparing.value && !vm.hidden<Boolean>("sessionActive"))
+            expect("and closes the stream the load opened", !Voice.ear.hasStream())
+            expect("and leaves no file behind", sessionFiles().isEmpty(), sessionFiles().map { it.name })
+        } finally {
+            Voice.install(SherpaRecogniserFactory)
+            Voice.choose(model)
+        }
+        works(vm, "it works after a cancelled start")
+    },
     "no voice model on the phone" to { vm ->
-        val model = File(phoneFolder, "model.int8.onnx")
+        val model = File(phoneFolder, simulatedModel.modelFile)
+        val link = if (java.nio.file.Files.isSymbolicLink(model.toPath())) java.nio.file.Files.readSymbolicLink(model.toPath()) else null
         model.delete()
         vm.reciteAt(1, 1)
         Clock.run(3000)
         expect("the reader is told", vm.engineHint.value == PracticeViewModel.EngineHint.FILES_MISSING, vm.engineHint.value)
         expect("no session is left open", !vm.recording.value && !vm.preparing.value && !vm.hidden<Boolean>("sessionActive"))
         expect("nothing is left behind", sessionFiles().isEmpty(), sessionFiles().map { it.name })
-        model.writeText("not needed here")
+        if (link != null) java.nio.file.Files.createSymbolicLink(model.toPath(), link)
+        else model.writeText("not needed here")
         works(vm, "it works once the model is there")
     },
     "the microphone will not open" to { vm ->

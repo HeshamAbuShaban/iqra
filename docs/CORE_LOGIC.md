@@ -146,9 +146,13 @@ sounds (`SpokenText`). `SherpaStream` runs any of them, behind the interface
 `Recogniser`. Three are described: the one the app was built on, and the two sizes of
 Tilawa v3, which the app can fetch itself. Nothing after this step knows which one is in
 use. `MAINTAINING.md` says how to add one. A record names its model.
+The `Recogniser` carries its model and its text. The session identity is latched from the
+actual engine after `Voice.choose()` and before the header is written.
 
 A model that writes a letter and its vowel as two symbols can report the letter first.
-The app waits up to 0.4 seconds for the vowel, so that both arrive as one sound.
+The app waits up to 0.4 seconds for the vowel, so that both arrive as one sound. A letter
+still waiting when a stream is reset is carried into the new stream, so the wait does not
+drop its sound.
 
 **The recognizer hears everything you say, once and in one piece.** It hears the present
 by what came just before. So the app does not begin a new stream while you speak, and it

@@ -174,6 +174,34 @@ class SpokenTextTest {
     }
 
     @Test
+    fun `a letter still waiting for its vowel survives a stream reset`() {
+        val joiner = LetterVowelJoiner()
+        // The first stream ends on a held letter, then resets after decoding 0.32 s.
+        val first = joiner.join(arrayOf("ك", "u", "ں"), floatArrayOf(0f, 0f, 0.28f), 0.32f)
+        assertEquals(units("كُ"), first.symbols)
+        joiner.reset(0.32f)
+        // The next stream begins with a new sound: the carried letter is not lost.
+        val next = joiner.join(arrayOf("ت", "u"), floatArrayOf(0f, 0f), 0.32f)
+        assertEquals(units("ں تُ"), next.symbols)
+        assertArrayEquals(floatArrayOf(-0.04f, 0f), next.timestamps, 1e-6f)
+        // Later polls keep the carried unit at the front, so the list stays a growing prefix.
+        val later = joiner.join(arrayOf("ت", "u", "م"), floatArrayOf(0f, 0f, 0.14f), 0.6f)
+        assertEquals(units("ں تُ م"), later.symbols)
+    }
+
+    @Test
+    fun `a carried letter is reported once its wait is over even with no new tokens`() {
+        val joiner = LetterVowelJoiner()
+        val first = joiner.join(arrayOf("ب", "i", "س", "م"), floatArrayOf(0f, 0f, 0.1f, 0.2f), 0.25f)
+        assertEquals(units("بِ س"), first.symbols)
+        joiner.reset(0.25f)
+        assertTrue(joiner.join(emptyArray(), floatArrayOf(), 0.16f).symbols.isEmpty())
+        val later = joiner.join(emptyArray(), floatArrayOf(), 0.4f)
+        assertEquals(units("م"), later.symbols)
+        assertArrayEquals(floatArrayOf(-0.05f), later.timestamps, 1e-6f)
+    }
+
+    @Test
     fun `a unit that was handed over is never taken back`() {
         val said = "ق u ل | ه u و a | ل aa ه u | ء a ح a د | ن a م ii".split(" ")
         val at = FloatArray(said.size)

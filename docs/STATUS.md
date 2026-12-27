@@ -3450,3 +3450,46 @@ the 67:16:2 `NO_CHARGE` case and the 67:22:6 `ONSET_ONLY` case.
 - **Phone:** no adb, device, or new #406 reproduction has been obtained. The
   two words above are deterministic JVM fixtures and a device handoff, not a
   measured phone result. `docs/DEVICE_TESTS.md` item 5 remains device-unverified.
+
+## Model swap hardening and simulation recheck (27 December)
+
+Follow-up on PR #2 (`607b9cb`) restoring the missing pipeline doc update and hardening the
+model choice end to end:
+
+- `PracticeViewModel` imports the session identity helpers and runs `streamBegins()`
+  immediately after `ear.startStream()`, before the identity gate. The latched model id is
+  `@Volatile`; the header flush happens under the same monitor `stopRecite` takes, and a
+  start cancelled while the engine loads closes any stream that load opened. Cancelled
+  session files that cannot be deleted are logged.
+- `Voice.choose` also accepts a `VoiceModel` internally so installing a replacement
+  `RecogniserFactory` can be tested for swapping the recogniser at the next choose.
+- Separate-vowel models keep a trailing letter waiting for its vowel across a stream reset
+  (`LetterVowelJoiner`). Its unit stays at the front of every later `Heard` from that
+  stream, so the growing-prefix contract used by the emission log holds.
+- `SettleSecondTest` names drop the colons Kotlin rejects. `engine/sim/Cases.kt` deletes and
+  restores the selected model's file rather than hardcoding Quran-Lab's, and adds a
+  cancelled-during-engine-load case.
+
+**Measured.** Sandbox and simulator, not a phone:
+
+- `engine/.venv-replay/bin/python engine/replay/run_checks.py`: **45 passed, 0 failed, 8
+  skipped** (the gated-model checks), 156 s. Fault injection made `session_stream`,
+  `record_flush_guard`, and `two_witnesses` fail before restoration; `two_witnesses` also
+  reports all 26 planted faults caught.
+- `./android/gradlew -p android --offline assembleDebug testDebugUnitTest`: **170 tests,
+  0 failed**, debug APK built. Fault injection made the new factory-swap and joiner tests
+  fail before restoration.
+- Simulation `engine/sim/run.sh check` (fake recogniser, virtual clock): all cases held for
+  default Quran-Lab, `tilawa-v3-lite`, and `tilawa-v3-full`; the added cancellation case
+  passed under all three and fails with the post-ensure close removed. `records` on
+  the 12 `#354`–`#409` device records in `/tmp/opencode/dev409` replayed to:
+  phone `{CORRECT=6586, SKIPPED=164, UNKNOWN=2183, WRONG=179}`, here
+  `{CORRECT=6856, SKIPPED=132, UNKNOWN=2153, WRONG=183}`. That is replay output, not a new
+  device count.
+- **Measured negative, simulator only:** before the joiner fix, `-Dsim.model=tilawa-v3-lite`
+  judged Al-Baqarah `6114 of 6115` words: `2:283:2` had `ucov=0.75` with `ں` missing at the
+  4,000-symbol stream reset. The reset cleared the trailing letter that was waiting for its
+  vowel. Carrying it only in the next result shifted the consumed index and still failed
+  `6114 of 6115`; keeping it as a fixed prefix passed.
+- **Device:** `adb devices` had no device. Nothing was installed; the phone remains on build
+  `#409`. The PR branch was pushed only; nothing merged to `main`.
