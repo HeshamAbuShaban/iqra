@@ -856,6 +856,12 @@ the header ordering. A microphone that never opens leaves no record. It used to,
 that the failure could be seen. Now the screen gives the reason and the log keeps it,
 and the history does not show a recitation of nothing.
 
+A stop can land after the engine is ready and before `sessionRan` is set. The
+transition that marks the session as run takes the same monitor as `stopRecite`,
+rechecks the generation and the active session, and sets `sessionRan` inside it.
+Without that guard a cancelled start could leave `sessionRan` set, and a later stop
+would write a record for a session that never ran. `session_stream.py` pins it.
+
 ---
 
 ## Pausing

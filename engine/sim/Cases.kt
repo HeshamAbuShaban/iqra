@@ -24,14 +24,20 @@ private fun expect(what: String, holds: Boolean, found: Any? = null) {
 private fun <T> PracticeViewModel.hidden(name: String): T =
     javaClass.getDeclaredField(name).also { it.isAccessible = true }.get(this) as T
 
-/** Runs [beforeEnsure] just before the engine loads, to cancel a start mid-load. */
+/** Runs a hook just before the engine loads or resets its counters. */
 private class HookedRecogniser(
     private val inner: Recogniser,
-    private val beforeEnsure: () -> Unit,
+    private val beforeEnsure: (() -> Unit)? = null,
+    private val beforeResetCounters: (() -> Unit)? = null,
 ) : Recogniser by inner {
     override fun ensure(context: android.content.Context): Boolean {
-        beforeEnsure()
+        beforeEnsure?.invoke()
         return inner.ensure(context)
+    }
+
+    override fun resetCounters() {
+        beforeResetCounters?.invoke()
+        inner.resetCounters()
     }
 }
 
@@ -217,7 +223,7 @@ private val cases = linkedMapOf<String, (PracticeViewModel) -> Unit>(
     },
     "cancelling while the engine loads" to { vm ->
         val model = simulatedModel
-        Voice.install(RecogniserFactory { m -> HookedRecogniser(SherpaStream(m)) { vm.stopRecite("user stop") } })
+        Voice.install(RecogniserFactory { m -> HookedRecogniser(SherpaStream(m), beforeEnsure = { vm.stopRecite("user stop") }) })
         try {
             vm.reciteAt(112, 1)
             Clock.run(3000)
@@ -229,6 +235,35 @@ private val cases = linkedMapOf<String, (PracticeViewModel) -> Unit>(
             Voice.choose(model)
         }
         works(vm, "it works after a cancelled start")
+    },
+    "cancelling after the engine is ready" to { vm ->
+        val model = simulatedModel
+        var cancelNextReset = true
+        Voice.install(RecogniserFactory { m ->
+            HookedRecogniser(
+                SherpaStream(m),
+                beforeResetCounters = {
+                    if (cancelNextReset) {
+                        cancelNextReset = false
+                        vm.stopRecite("user stop")
+                    }
+                },
+            )
+        })
+        try {
+            vm.reciteAt(112, 1)
+            Clock.run(3000)
+            expect("the cancelled start leaves no session", !vm.recording.value && !vm.preparing.value && !vm.hidden<Boolean>("sessionActive"))
+            expect("and is not marked as having run", !vm.hidden<Boolean>("sessionRan"))
+            vm.stopRecite("user stop")
+            Clock.run(100)
+            expect("a later stop writes no record", sessionFiles().isEmpty(), sessionFiles().map { it.name })
+            expect("and leaves no stream open", !Voice.ear.hasStream())
+        } finally {
+            Voice.install(SherpaRecogniserFactory)
+            Voice.choose(model)
+        }
+        works(vm, "it works after that cancellation")
     },
     "no voice model on the phone" to { vm ->
         val model = File(phoneFolder, simulatedModel.modelFile)
