@@ -134,7 +134,12 @@ internal fun plainOf(units: List<String>): String {
  * A unit that was handed over is not taken back, so the last letter waits [VOWEL_WAIT] s
  * for its vowel, and one that comes later than that stays out of it.
  */
-internal fun letterAndVowel(tokens: Array<String>, times: FloatArray, decodedTo: Float): Heard {
+internal fun letterAndVowel(
+    tokens: Array<String>,
+    times: FloatArray,
+    decodedTo: Float,
+    onHeld: ((String, Float) -> Unit)? = null,
+): Heard {
     val units = ArrayList<String>(tokens.size)
     val at = ArrayList<Float>(tokens.size)
     fun time(i: Int) = times.getOrElse(i) { 0f }
@@ -155,7 +160,10 @@ internal fun letterAndVowel(tokens: Array<String>, times: FloatArray, decodedTo:
         if (token.length != 1 || token[0] !in '\u0621'..'\u06ba') continue
         val vowel = tokens.getOrNull(i)?.let { VOWELS[it] }?.takeIf { time(i) - from < VOWEL_WAIT }
         if (vowel == null) {
-            if (i == tokens.size && decodedTo - from < VOWEL_WAIT) break
+            if (i == tokens.size && decodedTo - from < VOWEL_WAIT) {
+                onHeld?.invoke(token, from)
+                break
+            }
             units.add(token)
             at.add(from)
             continue
@@ -173,6 +181,85 @@ internal fun letterAndVowel(tokens: Array<String>, times: FloatArray, decodedTo:
  *  most cases, and later than this in one of 500 at the slowest. */
 internal const val VOWEL_WAIT = 0.4f
 private val VOWELS = mapOf("a" to 'a', "i" to 'i', "u" to 'u', "aa" to 'A', "ii" to 'I', "uu" to 'U')
+
+/**
+ * Joins the tokens of a separate-vowel model into units across decodes and across a
+ * stream reset.
+ *
+ * A trailing letter waits for its vowel. `OnlineStream.reset` clears the tokens that
+ * carry it, so the waiter is carried into the new stream. Its unit stays at the front of
+ * every [Heard] from that stream, as the app treats the list as a growing prefix, and
+ * its timestamp is shifted to the new stream's origin in [reset].
+ */
+internal class LetterVowelJoiner {
+    private data class Held(val token: String, val at: Float)
+    private data class Unit(val symbol: String, val at: Float)
+    private var held: Held? = null
+    private var carried: Held? = null
+    private var prefix: List<Unit> = emptyList()
+    private var skipRaw = 0
+
+    fun clear() {
+        held = null
+        carried = null
+        prefix = emptyList()
+        skipRaw = 0
+    }
+
+    fun reset(processed: Float) {
+        val pending = carried ?: held
+        carried = pending?.let { Held(it.token, it.at - processed) }
+        held = null
+        prefix = emptyList()
+        skipRaw = 0
+    }
+
+    fun join(tokens: Array<String>, times: FloatArray, decodedTo: Float): Heard {
+        val waiting = carried
+        if (waiting != null) {
+            val vowel = tokens.firstOrNull()?.let { VOWELS[it] }
+            val firstAt = times.getOrElse(0) { 0f }
+            when {
+                vowel != null && firstAt - waiting.at < VOWEL_WAIT -> {
+                    prefix = unitsOf("${waiting.token}$vowel").map { Unit(it, waiting.at) }
+                    skipRaw = 1
+                    carried = null
+                }
+                tokens.isEmpty() && decodedTo - waiting.at < VOWEL_WAIT -> {
+                    held = null
+                    return Heard(emptyList(), floatArrayOf())
+                }
+                else -> {
+                    prefix = listOf(Unit(waiting.token, waiting.at))
+                    skipRaw = 0
+                    carried = null
+                }
+            }
+        }
+        val start = minOf(skipRaw, tokens.size)
+        var tail: Held? = null
+        val raw = if (start == 0) {
+            letterAndVowel(tokens, times, decodedTo) { token, at -> tail = Held(token, at) }
+        } else {
+            letterAndVowel(
+                tokens.copyOfRange(start, tokens.size),
+                times.copyOfRange(start, times.size),
+                decodedTo,
+            ) { token, at -> tail = Held(token, at) }
+        }
+        held = tail
+        if (prefix.isEmpty()) return raw
+        val symbols = ArrayList<String>(prefix.size + raw.symbols.size)
+        val at = ArrayList<Float>(prefix.size + raw.timestamps.size)
+        for (u in prefix) {
+            symbols.add(u.symbol)
+            at.add(u.at)
+        }
+        symbols.addAll(raw.symbols)
+        at.addAll(raw.timestamps.toList())
+        return Heard(symbols, at.toFloatArray())
+    }
+}
 
 /**
  * The tokens that [letterAndVowel] turns back into one plain-text unit.

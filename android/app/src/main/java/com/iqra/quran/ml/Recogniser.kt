@@ -112,8 +112,10 @@ object Voice {
 
     /** Bring in the model the reader chose. Between sessions, never inside one. */
     @Synchronized
-    fun choose(context: Context): Recogniser {
-        val model = VoiceModel.chosen(context)
+    fun choose(context: Context): Recogniser = choose(VoiceModel.chosen(context))
+
+    @Synchronized
+    internal fun choose(model: VoiceModel): Recogniser {
         val factory = requestedFactory
         // The factory is part of the identity too: installing a replacement for the
         // same model must not leave the old Sherpa object in use.
