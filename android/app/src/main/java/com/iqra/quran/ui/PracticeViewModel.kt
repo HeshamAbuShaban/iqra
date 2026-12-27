@@ -3545,24 +3545,40 @@ private fun computeWindow(): List<Int> {
                 return@launch
             }
             ear.resetCounters()
-            // The session exists from here on, and a failure in the floor probe
-            // or the loop still has to leave a record. A microphone that never
-            // opened is not a session: the reader is told, the log keeps the
-            // reason, and the history does not fill with recitations of nothing.
-            sessionStartMono = SystemClock.elapsedRealtime()
-            sessionRan = true
-            fedAbs = 0
-            revivals = 0
-            speechFramesSinceAdvance = 0
-            _engineLabel.value = ear.id + (if (vadReady) "/VAD" else "/RMS")
-            sessionVad = vadReady
-            // A pulled log cannot otherwise be attributed to the gate that
-            // produced it, and the gate is a prime suspect when recognition
-            // stalls.
-            diag("gate poll=${SherpaVad.FEED_POLL_SEC}s vad=$vadReady")
-            // build= in the first line of every session: a log pulled off a
-            // device is otherwise unattributable to a build.
-            diag("session start s=$activeSurah lock=$lockedAyah build=$buildTag engine=${_engineLabel.value}")
+            // stopRecite takes this same monitor. Recheck the generation inside
+            // it, or a stop between readiness and sessionRan = true leaves a
+            // cancelled start marked as a session that ran.
+            val started = synchronized(this@PracticeViewModel) {
+                if (gen != sessionGen || !sessionActive) return@synchronized false
+                if (!sessionEngineReady(sessionModelId, ear.id, ear.hasStream())) {
+                    return@synchronized false
+                }
+                // The session exists from here on, and a failure in the floor probe
+                // or the loop still has to leave a record. A microphone that never
+                // opened is not a session: the reader is told, the log keeps the
+                // reason, and the history does not fill with recitations of nothing.
+                sessionStartMono = SystemClock.elapsedRealtime()
+                sessionRan = true
+                fedAbs = 0
+                revivals = 0
+                speechFramesSinceAdvance = 0
+                _engineLabel.value = ear.id + (if (vadReady) "/VAD" else "/RMS")
+                sessionVad = vadReady
+                // A pulled log cannot otherwise be attributed to the gate that
+                // produced it, and the gate is a prime suspect when recognition
+                // stalls.
+                diag("gate poll=${SherpaVad.FEED_POLL_SEC}s vad=$vadReady")
+                // build= in the first line of every session: a log pulled off a
+                // device is otherwise unattributable to a build.
+                diag("session start s=$activeSurah lock=$lockedAyah build=$buildTag engine=${_engineLabel.value}")
+                true
+            }
+            if (!started) {
+                if (gen == sessionGen) {
+                    withContext(Dispatchers.Main) { abandonStart(gen, EngineHint.START_FAILED) }
+                }
+                return@launch
+            }
             val listening = withContext(Dispatchers.Main) {
                 synchronized(this@PracticeViewModel) {
                     if (gen != sessionGen) return@synchronized false

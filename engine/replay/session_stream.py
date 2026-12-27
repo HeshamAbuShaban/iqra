@@ -164,6 +164,20 @@ def check_start_and_pause(failures):
     if "!sessionEngineReady(sessionModelId, ear.id, ear.hasStream())" not in start:
         failures.append("the session can reach the microphone without the latched live engine")
 
+    # A stop can land after the readiness check and before sessionRan is set.
+    # The transition must take stopRecite's monitor and recheck the generation.
+    transition = body("val started = synchronized(this@PracticeViewModel)")
+    if transition:
+        set_ran = transition.find("sessionRan = true")
+        recheck = transition.find("if (gen != sessionGen || !sessionActive) return@synchronized false")
+        sets_ran = re.findall(r"^\s*sessionRan = true\s*$", start, re.M)
+        if set_ran < 0 or len(sets_ran) != 1:
+            failures.append("sessionRan is set outside the guarded start transition")
+        if recheck < 0:
+            failures.append("the start transition does not recheck cancellation under the monitor")
+        elif set_ran >= 0 and recheck > set_ran:
+            failures.append("the start sets sessionRan before rechecking cancellation")
+
     voice = body("private fun ensureVoice(")
     if "Voice.choose(app)" in voice:
         failures.append("ensureVoice selects a second engine after the record was latched")
