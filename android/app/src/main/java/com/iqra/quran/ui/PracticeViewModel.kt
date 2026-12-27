@@ -24,6 +24,8 @@ import com.iqra.quran.data.WordStatus
 import com.iqra.quran.ml.SherpaVad
 import com.iqra.quran.ml.Heard
 import com.iqra.quran.ml.Recogniser
+import com.iqra.quran.ml.sessionEngineMatches
+import com.iqra.quran.ml.sessionEngineReady
 import com.iqra.quran.ml.SpeechGate
 import com.iqra.quran.ml.Voice
 import com.iqra.quran.ml.VoiceModel
@@ -816,7 +818,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     private var sessionStartedAtMs = 0L
     /** The actual recogniser id latched for this record. Null until Voice.choose()
      *  has selected it on IO; flushSessionRecord refuses to write before then. */
-    private var sessionModelId: String? = null
+    @Volatile private var sessionModelId: String? = null
     private var startSurahToFile = 0
     private var pollsSinceFlush = 0
 
@@ -3324,11 +3326,11 @@ private fun computeWindow(): List<Int> {
             // same contract, so the lock and verdict code need no model-specific branch.
             val textReady = PhonemeMapper.use(ear.text) { app.assets.open(it) }
             val ok = textReady && ear.ensure(app) && ear.startStream()
+            streamBegins()
             if (ok && !sessionEngineReady(sessionModelId, ear.id, ear.hasStream())) {
                 diag("engine identity or stream changed during start: record=$sessionModelId ear=${ear.id}")
                 return EngineHint.START_FAILED
             }
-            streamBegins()
             // Optional: without it a doubtful word stays without a verdict.
             listenTwice = ReaderPrefs.listenTwice(app)
             if (ok && listenTwice) WordChecker.ensure(app)
@@ -3381,7 +3383,10 @@ private fun computeWindow(): List<Int> {
         val name = currentSessionName()
         val dir = sessionsDir()
         for (n in listOf(name, "$name.tmp", name.removeSuffix(".json") + ".wav")) {
-            runCatching { File(dir, n).delete() }
+            val file = File(dir, n)
+            if (!file.exists()) continue
+            val gone = runCatching { file.delete() }.getOrDefault(false)
+            if (!gone) diag("could not discard cancelled session file ${file.name}")
         }
         sessionTeeName = null
     }
@@ -3503,12 +3508,27 @@ private fun computeWindow(): List<Int> {
                     // header is written only after this actual object exists.
                     Voice.choose(app)
                     if (gen != sessionGen) return@withLock null
-                    sessionModelId = ear.id
-                    flushSessionRecord(ended = false)
+                    // Latch and write under the same monitor stopRecite holds,
+                    // so a cancel cannot slip between identity and header.
+                    val latched = synchronized(this@PracticeViewModel) {
+                        if (gen != sessionGen || !sessionActive) return@synchronized false
+                        sessionModelId = ear.id
+                        flushSessionRecord(ended = false)
+                        true
+                    }
+                    if (!latched) return@withLock null
                     vadReady = SherpaVad.ensure(app)
-                    ensureVoice()
+                    if (gen != sessionGen) return@withLock null
+                    val hint = ensureVoice()
+                    // A stop during the load must not leave this start's stream open.
+                    if (gen != sessionGen) {
+                        ear.closeStream()
+                        return@withLock null
+                    }
+                    hint
                 } catch (e: Exception) {
                     diag("engine selection/start threw: ${e::class.simpleName}: ${e.message ?: "-"}")
+                    if (gen != sessionGen) ear.closeStream()
                     EngineHint.START_FAILED
                 }
             }
@@ -3544,18 +3564,20 @@ private fun computeWindow(): List<Int> {
             // device is otherwise unattributable to a build.
             diag("session start s=$activeSurah lock=$lockedAyah build=$buildTag engine=${_engineLabel.value}")
             val listening = withContext(Dispatchers.Main) {
-                if (gen != sessionGen) return@withContext false
-                try {
-                    recorder.start()
-                    recitingTurn.take(alone = true)
-                    _recording.value = true
-                    _preparing.value = false
-                    true
-                } catch (e: Exception) {
-                    diag("microphone did not open: ${e::class.simpleName}: ${e.message ?: "-"}")
-                    sessionRan = false
-                    abandonStart(gen, EngineHint.MIC_UNAVAILABLE)
-                    false
+                synchronized(this@PracticeViewModel) {
+                    if (gen != sessionGen) return@synchronized false
+                    try {
+                        recorder.start()
+                        recitingTurn.take(alone = true)
+                        _recording.value = true
+                        _preparing.value = false
+                        true
+                    } catch (e: Exception) {
+                        diag("microphone did not open: ${e::class.simpleName}: ${e.message ?: "-"}")
+                        sessionRan = false
+                        abandonStart(gen, EngineHint.MIC_UNAVAILABLE)
+                        false
+                    }
                 }
             }
             if (!listening) return@launch

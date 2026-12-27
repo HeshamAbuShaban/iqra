@@ -90,7 +90,7 @@ class SettleSecondTest {
     }
 
     @Test
-    fun `67 16 2: an advisory-only first alignment cannot be charged by the second`() {
+    fun `67 16 2 an advisory-only first alignment cannot be charged by the second`() {
         val result = settle(
             Witness.Answer.WRONG,
             alignment(status = WordStatus.UNKNOWN, substituted = 0, missed = 0),
@@ -110,7 +110,7 @@ class SettleSecondTest {
     }
 
     @Test
-    fun `67 22 6: an onset-only first charge keeps its own guard`() {
+    fun `67 22 6 an onset-only first charge keeps its own guard`() {
         val result = settle(
             Witness.Answer.WRONG,
             alignment(status = WordStatus.WRONG, wrongStart = true, substituted = 1, missed = 0, total = 7),

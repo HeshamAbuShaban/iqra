@@ -49,7 +49,7 @@ val home get() = File(System.getProperty("sim.home"))
 val phoneFolder get() = File(home, "sdcard/Iqra").also { it.mkdirs() }
 
 /** The model for check/score/chain. records and listen override it per passage. */
-private val simulatedModel: VoiceModel
+val simulatedModel: VoiceModel
     get() = System.getProperty("sim.model")?.let { id ->
         VoiceModel.find(id) ?: error("unknown simulation model $id; choose from ${VoiceModel.all.map { it.id }}")
     } ?: VoiceModel.QURAN_LAB

@@ -26,6 +26,7 @@ class SherpaStream(override val model: VoiceModel) : Recogniser {
 
     /** Chunks decoded since the last reset, so what was heard up to when. */
     private var chunks = 0
+    private val joiner = LetterVowelJoiner()
     @Volatile override var undecoded = 0L
         private set
 
@@ -84,6 +85,7 @@ class SherpaStream(override val model: VoiceModel) : Recogniser {
             stream?.let { runCatching { it.release() } }
             stream = rec.createStream()
             chunks = 0
+            joiner.clear()
             undecoded = 0
             true
         } catch (t: Throwable) {
@@ -158,7 +160,7 @@ class SherpaStream(override val model: VoiceModel) : Recogniser {
             }
             if (chunks == before) return null
             val r = rec.getResult(s)
-            if (model.separateVowels) letterAndVowel(r.tokens, r.timestamps, chunks * model.step / 16000f)
+            if (model.separateVowels) joiner.join(r.tokens, r.timestamps, chunks * model.step / 16000f)
             else Heard(r.tokens.toList(), r.timestamps)
         } catch (t: Throwable) {
             noteOpError("decode", t)
@@ -194,6 +196,7 @@ class SherpaStream(override val model: VoiceModel) : Recogniser {
         val s = stream
         if (rec == null || s == null) return
         try {
+            joiner.reset(chunks * model.step / 16000f)
             rec.reset(s)
             chunks = 0
         } catch (t: Throwable) {
@@ -205,6 +208,7 @@ class SherpaStream(override val model: VoiceModel) : Recogniser {
     override fun closeStream() {
         val s = stream
         stream = null
+        joiner.clear()
         s?.let { runCatching { it.release() } }
     }
 
@@ -232,6 +236,7 @@ class SherpaStream(override val model: VoiceModel) : Recogniser {
         }
         recognizer = null
         stream = null
+        joiner.clear()
         // The files may have been replaced since; the next start may try again.
         failed = false
     }
