@@ -1,0 +1,454 @@
+{
+  "schema": 1,
+  "title": "Fixture \u2014 metrics kit self-test",
+  "subtitle": "Synthetic fixture for kit verification; every number is invented for testing.",
+  "meta": {
+    "generatedAt": "2026-01-15T10:00:00Z",
+    "sourceRevision": "test-fixture",
+    "window": "2025-12-01 \u2192 2026-01-15",
+    "footer": "Fixture data \u2014 not a real project."
+  },
+  "kpis": [
+    {
+      "id": "gate_passed",
+      "label": "Gate checks passed",
+      "value": 45,
+      "format": "int",
+      "unit": "of 53",
+      "prev": 41,
+      "deltaDigits": 1,
+      "line": "8 skipped \u00b7 0 failed",
+      "sparkline": {
+        "xs": [
+          "2025-12-08",
+          "2025-12-15",
+          "2025-12-22",
+          "2025-12-29",
+          "2026-01-05",
+          "2026-01-12"
+        ],
+        "values": [
+          40,
+          41,
+          null,
+          44,
+          45,
+          45
+        ]
+      },
+      "sparkFormat": "int",
+      "color": "s1",
+      "source": "fixture:gate",
+      "window": "run of 2026-01-15"
+    },
+    {
+      "id": "recall",
+      "label": "Recall",
+      "value": 0.985,
+      "format": "pct",
+      "prev": 0.975,
+      "line": "word-level recall on the synthetic set",
+      "sparkline": {
+        "xs": [
+          "2025-12-08",
+          "2025-12-15",
+          "2025-12-22",
+          "2025-12-29",
+          "2026-01-05",
+          "2026-01-12"
+        ],
+        "values": [
+          0.96,
+          0.97,
+          0.97,
+          0.98,
+          0.985,
+          0.985
+        ]
+      },
+      "sparkFormat": "pct",
+      "color": "s3",
+      "source": "fixture:sim",
+      "window": "6 weekly runs"
+    },
+    {
+      "id": "missing_metric",
+      "label": "Missing metric",
+      "value": null,
+      "format": "int",
+      "prev": 12,
+      "line": "no data",
+      "source": "fixture:absent",
+      "window": "2026-01-15"
+    },
+    {
+      "id": "flat_metric",
+      "label": "Flat count",
+      "value": 170,
+      "format": "int",
+      "unit": "tests",
+      "prev": 170,
+      "line": "no change vs previous run",
+      "source": "fixture:tests",
+      "window": "2026-01-15"
+    }
+  ],
+  "sections": [
+    {
+      "id": "components",
+      "title": "Components",
+      "subtitle": "Every component and null path in one section.",
+      "blocks": [
+        {
+          "id": "check_outcomes",
+          "type": "share",
+          "span": 5,
+          "title": "Check outcomes",
+          "subtitle": "Last gate run",
+          "segments": [
+            {
+              "label": "Passed",
+              "value": 45,
+              "color": "s3"
+            },
+            {
+              "label": "Skipped",
+              "value": 8,
+              "color": "s4"
+            },
+            {
+              "label": "Failed",
+              "value": 0,
+              "color": "s8"
+            }
+          ],
+          "total": 53,
+          "format": "int",
+          "note": "Skipped checks are not passes.",
+          "source": "fixture:gate",
+          "window": "run of 2026-01-15"
+        },
+        {
+          "id": "empty_share",
+          "type": "share",
+          "span": 4,
+          "title": "Empty share",
+          "segments": [
+            {
+              "label": "Zero",
+              "value": 0,
+              "color": "s1"
+            }
+          ],
+          "total": 0,
+          "format": "int",
+          "note": "A zero total renders as no data, never as 0%.",
+          "source": "fixture:absent",
+          "window": "2026-01-15"
+        },
+        {
+          "id": "method_text",
+          "type": "text",
+          "span": 3,
+          "title": "Method",
+          "paragraphs": [
+            "Fixture prose paragraph."
+          ],
+          "items": [
+            "First note",
+            "Second note"
+          ]
+        },
+        {
+          "id": "commits_chart",
+          "type": "line",
+          "span": 8,
+          "title": "Commits per week",
+          "subtitle": "Gaps stay gaps when a week is missing",
+          "xs": [
+            "2025-12-01",
+            "2025-12-08",
+            "2025-12-15",
+            "2025-12-22",
+            "2025-12-29",
+            "2026-01-05"
+          ],
+          "format": "int",
+          "height": 200,
+          "modes": [
+            {
+              "id": "weekly",
+              "label": "Per week",
+              "series": [
+                {
+                  "key": "commits",
+                  "label": "Commits",
+                  "color": "s1",
+                  "values": [
+                    5,
+                    8,
+                    null,
+                    12,
+                    9,
+                    14
+                  ]
+                },
+                {
+                  "key": "fixes",
+                  "label": "Fixes",
+                  "color": "s2",
+                  "values": [
+                    2,
+                    3,
+                    1,
+                    null,
+                    4,
+                    2
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "cumulative",
+              "label": "Cumulative",
+              "series": [
+                {
+                  "key": "commits",
+                  "label": "Commits",
+                  "color": "s1",
+                  "values": [
+                    5,
+                    13,
+                    13,
+                    25,
+                    34,
+                    48
+                  ]
+                }
+              ]
+            }
+          ],
+          "note": "Weekly counts are synthetic.",
+          "source": "fixture:git",
+          "window": "6 weeks to 2026-01-05"
+        },
+        {
+          "id": "empty_line",
+          "type": "line",
+          "span": 4,
+          "title": "No data series",
+          "xs": [
+            "2025-12-01",
+            "2025-12-08",
+            "2025-12-15"
+          ],
+          "format": "int",
+          "series": [
+            {
+              "key": "x",
+              "label": "Missing series",
+              "color": "s3",
+              "values": [
+                null,
+                null,
+                null
+              ]
+            }
+          ],
+          "note": "All-null series show a no-data placeholder.",
+          "source": "fixture:absent",
+          "window": "2025-12-01 \u2192 2025-12-15"
+        },
+        {
+          "id": "dense_chart",
+          "type": "line",
+          "span": 12,
+          "title": "Dense weekly series",
+          "subtitle": "Sixteen weekly points with one null gap (x labels must thin out, not collide)",
+          "xs": [
+            "2025-09-22",
+            "2025-09-29",
+            "2025-10-06",
+            "2025-10-13",
+            "2025-10-20",
+            "2025-10-27",
+            "2025-11-03",
+            "2025-11-10",
+            "2025-11-17",
+            "2025-11-24",
+            "2025-12-01",
+            "2025-12-08",
+            "2025-12-15",
+            "2025-12-22",
+            "2025-12-29",
+            "2026-01-05"
+          ],
+          "format": "int",
+          "height": 180,
+          "series": [
+            {
+              "key": "weekly",
+              "label": "Weekly",
+              "color": "s1",
+              "values": [
+                4,
+                6,
+                5,
+                9,
+                8,
+                null,
+                11,
+                13,
+                12,
+                10,
+                14,
+                15,
+                13,
+                16,
+                18,
+                17
+              ]
+            }
+          ],
+          "note": "Fixture series; x-axis labels are thinned to avoid overlap, the path keeps one point per xs slot.",
+          "source": "fixture:dense",
+          "window": "16 weeks"
+        },
+        {
+          "id": "build_table",
+          "type": "table",
+          "span": 12,
+          "title": "Per build",
+          "subtitle": "Sorted by words by default; click headers to re-sort",
+          "total": 1000,
+          "columns": [
+            {
+              "key": "build",
+              "label": "Build",
+              "type": "label",
+              "colorKey": "tone"
+            },
+            {
+              "key": "words",
+              "label": "Words",
+              "type": "value",
+              "format": "int"
+            },
+            {
+              "key": "share",
+              "label": "Share",
+              "type": "share",
+              "valueKey": "words"
+            },
+            {
+              "key": "bar",
+              "label": "",
+              "type": "bar",
+              "valueKey": "words",
+              "colorKey": "tone"
+            },
+            {
+              "key": "delta_pct",
+              "label": "\u0394 vs prev",
+              "type": "delta",
+              "valueKey": "words",
+              "prevKey": "prev",
+              "mode": "pct",
+              "digits": 1
+            },
+            {
+              "key": "delta_pp",
+              "label": "\u0394 rate (pp)",
+              "type": "delta",
+              "valueKey": "rate",
+              "prevKey": "ratePrev",
+              "mode": "pp",
+              "digits": 1
+            },
+            {
+              "key": "note",
+              "label": "Note",
+              "type": "text",
+              "wrap": true
+            },
+            {
+              "key": "trend",
+              "label": "Trend",
+              "type": "spark",
+              "color": "s2"
+            }
+          ],
+          "rows": [
+            {
+              "id": "r1",
+              "build": "Build 1",
+              "tone": "s3",
+              "words": 600,
+              "prev": 500,
+              "rate": 0.6,
+              "ratePrev": 0.55,
+              "note": "Baseline long note that wraps on narrow screens.",
+              "trend": [
+                4,
+                6,
+                5,
+                8
+              ]
+            },
+            {
+              "id": "r2",
+              "build": "Build 2",
+              "tone": "s2",
+              "words": 300,
+              "prev": 0,
+              "rate": 0.3,
+              "ratePrev": 0.35,
+              "note": null,
+              "trend": [
+                2,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "id": "r3",
+              "build": "Build 3",
+              "tone": "s1",
+              "words": null,
+              "prev": 100,
+              "rate": null,
+              "ratePrev": 0.1,
+              "note": "Missing words render as an em dash.",
+              "trend": null
+            }
+          ],
+          "defaultSort": {
+            "key": "words",
+            "dir": "desc"
+          },
+          "note": "Missing cells show \u2014, never 0.",
+          "source": "fixture:records",
+          "window": "2026-01-01 \u2192 2026-01-15"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "title": "Provenance & method",
+      "blocks": [
+        {
+          "id": "caveats",
+          "type": "text",
+          "span": 12,
+          "title": "Caveats",
+          "items": [
+            "Device and harness numbers are never combined.",
+            "Missing values render as \u2014, never 0.",
+            "Every numeric block names its source and window."
+          ]
+        }
+      ]
+    }
+  ]
+}
