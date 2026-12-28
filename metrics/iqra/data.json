@@ -1,0 +1,1221 @@
+{
+  "schema": 1,
+  "title": "Iqra — recitation engine metrics",
+  "subtitle": "Gate checks, unit tests, device versus simulator tallies, committed session records and repository activity. Every number is computed from a local file; nothing is estimated.",
+  "meta": {
+    "generatedAt": "2026-12-28T02:36:56Z",
+    "sourceRevision": "fba8df3",
+    "window": "gate & tests 2026-12-28 · dev409 2026-12-04 → 2026-12-25 · committed records 2026-11-12 → 2026-11-30",
+    "footer": "Snapshot only: measurement logs under /tmp/opencode are local evidence and are not committed. Re-run metrics/iqra/collect.py with the logs present to refresh."
+  },
+  "kpis": [
+    {
+      "id": "gate_passed",
+      "label": "Gate checks passed",
+      "value": 45,
+      "format": "int",
+      "unit": "of 53",
+      "line": "8 skipped (model unavailable) · 0 failed · 110s run",
+      "color": "s3",
+      "source": "engine/replay/run_checks.py",
+      "window": "origin/main fba8df3 · 2026-12-28"
+    },
+    {
+      "id": "unit_tests",
+      "label": "Unit tests passed",
+      "value": 170,
+      "format": "int",
+      "unit": "tests",
+      "line": "15 classes · 0 skipped · 8.02 s summed test time · build 2m 40s",
+      "color": "s1",
+      "source": "JUnit XML",
+      "window": "origin/main fba8df3 · 2026-12-28"
+    },
+    {
+      "id": "phone_accuracy",
+      "label": "Phone accuracy (judged words)",
+      "value": 0.97354,
+      "format": "pct",
+      "line": "6,586 correct · 179 wrong · 6,765 of 9,112 words judged",
+      "color": "s3",
+      "sparkline": {
+        "xs": [
+          "Dec 04 15:12",
+          "Dec 11 15:45",
+          "Dec 18 16:39",
+          "Dec 20 19:10",
+          "Dec 21 19:14",
+          "Dec 22 06:34",
+          "Dec 22 19:13",
+          "Dec 23 19:17",
+          "Dec 24 19:17",
+          "Dec 24 19:46",
+          "Dec 25 13:08",
+          "Dec 25 16:17",
+          "Dec 25 19:17"
+        ],
+        "values": [
+          0.946741,
+          0.959866,
+          0.948784,
+          0.992537,
+          0.973684,
+          0.992806,
+          0.989324,
+          0.979452,
+          0.996516,
+          0.992248,
+          0.981043,
+          1.0,
+          0.996587
+        ]
+      },
+      "sparkFormat": "pct",
+      "source": "phone session files",
+      "window": "13 sessions · 2026-12-04 → 2026-12-25"
+    },
+    {
+      "id": "committed_words",
+      "label": "Words in committed records",
+      "value": 9449,
+      "format": "int",
+      "line": "25 records · build #336 baseline · 94.8% judged accuracy",
+      "color": "s2",
+      "sparkline": {
+        "xs": [
+          "2026-11-09",
+          "2026-11-16",
+          "2026-11-23",
+          "2026-11-30"
+        ],
+        "values": [
+          1319,
+          5905,
+          8765,
+          9449
+        ]
+      },
+      "sparkFormat": "int",
+      "source": "dashboard/records/*.json (25 files)",
+      "window": "2026-11-12 → 2026-11-30 · build #336"
+    }
+  ],
+  "sections": [
+    {
+      "id": "gate",
+      "title": "Gate & unit tests",
+      "subtitle": "45 of 53 checks passed · 170 unit tests in 15 classes",
+      "blocks": [
+        {
+          "id": "gate_outcomes",
+          "type": "share",
+          "span": 5,
+          "title": "Gate outcomes",
+          "subtitle": "53 checks · 110s run",
+          "segments": [
+            {
+              "label": "Passed",
+              "value": 45,
+              "color": "s3"
+            },
+            {
+              "label": "Skipped",
+              "value": 8,
+              "color": "other"
+            },
+            {
+              "label": "Failed",
+              "value": 0,
+              "color": "s8"
+            }
+          ],
+          "total": 53,
+          "format": "int",
+          "source": "engine/replay/run_checks.py",
+          "window": "origin/main fba8df3 · 2026-12-28"
+        },
+        {
+          "id": "skipped_checks",
+          "type": "text",
+          "span": 7,
+          "title": "Skipped gate checks",
+          "paragraphs": [
+            "8 checks skipped: gated model unavailable; skipped is not passed."
+          ],
+          "items": [
+            "word_rule_sweep, word_verdicts, ctc_parity, lock_trace, back_policy_sweep, hesitation_policy, pinned_escape, handoff_boundary"
+          ]
+        },
+        {
+          "id": "gate_domains",
+          "type": "table",
+          "span": 4,
+          "title": "Gate checks by domain",
+          "subtitle": "Every check in the run, grouped once",
+          "columns": [
+            {
+              "key": "label",
+              "label": "Domain",
+              "type": "label"
+            },
+            {
+              "key": "checks",
+              "label": "Checks",
+              "type": "value",
+              "format": "int"
+            },
+            {
+              "key": "passed",
+              "label": "Passed",
+              "type": "value",
+              "format": "int"
+            },
+            {
+              "key": "skipped",
+              "label": "Skipped",
+              "type": "value",
+              "format": "int"
+            },
+            {
+              "key": "rate",
+              "label": "Share",
+              "type": "share",
+              "valueKey": "passed",
+              "totalKey": "checks"
+            }
+          ],
+          "rows": [
+            {
+              "id": "engine",
+              "label": "Engine",
+              "checks": 24,
+              "passed": 16,
+              "skipped": 8,
+              "failed": 0
+            },
+            {
+              "id": "reader",
+              "label": "Reader & UI",
+              "checks": 13,
+              "passed": 13,
+              "skipped": 0,
+              "failed": 0
+            },
+            {
+              "id": "record",
+              "label": "Records",
+              "checks": 10,
+              "passed": 10,
+              "skipped": 0,
+              "failed": 0
+            },
+            {
+              "id": "tooling",
+              "label": "Tooling & hygiene",
+              "checks": 4,
+              "passed": 4,
+              "skipped": 0,
+              "failed": 0
+            },
+            {
+              "id": "text",
+              "label": "Text & search",
+              "checks": 2,
+              "passed": 2,
+              "skipped": 0,
+              "failed": 0
+            }
+          ],
+          "defaultSort": {
+            "key": "checks",
+            "dir": "desc"
+          },
+          "note": "Share = passed / all checks in the domain.",
+          "source": "engine/replay/run_checks.py",
+          "window": "origin/main fba8df3 · 2026-12-28"
+        },
+        {
+          "id": "unit_classes",
+          "type": "table",
+          "span": 8,
+          "title": "Unit test classes",
+          "subtitle": "15 classes · 170 tests · 8.02 s JUnit time",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Test class",
+              "type": "label"
+            },
+            {
+              "key": "tests",
+              "label": "Tests",
+              "type": "value",
+              "format": "int"
+            },
+            {
+              "key": "time",
+              "label": "Time (s)",
+              "type": "value",
+              "format": "dec2"
+            }
+          ],
+          "rows": [
+            {
+              "id": "com_iqra_quran_ml_WitnessTest",
+              "name": "ml.WitnessTest",
+              "tests": 24,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.279
+            },
+            {
+              "id": "com_iqra_quran_ml_SpokenTextTest",
+              "name": "ml.SpokenTextTest",
+              "tests": 19,
+              "failures": 0,
+              "skipped": 0,
+              "time": 5.395
+            },
+            {
+              "id": "com_iqra_quran_ml_UnitAlignerSeatTest",
+              "name": "ml.UnitAlignerSeatTest",
+              "tests": 19,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.306
+            },
+            {
+              "id": "com_iqra_quran_data_PracticeSharesTest",
+              "name": "data.PracticeSharesTest",
+              "tests": 16,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.07
+            },
+            {
+              "id": "com_iqra_quran_ml_PhonemeMapperJudgeTest",
+              "name": "ml.PhonemeMapperJudgeTest",
+              "tests": 15,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.266
+            },
+            {
+              "id": "com_iqra_quran_ml_SecondListenerTest",
+              "name": "ml.SecondListenerTest",
+              "tests": 13,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.08
+            },
+            {
+              "id": "com_iqra_quran_ml_SettleSecondTest",
+              "name": "ml.SettleSecondTest",
+              "tests": 11,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.012
+            },
+            {
+              "id": "com_iqra_quran_ml_SpeechGateTest",
+              "name": "ml.SpeechGateTest",
+              "tests": 10,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.203
+            },
+            {
+              "id": "com_iqra_quran_ml_PhonemeMapperQalqalahFormTest",
+              "name": "ml.PhonemeMapperQalqalahFormTest",
+              "tests": 8,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.01
+            },
+            {
+              "id": "com_iqra_quran_ml_UnitAlignerTest",
+              "name": "ml.UnitAlignerTest",
+              "tests": 8,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.018
+            },
+            {
+              "id": "com_iqra_quran_ml_PhonemeMapperWawConjTest",
+              "name": "ml.PhonemeMapperWawConjTest",
+              "tests": 7,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.008
+            },
+            {
+              "id": "com_iqra_quran_ml_SpellingTest",
+              "name": "ml.SpellingTest",
+              "tests": 6,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.723
+            },
+            {
+              "id": "com_iqra_quran_data_DataFetcherTest",
+              "name": "data.DataFetcherTest",
+              "tests": 5,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.6
+            },
+            {
+              "id": "com_iqra_quran_ml_OnnxPackTest",
+              "name": "ml.OnnxPackTest",
+              "tests": 5,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.048
+            },
+            {
+              "id": "com_iqra_quran_ml_VoiceModelBindingTest",
+              "name": "ml.VoiceModelBindingTest",
+              "tests": 4,
+              "failures": 0,
+              "skipped": 0,
+              "time": 0.005
+            }
+          ],
+          "defaultSort": {
+            "key": "tests",
+            "dir": "desc"
+          },
+          "note": "0 failed · 0 skipped across 15 classes. Gradle build took 2m 40s.",
+          "source": "android/app/build/test-results/testDebugUnitTest/TEST-*.xml",
+          "window": "origin/main fba8df3 · 2026-12-28"
+        }
+      ]
+    },
+    {
+      "id": "recognition",
+      "title": "Recognition — phone vs simulator (dev409)",
+      "subtitle": "13 phone sessions, 2026-12-04 → 2026-12-25. Judged accuracy = CORRECT / (CORRECT + WRONG); instruments are never averaged.",
+      "blocks": [
+        {
+          "id": "phone_states",
+          "type": "share",
+          "span": 6,
+          "title": "Phone word states",
+          "subtitle": "13 phone sessions · all words",
+          "segments": [
+            {
+              "label": "CORRECT",
+              "value": 6586,
+              "color": "s3"
+            },
+            {
+              "label": "UNKNOWN",
+              "value": 2183,
+              "color": "s4"
+            },
+            {
+              "label": "SKIPPED",
+              "value": 164,
+              "color": "other"
+            },
+            {
+              "label": "WRONG",
+              "value": 179,
+              "color": "s8"
+            }
+          ],
+          "total": 9112,
+          "format": "int",
+          "note": "6,765 judged · 97.35% accuracy.",
+          "source": "dev409 session records pulled from the phone (s-*.json)",
+          "window": "13 sessions · 2026-12-04 → 2026-12-25"
+        },
+        {
+          "id": "sim_states",
+          "type": "share",
+          "span": 6,
+          "title": "Simulator replay word states",
+          "subtitle": "same 13 sessions replayed locally",
+          "segments": [
+            {
+              "label": "CORRECT",
+              "value": 6856,
+              "color": "s3"
+            },
+            {
+              "label": "UNKNOWN",
+              "value": 2153,
+              "color": "s4"
+            },
+            {
+              "label": "SKIPPED",
+              "value": 132,
+              "color": "other"
+            },
+            {
+              "label": "WRONG",
+              "value": 183,
+              "color": "s8"
+            }
+          ],
+          "total": 9324,
+          "format": "int",
+          "note": "7,039 judged · 97.40% accuracy.",
+          "source": "dev409 replay log (sim harness 'here')",
+          "window": "same 13 dev409 sessions · logged 2026-12-27"
+        },
+        {
+          "id": "accuracy_line",
+          "type": "line",
+          "span": 8,
+          "title": "Judged-word accuracy per dev409 session",
+          "subtitle": "Phone record vs local replay in start order · axis starts at 94%",
+          "xs": [
+            "Dec 04 15:12",
+            "Dec 11 15:45",
+            "Dec 18 16:39",
+            "Dec 20 19:10",
+            "Dec 21 19:14",
+            "Dec 22 06:34",
+            "Dec 22 19:13",
+            "Dec 23 19:17",
+            "Dec 24 19:17",
+            "Dec 24 19:46",
+            "Dec 25 13:08",
+            "Dec 25 16:17",
+            "Dec 25 19:17"
+          ],
+          "format": "pct",
+          "height": 190,
+          "yMin": 0.94,
+          "yTicks": 6,
+          "series": [
+            {
+              "key": "phone",
+              "label": "Phone record",
+              "color": "s1",
+              "values": [
+                0.946741,
+                0.959866,
+                0.948784,
+                0.992537,
+                0.973684,
+                0.992806,
+                0.989324,
+                0.979452,
+                0.996516,
+                0.992248,
+                0.981043,
+                1.0,
+                0.996587
+              ]
+            },
+            {
+              "key": "sim",
+              "label": "Simulator replay",
+              "color": "s2",
+              "values": [
+                0.971038,
+                0.976231,
+                0.953664,
+                0.992537,
+                0.962366,
+                0.992933,
+                0.989474,
+                0.979798,
+                0.996528,
+                0.994751,
+                0.986175,
+                0.961442,
+                0.986301
+              ]
+            }
+          ],
+          "source": "dev409 s-*.json + sim harness 'here' tallies",
+          "window": "13 sessions · 2026-12-04 → 2026-12-25"
+        },
+        {
+          "id": "sim_harness",
+          "type": "table",
+          "span": 4,
+          "title": "Host self-checks",
+          "subtitle": "Logged 2026-12-27 · separate from the session replay",
+          "columns": [
+            {
+              "key": "mode",
+              "label": "Mode",
+              "type": "label"
+            },
+            {
+              "key": "scenarios",
+              "label": "Scenarios",
+              "type": "value",
+              "format": "int"
+            },
+            {
+              "key": "assertions",
+              "label": "Assertions",
+              "type": "value",
+              "format": "int"
+            }
+          ],
+          "rows": [
+            {
+              "id": "lite",
+              "mode": "lite",
+              "scenarios": 17,
+              "assertions": 51,
+              "failed": 0,
+              "result": "all hold"
+            },
+            {
+              "id": "full",
+              "mode": "full",
+              "scenarios": 17,
+              "assertions": 51,
+              "failed": 0,
+              "result": "all hold"
+            },
+            {
+              "id": "default",
+              "mode": "default",
+              "scenarios": 17,
+              "assertions": 51,
+              "failed": 0,
+              "result": "all hold"
+            }
+          ],
+          "note": "153 assertions across 3 modes; 0 failed; all hold.",
+          "source": "sim harness log (check lite / full / default)",
+          "window": "logged 2026-12-27 · 3 modes"
+        },
+        {
+          "id": "session_table",
+          "type": "table",
+          "span": 12,
+          "title": "dev409 sessions: phone vs simulator replay",
+          "subtitle": "Δ = phone − simulator (pp); raw counts hidden on narrow screens",
+          "columns": [
+            {
+              "key": "session",
+              "label": "Session",
+              "type": "label"
+            },
+            {
+              "key": "phone_acc",
+              "label": "Phone acc",
+              "type": "value",
+              "format": "pct"
+            },
+            {
+              "key": "sim_acc",
+              "label": "Sim acc",
+              "type": "value",
+              "format": "pct"
+            },
+            {
+              "key": "acc_delta",
+              "label": "Δ acc (pp)",
+              "type": "delta",
+              "valueKey": "phone_acc",
+              "prevKey": "sim_acc",
+              "mode": "pp",
+              "digits": 1
+            },
+            {
+              "key": "phone_c",
+              "label": "Phone correct",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            },
+            {
+              "key": "phone_w",
+              "label": "Phone wrong",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            },
+            {
+              "key": "sim_c",
+              "label": "Simulator correct",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            },
+            {
+              "key": "sim_w",
+              "label": "Simulator wrong",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            },
+            {
+              "key": "date",
+              "label": "Date",
+              "type": "text",
+              "opt": true
+            }
+          ],
+          "rows": [
+            {
+              "id": "s-1796389943782-18-#354",
+              "session": "Surah 18 · build #354",
+              "date": "2026-12-04",
+              "phone_c": 1191,
+              "phone_w": 67,
+              "phone_acc": 0.946741,
+              "sim_c": 1207,
+              "sim_w": 36,
+              "sim_acc": 0.971038
+            },
+            {
+              "id": "s-1796996751499-18-#384",
+              "session": "Surah 18 · build #384",
+              "date": "2026-12-11",
+              "phone_c": 1148,
+              "phone_w": 48,
+              "phone_acc": 0.959866,
+              "sim_c": 1150,
+              "sim_w": 28,
+              "sim_acc": 0.976231
+            },
+            {
+              "id": "s-1797604770618-18-#394",
+              "session": "Surah 18 · build #394",
+              "date": "2026-12-18",
+              "phone_c": 741,
+              "phone_w": 40,
+              "phone_acc": 0.948784,
+              "sim_c": 885,
+              "sim_w": 43,
+              "sim_acc": 0.953664
+            },
+            {
+              "id": "s-1797786645972-67-#394",
+              "session": "Surah 67 · build #394",
+              "date": "2026-12-20",
+              "phone_c": 266,
+              "phone_w": 2,
+              "phone_acc": 0.992537,
+              "sim_c": 266,
+              "sim_w": 2,
+              "sim_acc": 0.992537
+            },
+            {
+              "id": "s-1797873243499-67-#394",
+              "session": "Surah 67 · build #394",
+              "date": "2026-12-21",
+              "phone_c": 74,
+              "phone_w": 2,
+              "phone_acc": 0.973684,
+              "sim_c": 179,
+              "sim_w": 7,
+              "sim_acc": 0.962366
+            },
+            {
+              "id": "s-1797914095841-67-#397",
+              "session": "Surah 67 · build #397",
+              "date": "2026-12-22",
+              "phone_c": 276,
+              "phone_w": 2,
+              "phone_acc": 0.992806,
+              "sim_c": 281,
+              "sim_w": 2,
+              "sim_acc": 0.992933
+            },
+            {
+              "id": "s-1797959591619-67-#397",
+              "session": "Surah 67 · build #397",
+              "date": "2026-12-22",
+              "phone_c": 278,
+              "phone_w": 3,
+              "phone_acc": 0.989324,
+              "sim_c": 282,
+              "sim_w": 3,
+              "sim_acc": 0.989474
+            },
+            {
+              "id": "s-1798046238259-67-#397",
+              "session": "Surah 67 · build #397",
+              "date": "2026-12-23",
+              "phone_c": 286,
+              "phone_w": 6,
+              "phone_acc": 0.979452,
+              "sim_c": 291,
+              "sim_w": 6,
+              "sim_acc": 0.979798
+            },
+            {
+              "id": "s-1798132661088-67-#397",
+              "session": "Surah 67 · build #397",
+              "date": "2026-12-24",
+              "phone_c": 286,
+              "phone_w": 1,
+              "phone_acc": 0.996516,
+              "sim_c": 287,
+              "sim_w": 1,
+              "sim_acc": 0.996528
+            },
+            {
+              "id": "s-1798134412332-67-#406",
+              "session": "Surah 67 · build #406",
+              "date": "2026-12-24",
+              "phone_c": 384,
+              "phone_w": 3,
+              "phone_acc": 0.992248,
+              "sim_c": 379,
+              "sim_w": 2,
+              "sim_acc": 0.994751
+            },
+            {
+              "id": "s-1798196932144-76-#406",
+              "session": "Surah 76 · build #406",
+              "date": "2026-12-25",
+              "phone_c": 207,
+              "phone_w": 4,
+              "phone_acc": 0.981043,
+              "sim_c": 214,
+              "sim_w": 3,
+              "sim_acc": 0.986175
+            },
+            {
+              "id": "s-1798208268782-18-#409",
+              "session": "Surah 18 · build #409",
+              "date": "2026-12-25",
+              "phone_c": 1157,
+              "phone_w": 0,
+              "phone_acc": 1.0,
+              "sim_c": 1147,
+              "sim_w": 46,
+              "sim_acc": 0.961442
+            },
+            {
+              "id": "s-1798219062686-67-#409",
+              "session": "Surah 67 · build #409",
+              "date": "2026-12-25",
+              "phone_c": 292,
+              "phone_w": 1,
+              "phone_acc": 0.996587,
+              "sim_c": 288,
+              "sim_w": 4,
+              "sim_acc": 0.986301
+            }
+          ],
+          "defaultSort": {
+            "key": "date",
+            "dir": "asc"
+          },
+          "source": "dev409 s-*.json (phone) + sim harness 'here' (simulator)",
+          "window": "13 sessions · 2026-12-04 → 2026-12-25"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Committed records (build #336)",
+      "subtitle": "25 records · older #336 baseline · 2026-11-12 → 2026-11-30",
+      "blocks": [
+        {
+          "id": "rec_states",
+          "type": "share",
+          "span": 4,
+          "title": "Committed record word states",
+          "subtitle": "older build #336 baseline · 25 records",
+          "segments": [
+            {
+              "label": "CORRECT",
+              "value": 7245,
+              "color": "s3"
+            },
+            {
+              "label": "UNKNOWN",
+              "value": 1744,
+              "color": "s4"
+            },
+            {
+              "label": "SKIPPED",
+              "value": 60,
+              "color": "other"
+            },
+            {
+              "label": "WRONG",
+              "value": 400,
+              "color": "s8"
+            }
+          ],
+          "total": 9449,
+          "format": "int",
+          "note": "9,449 words · 94.8% judged accuracy.",
+          "source": "dashboard/records/*.json (25 files)",
+          "window": "2026-11-12 → 2026-11-30 · build #336"
+        },
+        {
+          "id": "rec_weekly",
+          "type": "table",
+          "span": 8,
+          "title": "Committed records by week",
+          "subtitle": "Bucketed by startedAt; weeks start Monday (local time)",
+          "columns": [
+            {
+              "key": "week",
+              "label": "Week of",
+              "type": "label"
+            },
+            {
+              "key": "judged_acc",
+              "label": "Judged acc",
+              "type": "value",
+              "format": "pct"
+            },
+            {
+              "key": "acc_delta",
+              "label": "Δ vs prev (pp)",
+              "type": "delta",
+              "valueKey": "judged_acc",
+              "prevKey": "prev_acc",
+              "mode": "pp",
+              "digits": 1
+            },
+            {
+              "key": "sessions",
+              "label": "Records",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            },
+            {
+              "key": "words",
+              "label": "Words",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            },
+            {
+              "key": "correct",
+              "label": "Correct",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            },
+            {
+              "key": "unknown",
+              "label": "Unknown",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            },
+            {
+              "key": "skipped",
+              "label": "Skipped",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            },
+            {
+              "key": "wrong",
+              "label": "Wrong",
+              "type": "value",
+              "format": "int",
+              "opt": true
+            }
+          ],
+          "rows": [
+            {
+              "id": "week_2026-11-09",
+              "week": "2026-11-09",
+              "sessions": 4,
+              "words": 1319,
+              "correct": 1083,
+              "wrong": 55,
+              "unknown": 166,
+              "skipped": 15,
+              "judged_acc": 0.95167,
+              "prev_acc": null
+            },
+            {
+              "id": "week_2026-11-16",
+              "week": "2026-11-16",
+              "sessions": 8,
+              "words": 4586,
+              "correct": 3450,
+              "wrong": 191,
+              "unknown": 907,
+              "skipped": 38,
+              "judged_acc": 0.947542,
+              "prev_acc": 0.95167
+            },
+            {
+              "id": "week_2026-11-23",
+              "week": "2026-11-23",
+              "sessions": 11,
+              "words": 2860,
+              "correct": 2158,
+              "wrong": 127,
+              "unknown": 569,
+              "skipped": 6,
+              "judged_acc": 0.94442,
+              "prev_acc": 0.947542
+            },
+            {
+              "id": "week_2026-11-30",
+              "week": "2026-11-30",
+              "sessions": 2,
+              "words": 684,
+              "correct": 554,
+              "wrong": 27,
+              "unknown": 102,
+              "skipped": 1,
+              "judged_acc": 0.953528,
+              "prev_acc": 0.94442
+            }
+          ],
+          "defaultSort": {
+            "key": "week",
+            "dir": "asc"
+          },
+          "note": "Δ = change from previous week in percentage points; the first week has no prior value.",
+          "source": "dashboard/records/*.json (25 files)",
+          "window": "2026-11-12 → 2026-11-30 · build #336"
+        }
+      ]
+    },
+    {
+      "id": "codebase",
+      "title": "Codebase & activity",
+      "subtitle": "83,279 tracked lines in 289 files · 411 commits over 124 days",
+      "blocks": [
+        {
+          "id": "code_table",
+          "type": "table",
+          "span": 12,
+          "title": "Tracked text lines by area",
+          "subtitle": "83,279 lines in 289 tracked text files at HEAD; untracked work excluded",
+          "columns": [
+            {
+              "key": "area",
+              "label": "Area",
+              "type": "label",
+              "colorKey": "tone"
+            },
+            {
+              "key": "files",
+              "label": "Files",
+              "type": "value",
+              "format": "int"
+            },
+            {
+              "key": "lines",
+              "label": "Lines",
+              "type": "value",
+              "format": "int"
+            },
+            {
+              "key": "share",
+              "label": "Share",
+              "type": "share",
+              "valueKey": "lines"
+            },
+            {
+              "key": "bar",
+              "label": "",
+              "type": "bar",
+              "valueKey": "lines",
+              "colorKey": "tone"
+            }
+          ],
+          "rows": [
+            {
+              "id": "android_app",
+              "area": "Android app",
+              "files": 96,
+              "lines": 34821,
+              "tone": "s1"
+            },
+            {
+              "id": "engine",
+              "area": "Engine",
+              "files": 122,
+              "lines": 23051,
+              "tone": "s2"
+            },
+            {
+              "id": "agent_tooling",
+              "area": "Agent tooling",
+              "files": 40,
+              "lines": 11394,
+              "tone": "s5"
+            },
+            {
+              "id": "docs",
+              "area": "Docs",
+              "files": 17,
+              "lines": 9837,
+              "tone": "s3"
+            },
+            {
+              "id": "dashboard",
+              "area": "Dashboard",
+              "files": 6,
+              "lines": 3134,
+              "tone": "s4"
+            },
+            {
+              "id": "scripts_ci",
+              "area": "Scripts & CI",
+              "files": 4,
+              "lines": 682,
+              "tone": "s6"
+            },
+            {
+              "id": "root_reference",
+              "area": "Root & reference",
+              "files": 4,
+              "lines": 360,
+              "tone": "s7"
+            }
+          ],
+          "total": 83279,
+          "defaultSort": {
+            "key": "lines",
+            "dir": "desc"
+          },
+          "note": "Lines include comments and blank lines; JSON data and binaries excluded. Types: .kt .kts .py .xml .js .mjs .ts .sh .gradle .md .yml .yaml .toml .properties .html .css.",
+          "source": "git ls-files at origin/main fba8df3",
+          "window": "snapshot 2026-12-28"
+        },
+        {
+          "id": "commits_line",
+          "type": "line",
+          "span": 12,
+          "title": "Commits per week",
+          "subtitle": "411 commits from 2026-08-26 to 2026-12-27 (124 days)",
+          "xs": [
+            "2026-08-24",
+            "2026-08-31",
+            "2026-09-07",
+            "2026-09-14",
+            "2026-09-21",
+            "2026-09-28",
+            "2026-10-05",
+            "2026-10-12",
+            "2026-10-19",
+            "2026-10-26",
+            "2026-11-02",
+            "2026-11-09",
+            "2026-11-16",
+            "2026-11-23",
+            "2026-11-30",
+            "2026-12-07",
+            "2026-12-14",
+            "2026-12-21"
+          ],
+          "format": "int",
+          "height": 190,
+          "modes": [
+            {
+              "id": "weekly",
+              "label": "Weekly",
+              "series": [
+                {
+                  "key": "commits",
+                  "label": "Commits",
+                  "color": "s1",
+                  "values": [
+                    40,
+                    0,
+                    0,
+                    9,
+                    42,
+                    38,
+                    44,
+                    72,
+                    36,
+                    47,
+                    10,
+                    0,
+                    0,
+                    0,
+                    24,
+                    26,
+                    8,
+                    15
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "cumulative",
+              "label": "Cumulative",
+              "series": [
+                {
+                  "key": "commits",
+                  "label": "Commits",
+                  "color": "s1",
+                  "values": [
+                    40,
+                    40,
+                    40,
+                    49,
+                    91,
+                    129,
+                    173,
+                    245,
+                    281,
+                    328,
+                    338,
+                    338,
+                    338,
+                    338,
+                    362,
+                    388,
+                    396,
+                    411
+                  ]
+                }
+              ]
+            }
+          ],
+          "note": "Peak: 72 commits (week of 2026-10-12). Longest zero stretch: 3 weeks (2026-11-09 → 2026-11-23; cumulative stays 338). Zero weeks are measured 0, not missing.",
+          "source": "git log origin/main fba8df3",
+          "window": "2026-08-26 → 2026-12-27 · 18 weeks"
+        }
+      ]
+    },
+    {
+      "id": "method",
+      "title": "Provenance & method",
+      "subtitle": "Sources, definitions and what this report leaves out",
+      "blocks": [
+        {
+          "id": "method_scope",
+          "type": "text",
+          "span": 6,
+          "title": "What was measured",
+          "items": [
+            "Gate: engine/replay/run_checks.py at fba8df3, run 2026-12-28 — 45 passed / 8 skipped / 0 failed of 53 in 110s.",
+            "Unit tests: android/gradlew testDebugUnitTest at fba8df3 — 170 tests in 15 classes, 0 failed, 0 skipped; 8.02 s JUnit time, Gradle build 2m 40s.",
+            "Recognition: 13 phone sessions (2026-12-04 → 2026-12-25) replayed locally; phone counts were cross-checked against the replay log's phone column.",
+            "Host self-checks: 3 modes (lite, full, default) logged 2026-12-27, 153 assertions passed, 0 failed; separate from the replay.",
+            "Committed records: 25 records under dashboard/records, all build #336, 2026-11-12 → 2026-11-30, 9,449 words; a historical baseline, not current-build accuracy.",
+            "Codebase: git log and git ls-files at fba8df3 — 411 commits (2026-08-26 → 2026-12-27), 289 tracked text files, 83,279 lines."
+          ]
+        },
+        {
+          "id": "method_rules",
+          "type": "text",
+          "span": 6,
+          "title": "How to read & limits",
+          "items": [
+            "Judged-word accuracy = CORRECT / (CORRECT + WRONG); UNKNOWN and SKIPPED stay outside the denominator and inside all-word shares.",
+            "The phone and the simulator replay are separate instruments, shown side by side and never averaged.",
+            "Skipped gate checks require the gated model and are not passes.",
+            "A missing value renders as —, never 0; a zero-commit week is a measured 0.",
+            "No previous comparable gate or unit-test run exists in this snapshot, so those KPIs carry no delta badge.",
+            "Excluded: older #384 emulator pull (incompatible folded aggregate schema)."
+          ]
+        }
+      ]
+    }
+  ]
+}

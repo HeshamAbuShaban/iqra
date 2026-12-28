@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metrics report</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f4; --card: #ffffff; --ink: #111110; --ink-2: #4f4e4a; --muted: #8a8882;
+  --grid: #ecece8; --axis: #c9c8c0; --border: rgba(17, 17, 16, 0.09); --hover: rgba(42, 120, 214, 0.06);
+  --up: #0a8a0a; --down: #8a8882; --track: #f0efeb;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948; --other: #b5b3ab;
+  --shadow: 0 1px 2px rgba(17, 17, 16, 0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0e0e0d; --card: #181817; --ink: #f0efec; --ink-2: #bdbcb5; --muted: #85837d;
+    --grid: #252523; --axis: #3b3b38; --border: rgba(255, 255, 255, 0.08); --hover: rgba(57, 135, 229, 0.10);
+    --up: #0ca30c; --down: #85837d; --track: #222220;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; --other: #5a5954;
+    --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0e0e0d; --card: #181817; --ink: #f0efec; --ink-2: #bdbcb5; --muted: #85837d;
+  --grid: #252523; --axis: #3b3b38; --border: rgba(255, 255, 255, 0.08); --hover: rgba(57, 135, 229, 0.10);
+  --up: #0ca30c; --down: #85837d; --track: #222220;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767; --other: #5a5954;
+  --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--ink); }
+body { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+a { color: inherit; text-decoration: none; }
+a:hover { text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 2px; }
+button { font: inherit; color: inherit; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
+.num, table, .big, svg text { font-variant-numeric: tabular-nums; }
+main { max-width: 1280px; margin: 0 auto; padding: 20px 20px 40px; }
+
+/* ---------- header ---------- */
+header.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+header.top h1 { font-size: 22px; line-height: 1.2; margin: 0; letter-spacing: -0.015em; }
+header.top .sub { margin: 3px 0 0; color: var(--ink-2); }
+.meta-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card); color: var(--muted); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.theme { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; color: var(--ink-2); font-size: 12px; }
+nav.sections { position: sticky; top: 0; z-index: 10; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -20px 14px; padding: 8px 20px; background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border); }
+nav.sections::-webkit-scrollbar { display: none; }
+nav.sections a { flex: none; padding: 4px 10px; border-radius: 999px; color: var(--ink-2); font-size: 12.5px; transition: background .15s, color .15s; }
+nav.sections a:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+nav.sections a.active { background: var(--track); color: var(--ink); font-weight: 500; }
+
+/* ---------- summary cards ---------- */
+.summary { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
+.kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px 10px; box-shadow: var(--shadow); min-width: 0; display: flex; flex-direction: column; transition: border-color .18s ease; }
+.kpi:hover { border-color: var(--axis); }
+.kpi .label { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-weight: 500; }
+.kpi .big { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; margin: 2px 0 0; line-height: 1.2; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 4px; }
+.kpi .big .unit { font-size: 12px; color: var(--muted); font-weight: 500; letter-spacing: 0; }
+.kpi .big .kd { font-size: 12px; font-weight: 500; margin-left: 2px; white-space: nowrap; }
+.kpi .line { color: var(--ink-2); font-size: 12px; display: flex; flex-wrap: wrap; gap: 0 6px; }
+.kpi .spark { margin-top: 8px; height: 34px; }
+.kpi .spark svg { display: block; width: 100%; height: 34px; overflow: visible; }
+.kpi .src { color: var(--muted); font-size: 11px; line-height: 1.35; margin-top: auto; padding-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) { .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .summary { gap: 8px; } .kpi { padding: 10px 10px 8px; } .kpi .big { font-size: 19px; } .kpi .line { font-size: 11px; } }
+@media (max-width: 360px) { .summary { grid-template-columns: 1fr; } }
+
+/* ---------- sections & cards ---------- */
+section { scroll-margin-top: 52px; }
+section + section { margin-top: 22px; }
+#overview { margin-bottom: 22px; }
+.sh { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin: 0 2px 8px; }
+.sh h2 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+.sh p { margin: 0; color: var(--muted); font-size: 12px; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.grid + .grid { margin-top: 12px; }
+.c { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow);
+  min-width: 0; display: flex; flex-direction: column; scroll-margin-top: 52px; transition: border-color .18s ease; }
+.c:hover { border-color: color-mix(in srgb, var(--axis) 70%, var(--border)); }
+.w3 { grid-column: span 3; } .w4 { grid-column: span 4; } .w5 { grid-column: span 5; } .w6 { grid-column: span 6; }
+.w7 { grid-column: span 7; } .w8 { grid-column: span 8; } .w12 { grid-column: span 12; }
+@media (max-width: 1100px) {
+  .w3 { grid-column: span 6; }
+  .w4, .w5, .w7, .w8 { grid-column: span 12; }
+  .w4.pair, .w5.pair, .w7.pair { grid-column: span 6; }
+}
+@media (max-width: 760px) { .grid > .c { grid-column: span 12; } }
+.ch { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.ch h3 { font-size: 13.5px; margin: 0; font-weight: 600; }
+.ch p { margin: 1px 0 0; color: var(--muted); font-size: 12px; }
+.c .split { border-top: 1px solid var(--grid); margin: 12px -14px 0; padding: 12px 14px 0; }
+.ch-ctl { flex: none; }
+.segs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.seg { display: inline-flex; flex: none; background: var(--track); border-radius: 7px; padding: 2px; }
+.seg button { background: none; border: 0; border-radius: 5px; padding: 4px 10px; font-size: 12px; cursor: pointer; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--border); font-weight: 500; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--ink-2); font-size: 12px; margin: 0 0 6px; }
+.legend:empty { display: none; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; }
+.note { color: var(--muted); font-size: 11.5px; margin: 8px 0 0; }
+.mixbar { margin-top: 2px; }
+.mixbar .stack { height: 10px; border-radius: 5px; }
+.mixbar .stack i { transition: opacity .18s ease; }
+.mixbar .stack.hovering i:not(.hot) { opacity: .32; }
+.sharelist { margin-top: 10px; display: grid; gap: 0; }
+.sharelist .srow { display: flex; align-items: center; gap: 6px; padding: 4px 6px; margin: 0 -6px; border-radius: 5px; border-bottom: 1px solid var(--grid); font-size: 12px; transition: background .15s ease; }
+.sharelist .srow.hot { background: var(--hover); }
+.sharelist .srow:last-child { border-bottom: 0; }
+.srow .sl { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow .sv { font-variant-numeric: tabular-nums; }
+.srow .sp { color: var(--muted); width: 54px; text-align: right; font-variant-numeric: tabular-nums; }
+.empty { color: var(--muted); font-size: 12px; padding: 14px 0; margin: 0; }
+.foot { margin-top: auto; padding-top: 8px; color: var(--ink-2); font-size: 11.5px; overflow-wrap: anywhere; }
+.prose { margin: 0 0 6px; color: var(--ink-2); }
+.prose:last-child { margin-bottom: 0; }
+.prose-list { margin: 4px 0 0; padding-left: 18px; color: var(--ink-2); }
+.prose-list li { margin: 2px 0; }
+.prose-list li + li { margin-top: 6px; }
+
+/* ---------- charts ---------- */
+.chart { position: relative; width: 100%; }
+.c > .chart { flex: 1 0 auto; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart .area { pointer-events: none; }
+.chart .pt { pointer-events: none; }
+svg text { fill: var(--muted); font-size: 10.5px; font-family: inherit; }
+svg text.val { fill: var(--ink-2); font-weight: 500; }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.baseline { stroke: var(--axis); stroke-width: 1; }
+.hit { fill: transparent; }
+.band { fill: var(--hover); }
+
+/* ---------- tables ---------- */
+.tbl { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; table-layout: auto; }
+th, td { padding: 0 6px; height: 24px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child { padding-left: 0; }
+th:last-child, td:last-child { padding-right: 0; }
+tbody tr:last-child td { border-bottom: 0; }
+th { color: var(--muted); font-weight: 500; font-size: 11.5px; height: 22px; border-bottom: 1px solid var(--border); }
+td.n, th.n { text-align: right; }
+td.rk { color: var(--muted); width: 1%; text-align: right; padding-right: 8px; font-size: 11.5px; }
+td.nm { min-width: 110px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+td.wrap { white-space: normal; line-height: 1.35; padding-top: 4px; padding-bottom: 4px; height: auto; min-width: 140px; max-width: 300px; }
+.dim { color: var(--muted); }
+td.barc { width: 96px; min-width: 64px; max-width: 140px; padding-right: 10px; }
+.bar { height: 6px; border-radius: 3px; min-width: 2px; }
+.bar.oth { background: var(--other); }
+.stack { display: flex; height: 6px; gap: 1px; border-radius: 3px; overflow: hidden; }
+.stack i { display: block; height: 100%; }
+tbody tr { transition: background .12s ease; }
+tbody tr:hover td { background: var(--hover); }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover, th[aria-sort] { color: var(--ink-2); }
+th .arrow { display: inline-block; width: 0.9em; text-align: center; color: var(--ink-2); }
+td.spark { width: 1%; }
+td.spark svg { display: block; }
+td .sw { margin-right: 6px; vertical-align: 0; }
+@media (max-width: 600px) { .opt { display: none; } }
+@media (max-width: 480px) {
+  table { font-size: 12px; }
+  th, td { padding: 0 3px; }
+  .kpi .line .dim { display: none; }
+}
+
+/* ---------- small multiples / text emphasis ---------- */
+.up { color: var(--up); }
+.down { color: var(--down); }
+.flat { color: var(--muted); }
+
+/* ---------- tooltip ---------- */
+#tip { position: fixed; pointer-events: none; z-index: 50; display: none; min-width: 170px; max-width: 320px;
+  background: var(--card); color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; font-size: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .14); font-variant-numeric: tabular-nums; }
+#tip .t { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+#tip .r { display: flex; justify-content: space-between; gap: 14px; }
+#tip .r span:first-child { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+#tip .r b { font-weight: 600; }
+
+footer { margin-top: 28px; color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div>
+      <h1 id="title"></h1>
+      <p class="sub" id="subtitle"></p>
+      <div class="meta-chips" id="meta"></div>
+    </div>
+    <button class="theme" id="theme" type="button">Theme: auto</button>
+  </header>
+  <nav class="sections" id="nav" aria-label="Sections"></nav>
+  <div id="report"></div>
+  <footer id="footer"></footer>
+</main>
+<div id="tip" role="tooltip" aria-hidden="true"></div>
+<script type="application/json" id="stats">{"schema":1,"title":"Iqra — recitation engine metrics","subtitle":"Gate checks, unit tests, device versus simulator tallies, committed session records and repository activity. Every number is computed from a local file; nothing is estimated.","meta":{"generatedAt":"2026-12-28T02:36:56Z","sourceRevision":"fba8df3","window":"gate \u0026 tests 2026-12-28 · dev409 2026-12-04 → 2026-12-25 · committed records 2026-11-12 → 2026-11-30","footer":"Snapshot only: measurement logs under /tmp/opencode are local evidence and are not committed. Re-run metrics/iqra/collect.py with the logs present to refresh."},"kpis":[{"id":"gate_passed","label":"Gate checks passed","value":45,"format":"int","unit":"of 53","line":"8 skipped (model unavailable) · 0 failed · 110s run","color":"s3","source":"engine/replay/run_checks.py","window":"origin/main fba8df3 · 2026-12-28"},{"id":"unit_tests","label":"Unit tests passed","value":170,"format":"int","unit":"tests","line":"15 classes · 0 skipped · 8.02 s summed test time · build 2m 40s","color":"s1","source":"JUnit XML","window":"origin/main fba8df3 · 2026-12-28"},{"id":"phone_accuracy","label":"Phone accuracy (judged words)","value":0.97354,"format":"pct","line":"6,586 correct · 179 wrong · 6,765 of 9,112 words judged","color":"s3","sparkline":{"xs":["Dec 04 15:12","Dec 11 15:45","Dec 18 16:39","Dec 20 19:10","Dec 21 19:14","Dec 22 06:34","Dec 22 19:13","Dec 23 19:17","Dec 24 19:17","Dec 24 19:46","Dec 25 13:08","Dec 25 16:17","Dec 25 19:17"],"values":[0.946741,0.959866,0.948784,0.992537,0.973684,0.992806,0.989324,0.979452,0.996516,0.992248,0.981043,1,0.996587]},"sparkFormat":"pct","source":"phone session files","window":"13 sessions · 2026-12-04 → 2026-12-25"},{"id":"committed_words","label":"Words in committed records","value":9449,"format":"int","line":"25 records · build #336 baseline · 94.8% judged accuracy","color":"s2","sparkline":{"xs":["2026-11-09","2026-11-16","2026-11-23","2026-11-30"],"values":[1319,5905,8765,9449]},"sparkFormat":"int","source":"dashboard/records/*.json (25 files)","window":"2026-11-12 → 2026-11-30 · build #336"}],"sections":[{"id":"gate","title":"Gate \u0026 unit tests","subtitle":"45 of 53 checks passed · 170 unit tests in 15 classes","blocks":[{"id":"gate_outcomes","type":"share","span":5,"title":"Gate outcomes","subtitle":"53 checks · 110s run","segments":[{"label":"Passed","value":45,"color":"s3"},{"label":"Skipped","value":8,"color":"other"},{"label":"Failed","value":0,"color":"s8"}],"total":53,"format":"int","source":"engine/replay/run_checks.py","window":"origin/main fba8df3 · 2026-12-28"},{"id":"skipped_checks","type":"text","span":7,"title":"Skipped gate checks","paragraphs":["8 checks skipped: gated model unavailable; skipped is not passed."],"items":["word_rule_sweep, word_verdicts, ctc_parity, lock_trace, back_policy_sweep, hesitation_policy, pinned_escape, handoff_boundary"]},{"id":"gate_domains","type":"table","span":4,"title":"Gate checks by domain","subtitle":"Every check in the run, grouped once","columns":[{"key":"label","label":"Domain","type":"label"},{"key":"checks","label":"Checks","type":"value","format":"int"},{"key":"passed","label":"Passed","type":"value","format":"int"},{"key":"skipped","label":"Skipped","type":"value","format":"int"},{"key":"rate","label":"Share","type":"share","valueKey":"passed","totalKey":"checks"}],"rows":[{"id":"engine","label":"Engine","checks":24,"passed":16,"skipped":8,"failed":0},{"id":"reader","label":"Reader \u0026 UI","checks":13,"passed":13,"skipped":0,"failed":0},{"id":"record","label":"Records","checks":10,"passed":10,"skipped":0,"failed":0},{"id":"tooling","label":"Tooling \u0026 hygiene","checks":4,"passed":4,"skipped":0,"failed":0},{"id":"text","label":"Text \u0026 search","checks":2,"passed":2,"skipped":0,"failed":0}],"defaultSort":{"key":"checks","dir":"desc"},"note":"Share = passed / all checks in the domain.","source":"engine/replay/run_checks.py","window":"origin/main fba8df3 · 2026-12-28"},{"id":"unit_classes","type":"table","span":8,"title":"Unit test classes","subtitle":"15 classes · 170 tests · 8.02 s JUnit time","columns":[{"key":"name","label":"Test class","type":"label"},{"key":"tests","label":"Tests","type":"value","format":"int"},{"key":"time","label":"Time (s)","type":"value","format":"dec2"}],"rows":[{"id":"com_iqra_quran_ml_WitnessTest","name":"ml.WitnessTest","tests":24,"failures":0,"skipped":0,"time":0.279},{"id":"com_iqra_quran_ml_SpokenTextTest","name":"ml.SpokenTextTest","tests":19,"failures":0,"skipped":0,"time":5.395},{"id":"com_iqra_quran_ml_UnitAlignerSeatTest","name":"ml.UnitAlignerSeatTest","tests":19,"failures":0,"skipped":0,"time":0.306},{"id":"com_iqra_quran_data_PracticeSharesTest","name":"data.PracticeSharesTest","tests":16,"failures":0,"skipped":0,"time":0.07},{"id":"com_iqra_quran_ml_PhonemeMapperJudgeTest","name":"ml.PhonemeMapperJudgeTest","tests":15,"failures":0,"skipped":0,"time":0.266},{"id":"com_iqra_quran_ml_SecondListenerTest","name":"ml.SecondListenerTest","tests":13,"failures":0,"skipped":0,"time":0.08},{"id":"com_iqra_quran_ml_SettleSecondTest","name":"ml.SettleSecondTest","tests":11,"failures":0,"skipped":0,"time":0.012},{"id":"com_iqra_quran_ml_SpeechGateTest","name":"ml.SpeechGateTest","tests":10,"failures":0,"skipped":0,"time":0.203},{"id":"com_iqra_quran_ml_PhonemeMapperQalqalahFormTest","name":"ml.PhonemeMapperQalqalahFormTest","tests":8,"failures":0,"skipped":0,"time":0.01},{"id":"com_iqra_quran_ml_UnitAlignerTest","name":"ml.UnitAlignerTest","tests":8,"failures":0,"skipped":0,"time":0.018},{"id":"com_iqra_quran_ml_PhonemeMapperWawConjTest","name":"ml.PhonemeMapperWawConjTest","tests":7,"failures":0,"skipped":0,"time":0.008},{"id":"com_iqra_quran_ml_SpellingTest","name":"ml.SpellingTest","tests":6,"failures":0,"skipped":0,"time":0.723},{"id":"com_iqra_quran_data_DataFetcherTest","name":"data.DataFetcherTest","tests":5,"failures":0,"skipped":0,"time":0.6},{"id":"com_iqra_quran_ml_OnnxPackTest","name":"ml.OnnxPackTest","tests":5,"failures":0,"skipped":0,"time":0.048},{"id":"com_iqra_quran_ml_VoiceModelBindingTest","name":"ml.VoiceModelBindingTest","tests":4,"failures":0,"skipped":0,"time":0.005}],"defaultSort":{"key":"tests","dir":"desc"},"note":"0 failed · 0 skipped across 15 classes. Gradle build took 2m 40s.","source":"android/app/build/test-results/testDebugUnitTest/TEST-*.xml","window":"origin/main fba8df3 · 2026-12-28"}]},{"id":"recognition","title":"Recognition — phone vs simulator (dev409)","subtitle":"13 phone sessions, 2026-12-04 → 2026-12-25. Judged accuracy = CORRECT / (CORRECT + WRONG); instruments are never averaged.","blocks":[{"id":"phone_states","type":"share","span":6,"title":"Phone word states","subtitle":"13 phone sessions · all words","segments":[{"label":"CORRECT","value":6586,"color":"s3"},{"label":"UNKNOWN","value":2183,"color":"s4"},{"label":"SKIPPED","value":164,"color":"other"},{"label":"WRONG","value":179,"color":"s8"}],"total":9112,"format":"int","note":"6,765 judged · 97.35% accuracy.","source":"dev409 session records pulled from the phone (s-*.json)","window":"13 sessions · 2026-12-04 → 2026-12-25"},{"id":"sim_states","type":"share","span":6,"title":"Simulator replay word states","subtitle":"same 13 sessions replayed locally","segments":[{"label":"CORRECT","value":6856,"color":"s3"},{"label":"UNKNOWN","value":2153,"color":"s4"},{"label":"SKIPPED","value":132,"color":"other"},{"label":"WRONG","value":183,"color":"s8"}],"total":9324,"format":"int","note":"7,039 judged · 97.40% accuracy.","source":"dev409 replay log (sim harness 'here')","window":"same 13 dev409 sessions · logged 2026-12-27"},{"id":"accuracy_line","type":"line","span":8,"title":"Judged-word accuracy per dev409 session","subtitle":"Phone record vs local replay in start order · axis starts at 94%","xs":["Dec 04 15:12","Dec 11 15:45","Dec 18 16:39","Dec 20 19:10","Dec 21 19:14","Dec 22 06:34","Dec 22 19:13","Dec 23 19:17","Dec 24 19:17","Dec 24 19:46","Dec 25 13:08","Dec 25 16:17","Dec 25 19:17"],"format":"pct","height":190,"yMin":0.94,"yTicks":6,"series":[{"key":"phone","label":"Phone record","color":"s1","values":[0.946741,0.959866,0.948784,0.992537,0.973684,0.992806,0.989324,0.979452,0.996516,0.992248,0.981043,1,0.996587]},{"key":"sim","label":"Simulator replay","color":"s2","values":[0.971038,0.976231,0.953664,0.992537,0.962366,0.992933,0.989474,0.979798,0.996528,0.994751,0.986175,0.961442,0.986301]}],"source":"dev409 s-*.json + sim harness 'here' tallies","window":"13 sessions · 2026-12-04 → 2026-12-25"},{"id":"sim_harness","type":"table","span":4,"title":"Host self-checks","subtitle":"Logged 2026-12-27 · separate from the session replay","columns":[{"key":"mode","label":"Mode","type":"label"},{"key":"scenarios","label":"Scenarios","type":"value","format":"int"},{"key":"assertions","label":"Assertions","type":"value","format":"int"}],"rows":[{"id":"lite","mode":"lite","scenarios":17,"assertions":51,"failed":0,"result":"all hold"},{"id":"full","mode":"full","scenarios":17,"assertions":51,"failed":0,"result":"all hold"},{"id":"default","mode":"default","scenarios":17,"assertions":51,"failed":0,"result":"all hold"}],"note":"153 assertions across 3 modes; 0 failed; all hold.","source":"sim harness log (check lite / full / default)","window":"logged 2026-12-27 · 3 modes"},{"id":"session_table","type":"table","span":12,"title":"dev409 sessions: phone vs simulator replay","subtitle":"Δ = phone − simulator (pp); raw counts hidden on narrow screens","columns":[{"key":"session","label":"Session","type":"label"},{"key":"phone_acc","label":"Phone acc","type":"value","format":"pct"},{"key":"sim_acc","label":"Sim acc","type":"value","format":"pct"},{"key":"acc_delta","label":"Δ acc (pp)","type":"delta","valueKey":"phone_acc","prevKey":"sim_acc","mode":"pp","digits":1},{"key":"phone_c","label":"Phone correct","type":"value","format":"int","opt":true},{"key":"phone_w","label":"Phone wrong","type":"value","format":"int","opt":true},{"key":"sim_c","label":"Simulator correct","type":"value","format":"int","opt":true},{"key":"sim_w","label":"Simulator wrong","type":"value","format":"int","opt":true},{"key":"date","label":"Date","type":"text","opt":true}],"rows":[{"id":"s-1796389943782-18-#354","session":"Surah 18 · build #354","date":"2026-12-04","phone_c":1191,"phone_w":67,"phone_acc":0.946741,"sim_c":1207,"sim_w":36,"sim_acc":0.971038},{"id":"s-1796996751499-18-#384","session":"Surah 18 · build #384","date":"2026-12-11","phone_c":1148,"phone_w":48,"phone_acc":0.959866,"sim_c":1150,"sim_w":28,"sim_acc":0.976231},{"id":"s-1797604770618-18-#394","session":"Surah 18 · build #394","date":"2026-12-18","phone_c":741,"phone_w":40,"phone_acc":0.948784,"sim_c":885,"sim_w":43,"sim_acc":0.953664},{"id":"s-1797786645972-67-#394","session":"Surah 67 · build #394","date":"2026-12-20","phone_c":266,"phone_w":2,"phone_acc":0.992537,"sim_c":266,"sim_w":2,"sim_acc":0.992537},{"id":"s-1797873243499-67-#394","session":"Surah 67 · build #394","date":"2026-12-21","phone_c":74,"phone_w":2,"phone_acc":0.973684,"sim_c":179,"sim_w":7,"sim_acc":0.962366},{"id":"s-1797914095841-67-#397","session":"Surah 67 · build #397","date":"2026-12-22","phone_c":276,"phone_w":2,"phone_acc":0.992806,"sim_c":281,"sim_w":2,"sim_acc":0.992933},{"id":"s-1797959591619-67-#397","session":"Surah 67 · build #397","date":"2026-12-22","phone_c":278,"phone_w":3,"phone_acc":0.989324,"sim_c":282,"sim_w":3,"sim_acc":0.989474},{"id":"s-1798046238259-67-#397","session":"Surah 67 · build #397","date":"2026-12-23","phone_c":286,"phone_w":6,"phone_acc":0.979452,"sim_c":291,"sim_w":6,"sim_acc":0.979798},{"id":"s-1798132661088-67-#397","session":"Surah 67 · build #397","date":"2026-12-24","phone_c":286,"phone_w":1,"phone_acc":0.996516,"sim_c":287,"sim_w":1,"sim_acc":0.996528},{"id":"s-1798134412332-67-#406","session":"Surah 67 · build #406","date":"2026-12-24","phone_c":384,"phone_w":3,"phone_acc":0.992248,"sim_c":379,"sim_w":2,"sim_acc":0.994751},{"id":"s-1798196932144-76-#406","session":"Surah 76 · build #406","date":"2026-12-25","phone_c":207,"phone_w":4,"phone_acc":0.981043,"sim_c":214,"sim_w":3,"sim_acc":0.986175},{"id":"s-1798208268782-18-#409","session":"Surah 18 · build #409","date":"2026-12-25","phone_c":1157,"phone_w":0,"phone_acc":1,"sim_c":1147,"sim_w":46,"sim_acc":0.961442},{"id":"s-1798219062686-67-#409","session":"Surah 67 · build #409","date":"2026-12-25","phone_c":292,"phone_w":1,"phone_acc":0.996587,"sim_c":288,"sim_w":4,"sim_acc":0.986301}],"defaultSort":{"key":"date","dir":"asc"},"source":"dev409 s-*.json (phone) + sim harness 'here' (simulator)","window":"13 sessions · 2026-12-04 → 2026-12-25"}]},{"id":"records","title":"Committed records (build #336)","subtitle":"25 records · older #336 baseline · 2026-11-12 → 2026-11-30","blocks":[{"id":"rec_states","type":"share","span":4,"title":"Committed record word states","subtitle":"older build #336 baseline · 25 records","segments":[{"label":"CORRECT","value":7245,"color":"s3"},{"label":"UNKNOWN","value":1744,"color":"s4"},{"label":"SKIPPED","value":60,"color":"other"},{"label":"WRONG","value":400,"color":"s8"}],"total":9449,"format":"int","note":"9,449 words · 94.8% judged accuracy.","source":"dashboard/records/*.json (25 files)","window":"2026-11-12 → 2026-11-30 · build #336"},{"id":"rec_weekly","type":"table","span":8,"title":"Committed records by week","subtitle":"Bucketed by startedAt; weeks start Monday (local time)","columns":[{"key":"week","label":"Week of","type":"label"},{"key":"judged_acc","label":"Judged acc","type":"value","format":"pct"},{"key":"acc_delta","label":"Δ vs prev (pp)","type":"delta","valueKey":"judged_acc","prevKey":"prev_acc","mode":"pp","digits":1},{"key":"sessions","label":"Records","type":"value","format":"int","opt":true},{"key":"words","label":"Words","type":"value","format":"int","opt":true},{"key":"correct","label":"Correct","type":"value","format":"int","opt":true},{"key":"unknown","label":"Unknown","type":"value","format":"int","opt":true},{"key":"skipped","label":"Skipped","type":"value","format":"int","opt":true},{"key":"wrong","label":"Wrong","type":"value","format":"int","opt":true}],"rows":[{"id":"week_2026-11-09","week":"2026-11-09","sessions":4,"words":1319,"correct":1083,"wrong":55,"unknown":166,"skipped":15,"judged_acc":0.95167,"prev_acc":null},{"id":"week_2026-11-16","week":"2026-11-16","sessions":8,"words":4586,"correct":3450,"wrong":191,"unknown":907,"skipped":38,"judged_acc":0.947542,"prev_acc":0.95167},{"id":"week_2026-11-23","week":"2026-11-23","sessions":11,"words":2860,"correct":2158,"wrong":127,"unknown":569,"skipped":6,"judged_acc":0.94442,"prev_acc":0.947542},{"id":"week_2026-11-30","week":"2026-11-30","sessions":2,"words":684,"correct":554,"wrong":27,"unknown":102,"skipped":1,"judged_acc":0.953528,"prev_acc":0.94442}],"defaultSort":{"key":"week","dir":"asc"},"note":"Δ = change from previous week in percentage points; the first week has no prior value.","source":"dashboard/records/*.json (25 files)","window":"2026-11-12 → 2026-11-30 · build #336"}]},{"id":"codebase","title":"Codebase \u0026 activity","subtitle":"83,279 tracked lines in 289 files · 411 commits over 124 days","blocks":[{"id":"code_table","type":"table","span":12,"title":"Tracked text lines by area","subtitle":"83,279 lines in 289 tracked text files at HEAD; untracked work excluded","columns":[{"key":"area","label":"Area","type":"label","colorKey":"tone"},{"key":"files","label":"Files","type":"value","format":"int"},{"key":"lines","label":"Lines","type":"value","format":"int"},{"key":"share","label":"Share","type":"share","valueKey":"lines"},{"key":"bar","label":"","type":"bar","valueKey":"lines","colorKey":"tone"}],"rows":[{"id":"android_app","area":"Android app","files":96,"lines":34821,"tone":"s1"},{"id":"engine","area":"Engine","files":122,"lines":23051,"tone":"s2"},{"id":"agent_tooling","area":"Agent tooling","files":40,"lines":11394,"tone":"s5"},{"id":"docs","area":"Docs","files":17,"lines":9837,"tone":"s3"},{"id":"dashboard","area":"Dashboard","files":6,"lines":3134,"tone":"s4"},{"id":"scripts_ci","area":"Scripts \u0026 CI","files":4,"lines":682,"tone":"s6"},{"id":"root_reference","area":"Root \u0026 reference","files":4,"lines":360,"tone":"s7"}],"total":83279,"defaultSort":{"key":"lines","dir":"desc"},"note":"Lines include comments and blank lines; JSON data and binaries excluded. Types: .kt .kts .py .xml .js .mjs .ts .sh .gradle .md .yml .yaml .toml .properties .html .css.","source":"git ls-files at origin/main fba8df3","window":"snapshot 2026-12-28"},{"id":"commits_line","type":"line","span":12,"title":"Commits per week","subtitle":"411 commits from 2026-08-26 to 2026-12-27 (124 days)","xs":["2026-08-24","2026-08-31","2026-09-07","2026-09-14","2026-09-21","2026-09-28","2026-10-05","2026-10-12","2026-10-19","2026-10-26","2026-11-02","2026-11-09","2026-11-16","2026-11-23","2026-11-30","2026-12-07","2026-12-14","2026-12-21"],"format":"int","height":190,"modes":[{"id":"weekly","label":"Weekly","series":[{"key":"commits","label":"Commits","color":"s1","values":[40,0,0,9,42,38,44,72,36,47,10,0,0,0,24,26,8,15]}]},{"id":"cumulative","label":"Cumulative","series":[{"key":"commits","label":"Commits","color":"s1","values":[40,40,40,49,91,129,173,245,281,328,338,338,338,338,362,388,396,411]}]}],"note":"Peak: 72 commits (week of 2026-10-12). Longest zero stretch: 3 weeks (2026-11-09 → 2026-11-23; cumulative stays 338). Zero weeks are measured 0, not missing.","source":"git log origin/main fba8df3","window":"2026-08-26 → 2026-12-27 · 18 weeks"}]},{"id":"method","title":"Provenance \u0026 method","subtitle":"Sources, definitions and what this report leaves out","blocks":[{"id":"method_scope","type":"text","span":6,"title":"What was measured","items":["Gate: engine/replay/run_checks.py at fba8df3, run 2026-12-28 — 45 passed / 8 skipped / 0 failed of 53 in 110s.","Unit tests: android/gradlew testDebugUnitTest at fba8df3 — 170 tests in 15 classes, 0 failed, 0 skipped; 8.02 s JUnit time, Gradle build 2m 40s.","Recognition: 13 phone sessions (2026-12-04 → 2026-12-25) replayed locally; phone counts were cross-checked against the replay log's phone column.","Host self-checks: 3 modes (lite, full, default) logged 2026-12-27, 153 assertions passed, 0 failed; separate from the replay.","Committed records: 25 records under dashboard/records, all build #336, 2026-11-12 → 2026-11-30, 9,449 words; a historical baseline, not current-build accuracy.","Codebase: git log and git ls-files at fba8df3 — 411 commits (2026-08-26 → 2026-12-27), 289 tracked text files, 83,279 lines."]},{"id":"method_rules","type":"text","span":6,"title":"How to read \u0026 limits","items":["Judged-word accuracy = CORRECT / (CORRECT + WRONG); UNKNOWN and SKIPPED stay outside the denominator and inside all-word shares.","The phone and the simulator replay are separate instruments, shown side by side and never averaged.","Skipped gate checks require the gated model and are not passes.","A missing value renders as —, never 0; a zero-commit week is a measured 0.","No previous comparable gate or unit-test run exists in this snapshot, so those KPIs carry no delta badge.","Excluded: older #384 emulator pull (incompatible folded aggregate schema)."]}]}]}</script>
+<script>
+(() => {
+"use strict";
+const data = JSON.parse(document.getElementById("stats").textContent);
+const SVGNS = "http://www.w3.org/2000/svg";
+const TOKENS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "other"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const tokenColor = (t, fallback = "s1") => `var(--${TOKENS.includes(t) ? t : fallback})`;
+
+// ---------- formatting (mirrored by verify.mjs; keep the two identical) ----------
+function groupInt(n) {
+  const neg = n < 0;
+  const s = String(Math.round(Math.abs(n)));
+  return (neg ? "-" : "") + s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function fmt(v, f) {
+  if (v == null) return "—";
+  switch (f || "int") {
+    case "int": return groupInt(v);
+    case "dec1": return Number(v).toFixed(1);
+    case "dec2": return Number(v).toFixed(2);
+    case "pct": return (Number(v) * 100).toFixed(1) + "%";
+    case "pct0": return Math.round(Number(v) * 100) + "%";
+    default: return String(v);
+  }
+}
+function deltaInfo(cur, prev, mode = "pct", digits = 1, fmtName = "int") {
+  if (cur == null || prev == null) return null;
+  const diff = cur - prev;
+  if (diff === 0) {
+    const text = mode === "pct" ? (0).toFixed(digits) + "%" : mode === "pp" ? (0).toFixed(digits) + " pp" : fmt(0, fmtName);
+    return { dir: 0, text, value: 0 };
+  }
+  const sign = diff > 0 ? "▲" : "▼";
+  if (mode === "pct") {
+    if (prev === 0) return { dir: Math.sign(diff), text: sign + " new", value: diff > 0 ? Infinity : -Infinity };
+    const p = (diff / Math.abs(prev)) * 100;
+    return { dir: Math.sign(diff), text: sign + " " + Math.abs(p).toFixed(digits) + "%", value: p };
+  }
+  if (mode === "pp") {
+    const p = diff * 100;
+    return { dir: Math.sign(diff), text: sign + " " + Math.abs(p).toFixed(digits) + " pp", value: p };
+  }
+  return { dir: Math.sign(diff), text: sign + " " + fmt(Math.abs(diff), fmtName), value: diff };
+}
+function fmtDateTick(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return s;
+  return MONTHS[Number(m[2]) - 1] + " " + m[3];
+}
+// Choose non-overlapping x-axis tick labels, left to right. Positions are in SVG
+// user units; 6px per character is a conservative 10.5px system-ui estimate.
+function planAxisTicks(xs, x, W) {
+  const plan = [];
+  let prevRight = -Infinity;
+  for (let i = 0; i < xs.length; i++) {
+    const txt = fmtDateTick(xs[i]);
+    const w = txt.length * 6 + 2;
+    const xc = x(i);
+    const anchor = i === 0 && xs.length > 1 ? "start" : "middle";
+    let l = anchor === "start" ? xc : xc - w / 2;
+    let r = l + w;
+    if (r > W - 2) { l = xc - w; r = xc; }
+    if (l < prevRight + 8) continue;
+    plan.push({ x: xc, text: txt, anchor: l === xc - w ? "end" : anchor });
+    prevRight = r;
+  }
+  return plan;
+}
+function fmtAxis(v, f) {
+  if (f === "pct" || f === "pct0") return fmt(v, f);
+  if (f === "int") {
+    if (Math.abs(v) >= 1e6) return parseFloat((v / 1e6).toFixed(1)) + "M";
+    if (Math.abs(v) >= 1e4) return parseFloat((v / 1e3).toFixed(1)) + "k";
+    return groupInt(v);
+  }
+  return fmt(v, f);
+}
+
+// ---------- DOM helpers ----------
+function el(tag, attrs = {}, parent) {
+  const node = tag.startsWith("svg:") ? document.createElementNS(SVGNS, tag.slice(4)) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "text") node.textContent = v;
+    else node.setAttribute(k, v);
+  }
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+// ---------- tooltip ----------
+const tip = document.getElementById("tip");
+function showTip(evt, title, rows) {
+  tip.replaceChildren();
+  el("div", { class: "t", text: title }, tip);
+  for (const r of rows) {
+    const row = el("div", { class: "r" }, tip);
+    const left = el("span", {}, row);
+    if (r.color) el("i", { class: "sw", style: `background:${r.color}` }, left);
+    left.append(r.label);
+    el("b", { text: r.value }, row);
+  }
+  tip.style.display = "block";
+  const box = tip.getBoundingClientRect();
+  let x = evt.clientX + 12, y = evt.clientY + 12;
+  if (x + box.width > innerWidth - 6) x = Math.max(6, evt.clientX - box.width - 12);
+  if (y + box.height > innerHeight - 6) y = Math.max(6, evt.clientY - box.height - 12);
+  tip.style.left = x + "px";
+  tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+
+// ---------- scales & paths ----------
+function niceMax(v) {
+  if (!(v > 0)) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+const ticks = (min, max, n) => Array.from({ length: n + 1 }, (_, i) => min + ((max - min) * i) / n);
+function runsFor(values, x, y) {
+  const runs = [];
+  let run = [];
+  values.forEach((v, i) => {
+    if (v == null) { if (run.length) runs.push(run); run = []; return; }
+    run.push({ x: x(i), y: y(v) });
+  });
+  if (run.length) runs.push(run);
+  return runs;
+}
+// Monotone cubic Hermite segments: smooth curves that never overshoot the data.
+function curveFor(pts) {
+  if (!pts.length) return "";
+  if (pts.length === 1) return "M" + pts[0].x.toFixed(1) + "," + pts[0].y.toFixed(1);
+  const m = pts.length - 1;
+  const dx = [], delta = [];
+  for (let i = 0; i < m; i++) {
+    dx.push(pts[i + 1].x - pts[i].x);
+    delta.push(dx[i] ? (pts[i + 1].y - pts[i].y) / dx[i] : 0);
+  }
+  const slope = new Array(pts.length);
+  slope[0] = delta[0];
+  slope[m] = delta[m - 1];
+  for (let i = 1; i < m; i++) {
+    if (delta[i - 1] * delta[i] <= 0) slope[i] = 0;
+    else {
+      const w1 = 2 * dx[i] + dx[i - 1];
+      const w2 = dx[i] + 2 * dx[i - 1];
+      slope[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i]);
+    }
+  }
+  for (let i = 0; i < m; i++) {
+    if (delta[i] === 0) { slope[i] = 0; slope[i + 1] = 0; }
+    else {
+      const a = slope[i] / delta[i], b = slope[i + 1] / delta[i];
+      const s = a * a + b * b;
+      if (s > 9) { const t = 3 / Math.sqrt(s); slope[i] = t * a * delta[i]; slope[i + 1] = t * b * delta[i]; }
+    }
+  }
+  let d = "M" + pts[0].x.toFixed(1) + "," + pts[0].y.toFixed(1);
+  for (let i = 0; i < m; i++) {
+    const h = dx[i];
+    const c1x = pts[i].x + h / 3, c1y = pts[i].y + slope[i] * h / 3;
+    const c2x = pts[i + 1].x - h / 3, c2y = pts[i + 1].y - slope[i + 1] * h / 3;
+    d += "C" + c1x.toFixed(1) + "," + c1y.toFixed(1) + " " + c2x.toFixed(1) + "," + c2y.toFixed(1) + " " + pts[i + 1].x.toFixed(1) + "," + pts[i + 1].y.toFixed(1);
+  }
+  return d;
+}
+function pathFor(values, x, y) {
+  let d = "", n = 0;
+  for (const run of runsFor(values, x, y)) { d += curveFor(run); n += run.length; }
+  return { d, n };
+}
+function areaFor(values, x, y, baseY) {
+  let d = "";
+  for (const run of runsFor(values, x, y)) {
+    if (run.length < 2) continue;
+    const first = run[0], last = run[run.length - 1];
+    d += curveFor(run) + "L" + last.x.toFixed(1) + "," + baseY.toFixed(1) + "L" + first.x.toFixed(1) + "," + baseY.toFixed(1) + "Z";
+  }
+  return d;
+}
+function computeShare(row, col, block) {
+  const value = row[col.valueKey];
+  if (value == null) return null;
+  const denom = col.totalKey != null ? row[col.totalKey] : block.total;
+  if (denom == null || denom === 0) return null;
+  return value / denom;
+}
+const chartJobs = [];
+const tables = [];
+const lineState = new Map();
+// ---------- sparkline (KPI cards) ----------
+function drawSparkline(container, spec) {
+  container.replaceChildren();
+  const { xs, values } = spec.sparkline;
+  const color = tokenColor(spec.color || "s1");
+  const f = spec.sparkFormat || spec.format || "int";
+  const W = Math.max(80, Math.floor(container.clientWidth || 240));
+  const H = 34, pad = 4;
+  const nums = values.filter((v) => v != null);
+  if (!nums.length) { el("p", { class: "empty", text: "No data" }, container); return; }
+  let min = Math.min(...nums), max = Math.max(...nums);
+  if (min === max) { min -= 1; max += 1; }
+  const x = (i) => pad + (values.length <= 1 ? 0 : (i / (values.length - 1)) * (W - pad * 2));
+  const y = (v) => pad + (H - pad * 2) * (1 - (v - min) / (max - min));
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": `${spec.label} trend` }, container);
+  const area = areaFor(values, x, y, H - pad);
+  if (area) el("svg:path", { d: area, fill: color, "fill-opacity": 0.12, stroke: "none" }, svg);
+  const p = pathFor(values, x, y);
+  el("svg:path", { d: p.d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "data-spark": "" }, svg);
+  let lastI = -1;
+  values.forEach((v, i) => { if (v != null) lastI = i; });
+  if (lastI >= 0) el("svg:circle", { cx: x(lastI), cy: y(values[lastI]), r: 2.5, fill: color }, svg);
+  const dot = el("svg:circle", { r: 3, fill: color, stroke: "var(--card)", "stroke-width": 1.5, visibility: "hidden" }, svg);
+  const hit = el("svg:rect", { class: "hit", x: 0, y: 0, width: W, height: H }, svg);
+  hit.addEventListener("pointermove", (evt) => {
+    const r = svg.getBoundingClientRect();
+    const frac = r.width ? (evt.clientX - r.left) / r.width : 0;
+    const i = Math.max(0, Math.min(values.length - 1, Math.round(frac * (values.length - 1))));
+    const v = values[i];
+    if (v == null) {
+      dot.setAttribute("visibility", "hidden");
+      showTip(evt, `${spec.label} · ${xs[i]}`, [{ label: "Value", value: "—", color }]);
+      return;
+    }
+    dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(v)); dot.setAttribute("visibility", "visible");
+    showTip(evt, `${spec.label} · ${xs[i]}`, [{ label: "Value", value: fmt(v, f), color }]);
+  });
+  hit.addEventListener("pointerleave", () => { dot.setAttribute("visibility", "hidden"); hideTip(); });
+}
+
+// ---------- line chart ----------
+function lineGeometry(spec, mode, W, H) {
+  const xs = mode.xs || spec.xs;
+  const vals = mode.series.flatMap((s) => s.values.filter((v) => v != null));
+  const narrow = W < 460;
+  const m = { t: 8, r: narrow ? 54 : 112, b: 18, l: 46 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const min = spec.yMin != null ? spec.yMin : 0;
+  let max = niceMax(vals.length ? Math.max(...vals) : 1);
+  if (max <= min) max = min + 1;
+  const x = (i) => m.l + (xs.length === 1 ? iw / 2 : (i / (xs.length - 1)) * iw);
+  const y = (v) => m.t + ih - ((v - min) / (max - min)) * ih;
+  return { xs, m, iw, ih, min, max, x, y };
+}
+function drawLine(container, legend, spec, state) {
+  const mode = spec.modes ? spec.modes[state.modeIndex] : spec;
+  const xs = mode.xs || spec.xs;
+  const series = mode.series.map((s) => ({ ...s, css: tokenColor(s.color) }));
+  const f = spec.format || "int";
+  legend.replaceChildren();
+  if (series.length > 1) {
+    for (const s of series) {
+      const sp = el("span", { "data-legend-item": s.key }, legend);
+      el("i", { class: "sw", style: `background:${s.css}` }, sp);
+      sp.append(s.label);
+    }
+  }
+  container.replaceChildren();
+  const vals = series.flatMap((s) => s.values.filter((v) => v != null));
+  if (!vals.length) { el("p", { class: "empty", text: "No data" }, container); return; }
+  const W = Math.max(200, Math.floor(container.clientWidth || 620));
+  const H = spec.height || 220;
+  const g = lineGeometry(spec, mode, W, H);
+  const { m, iw, ih, min, max, x, y } = g;
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": spec.title }, container);
+  const nTicks = spec.yTicks != null ? spec.yTicks : 4;
+  for (const t of ticks(min, max, nTicks)) {
+    el("svg:line", { class: t === min ? "baseline" : "gridline", x1: m.l, x2: m.l + iw, y1: y(t), y2: y(t) }, svg);
+    el("svg:text", { x: m.l - 6, y: y(t) + 3.5, "text-anchor": "end", text: fmtAxis(t, f) }, svg);
+  }
+  for (const tk of planAxisTicks(xs, x, W)) {
+    el("svg:text", { x: tk.x, y: H - 3, "text-anchor": tk.anchor, "data-axis-tick": "", text: tk.text }, svg);
+  }
+  const cross = el("svg:line", { class: "baseline", y1: m.t, y2: m.t + ih, visibility: "hidden" }, svg);
+  const dots = [];
+  for (const s of series) {
+    if (series.length === 1) {
+      const area = areaFor(s.values, x, y, m.t + ih);
+      if (area) el("svg:path", { class: "area", d: area, fill: s.css, "fill-opacity": 0.10, stroke: "none" }, svg);
+    }
+    const p = pathFor(s.values, x, y);
+    el("svg:path", { d: p.d, fill: "none", stroke: s.css, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", "data-series": s.key }, svg);
+    s.values.forEach((v, i) => {
+      if (v != null) el("svg:circle", { class: "pt", cx: x(i), cy: y(v), r: 2.2, fill: s.css, "fill-opacity": 0.55 }, svg);
+    });
+    let lastI = -1;
+    s.values.forEach((v, i) => { if (v != null) lastI = i; });
+    if (lastI >= 0) el("svg:circle", { cx: x(lastI), cy: y(s.values[lastI]), r: 3, fill: s.css }, svg);
+    dots.push(el("svg:circle", { r: 3.5, fill: s.css, stroke: "var(--card)", "stroke-width": 2, visibility: "hidden" }, svg));
+  }
+  const labels = [];
+  for (const s of series) {
+    let lastI = -1;
+    s.values.forEach((v, i) => { if (v != null) lastI = i; });
+    if (lastI >= 0) labels.push({ s, y: y(s.values[lastI]), v: s.values[lastI] });
+  }
+  labels.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 14);
+  const overflow = labels.length ? labels[labels.length - 1].y - (m.t + ih) : 0;
+  if (overflow > 0) labels.forEach((l) => { l.y -= overflow; });
+  for (const l of labels) {
+    const t = el("svg:text", { class: "val", x: m.l + iw + 8, y: l.y + 3.5 }, svg);
+    if (!(W < 460)) el("svg:tspan", { style: `fill:${l.s.css}`, text: l.s.label + " " }, t);
+    t.append(fmt(l.v, f));
+  }
+  const hit = el("svg:rect", { class: "hit", x: m.l, y: m.t, width: iw, height: ih }, svg);
+  hit.addEventListener("pointermove", (evt) => {
+    const r = svg.getBoundingClientRect();
+    const px = ((evt.clientX - r.left) / r.width) * W;
+    const i = xs.length === 1 ? 0 : Math.max(0, Math.min(xs.length - 1, Math.round(((px - m.l) / iw) * (xs.length - 1))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    series.forEach((s, k) => {
+      const v = s.values[i];
+      if (v == null) dots[k].setAttribute("visibility", "hidden");
+      else { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(v)); dots[k].setAttribute("visibility", "visible"); }
+    });
+    const rows = series.map((s) => {
+      const v = s.values[i];
+      let txt = fmt(v, f);
+      const prev = i > 0 ? s.values[i - 1] : null;
+      if (v != null && prev != null) {
+        const di = deltaInfo(v, prev, "pct", 1, f);
+        if (di) txt += "  " + di.text;
+      }
+      return { label: s.label, color: s.css, value: txt };
+    });
+    showTip(evt, xs[i], rows);
+  });
+  hit.addEventListener("pointerleave", () => {
+    cross.setAttribute("visibility", "hidden");
+    dots.forEach((d) => d.setAttribute("visibility", "hidden"));
+    hideTip();
+  });
+}
+// ---------- share bar ----------
+function renderShare(card, spec) {
+  const total = spec.total != null ? spec.total : spec.segments.reduce((a, s) => a + s.value, 0);
+  const f = spec.format || "int";
+  if (!(total > 0)) { el("p", { class: "empty", text: "No data" }, card); return; }
+  const mix = el("div", { class: "mixbar" }, card);
+  const stack = el("div", { class: "stack", role: "img", "aria-label": spec.title }, mix);
+  const list = el("div", { class: "sharelist" }, card);
+  const segEls = new Map(), rowEls = new Map();
+  const highlight = (label) => {
+    stack.classList.toggle("hovering", label != null);
+    for (const [l, e] of segEls) e.classList.toggle("hot", l === label);
+    for (const [l, e] of rowEls) e.classList.toggle("hot", l === label);
+  };
+  for (const seg of spec.segments) {
+    const color = tokenColor(seg.color || "s1");
+    const widthPct = (seg.value / total) * 100;
+    const b = el("i", { "data-share-seg": seg.label, "data-share-width": widthPct.toFixed(2) + "%", style: `width:${widthPct.toFixed(2)}%;background:${color}` }, stack);
+    b.addEventListener("pointermove", (evt) => showTip(evt, spec.title, [{ label: seg.label, color, value: `${fmt(seg.value, f)} · ${widthPct.toFixed(1)}%` }]));
+    b.addEventListener("pointerenter", () => highlight(seg.label));
+    b.addEventListener("pointerleave", () => { highlight(null); hideTip(); });
+    segEls.set(seg.label, b);
+  }
+  for (const seg of spec.segments) {
+    const color = tokenColor(seg.color || "s1");
+    const pct = ((seg.value / total) * 100).toFixed(1) + "%";
+    const row = el("div", { class: "srow", "data-share-row": seg.label }, list);
+    row.addEventListener("pointerenter", () => highlight(seg.label));
+    row.addEventListener("pointerleave", () => highlight(null));
+    rowEls.set(seg.label, row);
+    const sl = el("span", { class: "sl" }, row);
+    el("i", { class: "sw", style: `background:${color}` }, sl);
+    el("span", { "data-role": "label", text: seg.label }, sl);
+    el("span", { class: "sv", "data-role": "value", text: fmt(seg.value, f) }, row);
+    el("span", { class: "sp", "data-role": "pct", text: pct }, row);
+  }
+}
+
+// ---------- tables ----------
+function drawMiniSpark(td, arr, token) {
+  const nums = arr.filter((v) => v != null);
+  if (!nums.length) { td.textContent = "—"; return; }
+  const W = 64, H = 16, pad = 2;
+  let min = Math.min(...nums), max = Math.max(...nums);
+  if (min === max) { min -= 1; max += 1; }
+  const x = (i) => pad + (arr.length <= 1 ? 0 : (i / (arr.length - 1)) * (W - pad * 2));
+  const y = (v) => pad + (H - pad * 2) * (1 - (v - min) / (max - min));
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, "aria-hidden": "true" }, td);
+  const p = pathFor(arr, x, y);
+  el("svg:path", { d: p.d, fill: "none", stroke: tokenColor(token), "stroke-width": 1.5, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+}
+function renderTable(card, spec) {
+  const wrap = el("div", { class: "tbl" }, card);
+  const tb = el("table", {}, wrap);
+  const hr = el("tr", {}, el("thead", {}, tb));
+  const cols = spec.columns;
+  for (const c of cols) {
+    const th = el("th", { "data-col": c.key, class: (c.type === "value" || c.type === "share" || c.type === "delta") ? "n" : "" }, hr);
+    if (c.type !== "spark" && c.label !== "") th.classList.add("sortable");
+    if (c.opt) th.classList.add("opt");
+    el("span", { class: "hlabel", text: c.label || "" }, th);
+  }
+  const tbody = el("tbody", {}, tb);
+  const entries = spec.rows.map((row, idx) => {
+    const tr = el("tr", { "data-row-id": String(row.id) }, tbody);
+    const sortVals = [];
+    cols.forEach((c) => {
+      const v = row[c.key];
+      let td, sortVal = null;
+      if (c.type === "label") {
+        td = el("td", { class: "nm" + (c.wrap ? " wrap" : "") + (v == null ? " dim" : ""), "data-col": c.key }, tr);
+        if (c.colorKey && row[c.colorKey] != null) el("i", { class: "sw", style: `background:${tokenColor(row[c.colorKey])}` }, td);
+        td.append(v == null ? "—" : String(v));
+        sortVal = v == null ? null : String(v);
+      } else if (c.type === "value") {
+        td = el("td", { class: "n" + (v == null ? " dim" : ""), "data-col": c.key }, tr);
+        td.textContent = fmt(v, c.format || "int") + (c.suffix || "");
+        sortVal = v == null ? null : Number(v);
+      } else if (c.type === "text") {
+        td = el("td", { class: (c.wrap ? "wrap " : "") + (v == null ? "dim" : ""), "data-col": c.key }, tr);
+        td.textContent = v == null ? "—" : String(v);
+        sortVal = v == null ? null : String(v);
+      } else if (c.type === "share") {
+        const frac = computeShare(row, c, spec);
+        td = el("td", { class: "n" + (frac == null ? " dim" : ""), "data-col": c.key }, tr);
+        td.textContent = frac == null ? "—" : (frac * 100).toFixed(1) + "%";
+        sortVal = frac;
+      } else if (c.type === "bar") {
+        const frac = computeShare(row, c, spec);
+        const width = frac == null || frac <= 0 ? 0 : Math.max(1, Math.min(1, frac) * 100);
+        td = el("td", { class: "barc", "data-col": c.key, "data-bar-width": width.toFixed(2) }, tr);
+        const tok = c.colorKey && row[c.colorKey] != null ? row[c.colorKey] : (c.color || "s1");
+        el("div", { class: "bar", style: `width:${width.toFixed(2)}%;background:${tokenColor(tok)}` }, td);
+        sortVal = frac;
+      } else if (c.type === "delta") {
+        const info = deltaInfo(row[c.valueKey], row[c.prevKey], c.mode || "pct", c.digits ?? 1, c.format || "int");
+        td = el("td", { class: "n" + (info ? "" : " dim"), "data-col": c.key }, tr);
+        if (info) el("span", { class: info.dir > 0 ? "up" : info.dir < 0 ? "down" : "flat", text: info.text }, td);
+        else td.textContent = "—";
+        sortVal = info ? info.value : null;
+      } else if (c.type === "spark") {
+        td = el("td", { class: "spark", "data-col": c.key }, tr);
+        if (Array.isArray(v)) drawMiniSpark(td, v, c.color || "s1");
+        else td.textContent = "—";
+      }
+      if (td && c.opt) td.classList.add("opt");
+      if (td && sortVal != null) td.dataset.sort = String(sortVal);
+      sortVals.push(sortVal);
+    });
+    return { tr, sortVals, idx };
+  });
+  let sortState = null;
+  function applySort(ci, dir) {
+    sortState = { ci, dir };
+    const ordered = [...entries].sort((a, b) => {
+      const av = a.sortVals[ci], bv = b.sortVals[ci];
+      if (av == null && bv == null) return a.idx - b.idx;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      const cmp = typeof av === "string" || typeof bv === "string" ? String(av).localeCompare(String(bv)) : av - bv;
+      return cmp * dir || a.idx - b.idx;
+    });
+    for (const e of ordered) tbody.appendChild(e.tr);
+    for (const th of hr.cells) {
+      const arrow = th.querySelector(".arrow");
+      if (arrow) arrow.remove();
+      th.removeAttribute("aria-sort");
+    }
+    const th = hr.cells[ci];
+    th.setAttribute("aria-sort", dir > 0 ? "ascending" : "descending");
+    el("span", { class: "arrow", text: dir > 0 ? "↑" : "↓" }, th);
+  }
+  for (const th of [...hr.cells]) {
+    const c = cols[th.cellIndex];
+    if (c.type === "spark" || c.label === "") continue;
+    th.addEventListener("click", () => {
+      let dir;
+      if (sortState && sortState.ci === th.cellIndex) dir = -sortState.dir;
+      else {
+        const first = entries.map((e) => e.sortVals[th.cellIndex]).find((x) => x != null);
+        dir = typeof first === "string" ? 1 : -1;
+      }
+      applySort(th.cellIndex, dir);
+    });
+  }
+  if (spec.defaultSort) {
+    const ci = cols.findIndex((c) => c.key === spec.defaultSort.key);
+    if (ci >= 0) applySort(ci, spec.defaultSort.dir === "asc" ? 1 : -1);
+  }
+}
+// ---------- block & report rendering ----------
+function makeCard(spec) {
+  const card = el("div", {
+    class: `c w${spec.span || 12}`,
+    "data-block": spec.id,
+    "data-block-type": spec.type,
+    "data-source": spec.source || "",
+    "data-window": spec.window || "",
+  });
+  const ch = el("div", { class: "ch" }, card);
+  const left = el("div", {}, ch);
+  el("h3", { text: spec.title }, left);
+  if (spec.subtitle) el("p", { text: spec.subtitle }, left);
+  const ctl = el("div", { class: "ch-ctl" }, ch);
+  return { card, ctl };
+}
+function renderBlock(spec) {
+  const { card, ctl } = makeCard(spec);
+  if (spec.type === "line") {
+    const state = { modeIndex: 0 };
+    lineState.set(spec.id, state);
+    if (spec.modes && spec.modes.length > 1) {
+      const seg = el("span", { class: "seg" }, ctl);
+      spec.modes.forEach((m, i) => {
+        const b = el("button", { type: "button", "data-mode": m.id, "aria-pressed": i === 0 ? "true" : "false", text: m.label }, seg);
+        b.addEventListener("click", () => {
+          state.modeIndex = i;
+          for (const x of seg.querySelectorAll("button")) x.setAttribute("aria-pressed", x === b ? "true" : "false");
+          drawLine(chart, legend, spec, state);
+        });
+      });
+    }
+    const legend = el("div", { class: "legend", "data-legend": spec.id }, card);
+    const chart = el("div", { class: "chart" }, card);
+    const redraw = () => drawLine(chart, legend, spec, state);
+    redraw();
+    chartJobs.push(redraw);
+  } else if (spec.type === "table") {
+    renderTable(card, spec);
+  } else if (spec.type === "share") {
+    renderShare(card, spec);
+  } else if (spec.type === "text") {
+    if (spec.paragraphs) for (const p of spec.paragraphs) el("p", { class: "prose", text: p }, card);
+    if (spec.items) {
+      const ul = el("ul", { class: "prose-list" }, card);
+      for (const it of spec.items) el("li", { text: it }, ul);
+    }
+    return card;
+  }
+  if (spec.note) el("p", { class: "note", text: spec.note }, card);
+  el("div", { class: "foot", text: `Source: ${spec.source} · Window: ${spec.window}` }, card);
+  return card;
+}
+function renderKpis(root) {
+  if (!data.kpis.length) return;
+  const sec = el("section", { id: "overview" }, root);
+  const summary = el("div", { class: "summary", id: "summary" }, sec);
+  for (const k of data.kpis) {
+    const card = el("div", { class: "kpi", "data-kpi": k.id }, summary);
+    el("div", { class: "label", text: k.label }, card);
+    const big = el("div", { class: "big" }, card);
+    el("span", { "data-role": "value", text: fmt(k.value, k.format) }, big);
+    if (k.unit) el("span", { class: "unit", text: k.unit }, big);
+    const di = deltaInfo(k.value, k.prev, "pct", k.deltaDigits ?? 1, k.format);
+    if (di) {
+      const sp = el("span", {
+        class: "kd " + (di.dir > 0 ? "up" : di.dir < 0 ? "down" : "flat"),
+        "data-role": "delta",
+        text: di.text,
+      }, big);
+      sp.setAttribute("title", `Previous: ${fmt(k.prev, k.format)}`);
+    }
+    if (k.line) el("div", { class: "line", "data-role": "line", text: k.line }, card);
+    if (k.sparkline) {
+      const box = el("div", { class: "spark" }, card);
+      const redraw = () => drawSparkline(box, k);
+      redraw();
+      chartJobs.push(redraw);
+    }
+    el("div", { class: "src", "data-role": "provenance", title: `${k.source} · ${k.window}`, text: `${k.source} · ${k.window}` }, card);
+  }
+}
+function renderReport() {
+  document.title = data.title;
+  document.getElementById("title").textContent = data.title;
+  const sub = document.getElementById("subtitle");
+  if (data.subtitle) sub.textContent = data.subtitle;
+  else sub.remove();
+  const meta = document.getElementById("meta");
+  if (data.meta.sourceRevision) el("span", { class: "chip", text: `revision ${data.meta.sourceRevision}` }, meta);
+  if (data.meta.generatedAt) el("span", { class: "chip", text: `snapshot ${String(data.meta.generatedAt).slice(0, 10)}` }, meta);
+  const nav = document.getElementById("nav");
+  const navLinks = [];
+  if (data.kpis.length) {
+    const a = el("a", { href: "#overview", text: "Overview" }, nav);
+    navLinks.push(a);
+  }
+  for (const sec of data.sections) {
+    const a = el("a", { href: `#${sec.id}`, text: sec.title }, nav);
+    navLinks.push(a);
+  }
+  const report = document.getElementById("report");
+  renderKpis(report);
+  for (const sec of data.sections) {
+    const s = el("section", { id: sec.id }, report);
+    const sh = el("div", { class: "sh" }, s);
+    el("h2", { text: sec.title }, sh);
+    if (sec.subtitle) el("p", { text: sec.subtitle }, sh);
+    const grid = el("div", { class: "grid" }, s);
+    for (const b of sec.blocks) grid.appendChild(renderBlock(b));
+  }
+  if (navLinks.length) {
+    const setActive = (id) => {
+      for (const a of navLinks) a.classList.toggle("active", a.getAttribute("href") === "#" + id);
+    };
+    setActive(navLinks[0].getAttribute("href").slice(1));
+    for (const a of navLinks) a.addEventListener("click", () => setActive(a.getAttribute("href").slice(1)));
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) setActive(visible[0].target.id);
+      }, { rootMargin: "-18% 0px -68% 0px", threshold: 0 });
+      for (const s of report.querySelectorAll(":scope > section")) io.observe(s);
+    }
+  }
+  const footer = document.getElementById("footer");
+  const parts = [`Generated ${data.meta.generatedAt}`];
+  if (data.meta.sourceRevision) parts.push(`Source revision ${data.meta.sourceRevision}`);
+  if (data.meta.window) parts.push(`Window: ${data.meta.window}`);
+  for (const p of parts) el("span", { text: p }, footer);
+  if (data.meta.footer) el("span", { text: data.meta.footer }, footer);
+  el("span", { text: "Rendering kit adapted from Hugging Face hub-stats (Apache-2.0)." }, footer);
+}
+
+// ---------- theme toggle: auto -> light -> dark ----------
+const themeBtn = document.getElementById("theme");
+const themes = ["auto", "light", "dark"];
+let theme = "auto";
+function applyTheme(t) {
+  theme = t;
+  if (t === "auto") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", t);
+  themeBtn.textContent = "Theme: " + t;
+  try { localStorage.setItem("theme", t); } catch {}
+}
+themeBtn.addEventListener("click", () => applyTheme(themes[(themes.indexOf(theme) + 1) % themes.length]));
+let saved = "auto";
+try { saved = localStorage.getItem("theme") || "auto"; } catch {}
+applyTheme(themes.includes(saved) ? saved : "auto");
+
+let lastWidth = innerWidth;
+addEventListener("resize", () => {
+  if (innerWidth === lastWidth) return;
+  lastWidth = innerWidth;
+  requestAnimationFrame(() => { for (const job of chartJobs) job(); });
+});
+
+renderReport();
+window.__reportReady = true;
+})();
+</script>
+</body>
+</html>
