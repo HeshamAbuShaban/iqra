@@ -108,23 +108,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: |
-          set +e
-          ./gradlew assembleDebug --no-daemon > "$RUNNER_TEMP/apk.log" 2>&1
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            python3 -c '
-          import re, sys
-          lines = open(sys.argv[1], encoding="utf-8", errors="replace").read().splitlines()
-          pattern = re.compile(r"(^e: |error:|FAILURE:|What went wrong|Execution failed|Caused by:|A failure occurred|FAILED|No space left|OutOfMemory|Could not|Exception|AAPT|aapt)", re.I)
-          selected = [line for line in lines if pattern.search(line)]
-          message = " | ".join(selected)[:1800] or " | ".join(lines[-20:])
-          message = message.replace("%", "%25").replace(chr(13), "%0D")
-          print("::error title=apk-diagnosis::" + message)
-          ' "$RUNNER_TEMP/apk.log"
-            exit "$status"
-          fi
-          exit 0
+        run: ./gradlew assembleDebug --no-daemon
 
       # The APK must carry the number the workflow names it by. If checkout
       # ever goes shallow again, CI says so here instead of shipping an APK

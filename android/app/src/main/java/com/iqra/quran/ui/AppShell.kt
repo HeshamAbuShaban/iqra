@@ -68,7 +68,6 @@ fun AppShell(
             androidx.compose.foundation.layout.Row(Modifier.fillMaxSize()) {
                 NavigationRail(
                     containerColor = c.surface,
-                    tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxHeight(),
                 ) {
                     AppDestination.entries.forEach { dest ->
