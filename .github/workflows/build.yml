@@ -113,7 +113,7 @@ jobs:
           ./gradlew assembleDebug --no-daemon 2>&1 | tee "$RUNNER_TEMP/apk.log"
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
-            tail -120 "$RUNNER_TEMP/apk.log" | sed 's/^/::error title=apk-log::/' || true
+            grep -Ei 'error|fail|exception|what went wrong|caused by|could not|no such|invalid|unsupported' "$RUNNER_TEMP/apk.log" | tail -40 | sed 's/^/::error title=apk-log::/' || true
             exit "$status"
           fi
           exit 0
