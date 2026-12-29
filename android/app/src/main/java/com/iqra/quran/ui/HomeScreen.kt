@@ -455,7 +455,7 @@ fun SurahIndex(
     val mushafPages = vm.mushaf.collectAsStateWithLifecycle().value
     val resumeCtx = LocalContext.current
     val resumeTick by ReaderPrefs.tick.collectAsStateWithLifecycle()
-    val resume by rememberHomeResume(resumeCtx, resumeTick)
+    val resume = rememberHomeResume(resumeCtx, resumeTick)
     fun anchorOn(surah: Int, page: Int): Int =
         mushafPages?.getOrNull(page - 1)?.lines
             ?.flatMap { it.words ?: emptyList() }
