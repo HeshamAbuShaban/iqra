@@ -977,8 +977,9 @@ fun App(
     var screenPage by rememberSaveable { mutableStateOf(-1) }
     var screenAnchor by rememberSaveable { mutableStateOf(-1) }
     var screenCount by rememberSaveable { mutableStateOf(7) }
-    // Practice and Insights are two views of the same durable practice data.
-    var practiceTab by rememberSaveable { mutableIntStateOf(0) }
+    // All three tabs share durable practice data. Insights is the Trends
+    // shortcut; Now and Qur’an remain under the Practice destination.
+    var practiceTab by rememberSaveable { mutableIntStateOf(PRACTICE_TAB_NOW) }
     var chooseFrom by rememberSaveable { mutableStateOf("picker") }
     var liveReturn by rememberSaveable { mutableStateOf("picker") }
     // Session record file name for the single-session report route.
@@ -1052,7 +1053,7 @@ fun App(
 
     val shellDestination = when (screen) {
         Screen.Picker -> AppDestination.Read
-        Screen.Progress -> if (practiceTab == 1) AppDestination.Insights else AppDestination.Practice
+        Screen.Progress -> if (practiceTab == PRACTICE_TAB_TRENDS) AppDestination.Insights else AppDestination.Practice
         Screen.Settings -> AppDestination.Settings
         else -> null
     }
@@ -1062,11 +1063,11 @@ fun App(
             when (destination) {
                 AppDestination.Read -> screenName = "picker"
                 AppDestination.Practice -> {
-                    practiceTab = 0
+                    practiceTab = PRACTICE_TAB_NOW
                     screenName = "progress"
                 }
                 AppDestination.Insights -> {
-                    practiceTab = 1
+                    practiceTab = PRACTICE_TAB_TRENDS
                     screenName = "progress"
                 }
                 AppDestination.Settings -> screenName = "settings"
@@ -1079,7 +1080,7 @@ fun App(
             onBack = { screenName = "picker" },
             onOpenData = { screenName = "data" },
             onOpenProgress = {
-                practiceTab = 0
+                practiceTab = PRACTICE_TAB_NOW
                 screenName = "progress"
             },
             onOpenLibrary = { screenName = "library" },
@@ -1151,7 +1152,7 @@ fun App(
             onOpenAyah = { surah, page, ayah -> goReader(surah, page, ayah) },
             onSettings = { screenName = "settings" },
             onProgress = {
-                practiceTab = 0
+                practiceTab = PRACTICE_TAB_NOW
                 screenName = "progress"
             },
             onRecite = { s, p, a -> goReader(s, p, a) },

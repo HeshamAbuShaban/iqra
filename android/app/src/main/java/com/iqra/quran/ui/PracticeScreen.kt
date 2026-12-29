@@ -108,6 +108,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Indices shared by the shell and the existing Now/Trends/Qur’an views. */
+internal const val PRACTICE_TAB_NOW = 0
+internal const val PRACTICE_TAB_TRENDS = 1
+internal const val PRACTICE_TAB_QURAN = 2
+
 /**
  * Everything you have practised, told as a practice history rather than a
  * diagnostics dump.
@@ -155,6 +160,8 @@ fun PracticeScreen(
     var manageFor by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pages = rememberMushafPages(ctx)
+    // A restored value must never select a nonexistent tab in SecondaryTabRow.
+    val selectedTab = tab.coerceIn(PRACTICE_TAB_NOW, PRACTICE_TAB_QURAN)
 
     // A collapsing medium app bar, which is Material's own pattern for a
     // screen whose title and one-line summary should give way to the content
@@ -170,7 +177,7 @@ fun PracticeScreen(
                 title = {
                     Column {
                         Text(
-                            stringResource(if (tab == 1) R.string.insights_title else R.string.practice_title),
+                            stringResource(if (selectedTab == PRACTICE_TAB_TRENDS) R.string.insights_title else R.string.practice_title),
                             fontSize = 21.sp,
                             color = c.ink,
                             fontWeight = FontWeight.SemiBold,
@@ -246,9 +253,9 @@ fun PracticeScreen(
                     // and a selected content colour, not three hand-cut pills
                     // in a rounded box. They sit outside the scrolling column
                     // so switching views never scrolls the control away.
-                    StudioTabs(tab, c, onTabChange)
+                    StudioTabs(selectedTab, c, onTabChange)
                     Crossfade(
-                        targetState = tab,
+                        targetState = selectedTab,
                         animationSpec = tween(180, easing = FastOutSlowInEasing),
                         label = "studio",
                     ) { view ->
@@ -258,7 +265,7 @@ fun PracticeScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             when (view) {
-                                0 -> {
+                                PRACTICE_TAB_NOW -> {
                                     item("start") { StartPracticeCard(c, onStart) }
                                     item("kpis") { StudioKpis(s, c) }
                                     item("plan") { RevisionPlanCard(s, data, pages, c, onOpen, onPractise) }
@@ -266,7 +273,7 @@ fun PracticeScreen(
                                         RecentSessionsCard(s, data, c, onOpenSession, onManage = { manageFor = it })
                                     }
                                 }
-                                1 -> {
+                                PRACTICE_TAB_TRENDS -> {
                                     item("chart") { StudioChart(s, c) }
                                     item("calendar") { PracticeCalendarCard(s, c) }
                                 }
