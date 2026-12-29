@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
@@ -86,7 +87,7 @@ AREA_GROUPS = [
     ("Scripts & CI", ("scripts/", ".github/"), "s6"),
     ("Root & reference", ("reference/",), "s7"),
 ]
-STATE_COLORS = {"CORRECT": "s3", "UNKNOWN": "s4", "SKIPPED": "other", "WRONG": "s8"}
+STATE_COLORS = {"CORRECT": "s3", "UNKNOWN": "unknown", "SKIPPED": "skipped", "WRONG": "s8"}
 
 
 def git(*args: str) -> str:
@@ -221,11 +222,12 @@ def collect_junit(junit_dir: Path, gradle_log: Path, rev: str):
         "tests": sum(c["tests"] for c in classes),
         "failures": sum(c["failures"] for c in classes),
         "skipped": sum(c["skipped"] for c in classes),
+        "passed": sum(c["tests"] - c["failures"] - c["skipped"] for c in classes),
         "time": round(sum(c["time"] for c in classes), 2),
         "wall": wall,
         "date": mtime_date(gradle_log),
         "source": "android/app/build/test-results/testDebugUnitTest/TEST-*.xml",
-        "window": f"origin/main {rev} · {mtime_date(gradle_log)}",
+        "window": f"HEAD {rev} · {mtime_date(gradle_log)}",
     }
 
 
@@ -305,6 +307,7 @@ def collect_dev409(dev_dir: Path, sim_log: Path):
         sessions.append({
             "id": stem,
             "label": f"Surah {p['surah']} · build {p['build']}",
+            "build": p["build"],
             "date": dt.strftime("%Y-%m-%d"),
             "axis": f"{MONTHS[dt.month - 1]} {dt.day:02d} {dt:%H:%M}",
             "phone": p["states"],
@@ -321,6 +324,7 @@ def collect_sim_harness(sim_log: Path):
     text = read_text(sim_log)
     parts = re.split(r"^=== (.*?) ===\s*$", text, flags=re.M)
     blocks = []
+    scenario_sets = []
     for i in range(1, len(parts), 2):
         name = parts[i].strip()
         if not name.startswith("check "):
@@ -329,8 +333,9 @@ def collect_sim_harness(sim_log: Path):
         lines = body.splitlines()
         ok = len([l for l in lines if re.match(r"^\s+ok\s", l)])
         fail = len([l for l in lines if re.match(r"^\s+(?:FAIL|fail|not ok|X)\s", l)])
-        scenarios = [l for l in lines if l and not l.startswith((" ", "\t"))
+        scenarios = [l.strip() for l in lines if l and not l.startswith((" ", "\t"))
                      and not l.startswith(("Picked up", "all hold"))]
+        scenario_sets.append(tuple(scenarios))
         blocks.append({
             "id": name.split(None, 1)[1],
             "mode": name.split(None, 1)[1],
@@ -341,7 +346,12 @@ def collect_sim_harness(sim_log: Path):
         })
     if not blocks:
         raise ValueError(f"{sim_log} has no '=== check ... ===' blocks")
-    return {"runs": blocks, "date": mtime_date(sim_log)}
+    return {
+        "runs": blocks,
+        "date": mtime_date(sim_log),
+        "scenarios": len(scenario_sets[0]),
+        "same_scenarios": len(set(scenario_sets)) == 1,
+    }
 
 
 # --------------------------------------------------------------------------
@@ -408,7 +418,7 @@ def collect_records(records_dir: Path):
 # --------------------------------------------------------------------------
 
 def collect_git(rev: str, snapshot_date: str):
-    raw = git("log", "--format=%H%x02%ct%x02%s").splitlines()
+    raw = git("log", rev, "--format=%H%x02%ct%x02%s").splitlines()
     commits = []
     for line in raw:
         if not line.strip():
@@ -435,7 +445,7 @@ def collect_git(rev: str, snapshot_date: str):
     first_d = local_dt(first["at"] * 1000).date()
     last_d = local_dt(last["at"] * 1000).date()
 
-    tracked = [f for f in git("ls-files").splitlines() if f]
+    tracked = [f for f in git("ls-tree", "-r", "--name-only", rev).splitlines() if f]
     area_stats = {label: {"label": label, "files": 0, "lines": 0, "tone": tone}
                   for label, _, tone in AREA_GROUPS}
     counted_files = 0
@@ -448,7 +458,7 @@ def collect_git(rev: str, snapshot_date: str):
                 label = cand
                 break
         blob = subprocess.run(
-            ["git", "show", f"HEAD:{rel}"], cwd=ROOT, check=True, capture_output=True
+            ["git", "show", f"{rev}:{rel}"], cwd=ROOT, check=True, capture_output=True
         ).stdout
         text = blob.decode("utf-8", errors="replace")
         lines = text.count("\n") + (1 if text and not text.endswith("\n") else 0)
@@ -508,9 +518,19 @@ def build_data(args) -> dict:
         running_words += w["words"]
         rec_cumulative_words.append(running_words)
 
+    acc_y_min = math.floor(min(min(s["phone_acc"], s["sim_acc"]) for s in sessions) * 100) / 100
+    acc_axis_label = f"{acc_y_min * 100:g}%"
+    phone_judged_by = [s["phone"]["CORRECT"] + s["phone"]["WRONG"] for s in sessions]
+    sim_judged_by = [s["sim"]["CORRECT"] + s["sim"]["WRONG"] for s in sessions]
+    gap_i = max(
+        range(len(sessions)),
+        key=lambda i: abs(phone_judged_by[i] - sim_judged_by[i]),
+    )
+    gap_s = sessions[gap_i]
+
     gate_src = "engine/replay/run_checks.py"
-    gate_win = f"origin/main {rev} · {gate['date']}"
-    junit_win = f"origin/main {rev} · {junit['date']}"
+    gate_win = f"HEAD {rev} · {gate['date']}"
+    junit_win = f"HEAD {rev} · {junit['date']}"
     dev_src = "dev409 session records pulled from the phone (s-*.json)"
     dev_win = f"{len(sessions)} sessions · {sessions[0]['date']} → {sessions[-1]['date']}"
     sim_src = "dev409 replay log (sim harness 'here')"
@@ -519,7 +539,12 @@ def build_data(args) -> dict:
     rec_win = f"{rec['first']} → {rec['last']} · build {rec['build']}"
 
     # ---- KPIs ----
-    gate_skip_note = "model unavailable" if gate["skipped"] and gate["skipped_all_gated"] else "see skipped checks"
+    if gate["skipped"] == 0:
+        gate_skip_text = "0 skipped"
+    elif gate["skipped_all_gated"]:
+        gate_skip_text = f"{gate['skipped']} skipped (model unavailable)"
+    else:
+        gate_skip_text = f"{gate['skipped']} skipped"
     kpis = [
         {
             "id": "gate_passed",
@@ -527,7 +552,7 @@ def build_data(args) -> dict:
             "value": gate["passed"],
             "format": "int",
             "unit": f"of {gate['total']}",
-            "line": f"{gate['skipped']} skipped ({gate_skip_note}) · {gate['failed']} failed · {gate['seconds']}s run",
+            "line": f"{gate_skip_text} · {gate['failed']} failed · {gate['seconds']}s run",
             "color": "s3",
             "source": gate_src,
             "window": gate_win,
@@ -535,13 +560,12 @@ def build_data(args) -> dict:
         {
             "id": "unit_tests",
             "label": "Unit tests passed",
-            "value": junit["tests"],
+            "value": junit["passed"],
             "format": "int",
-            "unit": "tests",
+            "unit": f"of {junit['tests']}",
             "line": (
-                f"{junit['n_classes']} classes · {junit['skipped']} skipped · "
-                f"{junit['time']:.2f} s summed test time"
-                + (f" · build {junit['wall']}" if junit["wall"] else "")
+                f"{junit['n_classes']} classes · {junit['failures']} failed · {junit['skipped']} skipped · "
+                f"{junit['time']:.2f} s JUnit time"
             ),
             "color": "s1",
             "source": "JUnit XML",
@@ -611,7 +635,7 @@ def build_data(args) -> dict:
         "subtitle": f"{gate['total']} checks · {gate['seconds']}s run",
         "segments": [
             {"label": "Passed", "value": gate["passed"], "color": "s3"},
-            {"label": "Skipped", "value": gate["skipped"], "color": "other"},
+            {"label": "Skipped", "value": gate["skipped"], "color": "skipped"},
             {"label": "Failed", "value": gate["failed"], "color": "s8"},
         ],
         "total": gate["total"],
@@ -622,7 +646,7 @@ def build_data(args) -> dict:
     gate_domains = {
         "id": "gate_domains",
         "type": "table",
-        "span": 4,
+        "span": 6,
         "title": "Gate checks by domain",
         "subtitle": "Every check in the run, grouped once",
         "columns": [
@@ -630,18 +654,19 @@ def build_data(args) -> dict:
             {"key": "checks", "label": "Checks", "type": "value", "format": "int"},
             {"key": "passed", "label": "Passed", "type": "value", "format": "int"},
             {"key": "skipped", "label": "Skipped", "type": "value", "format": "int"},
-            {"key": "rate", "label": "Share", "type": "share", "valueKey": "passed", "totalKey": "checks"},
+            {"key": "failed", "label": "Failed", "type": "value", "format": "int"},
+            {"key": "rate", "label": "Passed share", "type": "share", "valueKey": "passed", "totalKey": "checks"},
         ],
         "rows": gate["domains"],
         "defaultSort": {"key": "checks", "dir": "desc"},
-        "note": "Share = passed / all checks in the domain.",
+        "note": "Passed share = passed / all checks in the domain; skipped checks stay in the denominator.",
         "source": gate_src,
         "window": gate_win,
     }
     unit_classes = {
         "id": "unit_classes",
         "type": "table",
-        "span": 8,
+        "span": 6,
         "title": "Unit test classes",
         "subtitle": f"{junit['n_classes']} classes · {junit['tests']} tests · {junit['time']:.2f} s JUnit time",
         "columns": [
@@ -652,8 +677,7 @@ def build_data(args) -> dict:
         "rows": junit["classes"],
         "defaultSort": {"key": "tests", "dir": "desc"},
         "note": (
-            f"{junit['failures']} failed · {junit['skipped']} skipped across {junit['n_classes']} classes. "
-            + (f"Gradle build took {junit['wall']}." if junit["wall"] else "Per-class JUnit durations.")
+            f"Gradle build took {junit['wall']}." if junit["wall"] else "Per-class JUnit durations."
         ),
         "source": junit["source"],
         "window": junit_win,
@@ -661,7 +685,7 @@ def build_data(args) -> dict:
     gate_section = {
         "id": "gate",
         "title": "Gate & unit tests",
-        "subtitle": f"{gate['passed']} of {gate['total']} checks passed · {junit['tests']} unit tests in {junit['n_classes']} classes",
+        "subtitle": "Gate outcomes, skipped checks, domain breakdown and unit-test classes",
         "blocks": [gate_outcomes, skipped_block, gate_domains, unit_classes],
     }
 
@@ -679,13 +703,13 @@ def build_data(args) -> dict:
     phone_states = states_share(
         "phone_states", "Phone word states", f"{len(sessions)} phone sessions · all words",
         phone_tot, phone_words,
-        f"{fmt_int(phone_judged)} judged · {pct_str(phone_tot['CORRECT'], phone_judged, 2)} accuracy.",
+        f"{fmt_int(phone_judged)} judged · {pct_str(phone_tot['CORRECT'], phone_judged)} accuracy.",
         dev_src, dev_win,
     )
     sim_states = states_share(
         "sim_states", "Simulator replay word states", f"same {len(sessions)} sessions replayed locally",
         sim_tot, sim_words,
-        f"{fmt_int(sim_judged)} judged · {pct_str(sim_tot['CORRECT'], sim_judged, 2)} accuracy.",
+        f"{fmt_int(sim_judged)} judged · {pct_str(sim_tot['CORRECT'], sim_judged)} accuracy.",
         sim_src, sim_win,
     )
     accuracy_line = {
@@ -693,11 +717,11 @@ def build_data(args) -> dict:
         "type": "line",
         "span": 8,
         "title": "Judged-word accuracy per dev409 session",
-        "subtitle": "Phone record vs local replay in start order · axis starts at 94%",
+        "subtitle": f"Phone record vs local replay in start order · axis starts at {acc_axis_label}",
         "xs": [s["axis"] for s in sessions],
         "format": "pct",
         "height": 190,
-        "yMin": 0.94,
+        "yMin": acc_y_min,
         "yTicks": 6,
         "series": [
             {"key": "phone", "label": "Phone record", "color": "s1", "values": [s["phone_acc"] for s in sessions]},
@@ -720,7 +744,7 @@ def build_data(args) -> dict:
         "type": "table",
         "span": 12,
         "title": "dev409 sessions: phone vs simulator replay",
-        "subtitle": "Δ = phone − simulator (pp); raw counts hidden on narrow screens",
+        "subtitle": "Δ = phone − simulator (pp); narrow screens hide Date and raw counts",
         "columns": [
             {"key": "session", "label": "Session", "type": "label"},
             {"key": "phone_acc", "label": "Phone acc", "type": "value", "format": "pct"},
@@ -734,32 +758,44 @@ def build_data(args) -> dict:
         ],
         "rows": session_rows,
         "defaultSort": {"key": "date", "dir": "asc"},
+        "note": (
+            f"Δ compares two instruments over different judged sets ({fmt_int(phone_judged)} phone vs "
+            f"{fmt_int(sim_judged)} simulator words in total); largest judged-count gap "
+            f"{gap_s['date']}: {fmt_int(phone_judged_by[gap_i])} phone vs "
+            f"{fmt_int(sim_judged_by[gap_i])} simulator words."
+        ),
         "source": "dev409 s-*.json (phone) + sim harness 'here' (simulator)",
         "window": f"{len(sessions)} sessions · {sessions[0]['date']} → {sessions[-1]['date']}",
     }
+    modes_label = " / ".join(r["mode"] for r in harness["runs"])
+    same_scen_note = (
+        f"each mode runs the same {harness['scenarios']} scenarios" if harness["same_scenarios"]
+        else "modes run different scenario sets"
+    )
     sim_harness = {
         "id": "sim_harness",
         "type": "table",
         "span": 4,
-        "title": "Host self-checks",
-        "subtitle": f"Logged {harness['date']} · separate from the session replay",
+        "title": "Simulator harness checks",
+        "subtitle": f"Logged {harness['date']} · host-only, not the session replay",
         "columns": [
             {"key": "mode", "label": "Mode", "type": "label"},
             {"key": "scenarios", "label": "Scenarios", "type": "value", "format": "int"},
             {"key": "assertions", "label": "Assertions", "type": "value", "format": "int"},
+            {"key": "failed", "label": "Failed", "type": "value", "format": "int"},
         ],
         "rows": harness["runs"],
         "note": (
-            f"{total_harness_assertions} assertions across {len(harness['runs'])} modes; "
-            f"{harness_failed} failed" + ("; all hold." if harness_all_hold else ".")
+            f"{total_harness_assertions} assertion results across {len(harness['runs'])} modes "
+            f"({same_scen_note}); {harness_failed} failed" + ("; all hold." if harness_all_hold else ".")
         ),
-        "source": "sim harness log (check lite / full / default)",
+        "source": f"sim harness log ({modes_label})",
         "window": f"logged {harness['date']} · {len(harness['runs'])} modes",
     }
     recognition_section = {
         "id": "recognition",
         "title": "Recognition — phone vs simulator (dev409)",
-        "subtitle": f"{len(sessions)} phone sessions, {sessions[0]['date']} → {sessions[-1]['date']}. Judged accuracy = CORRECT / (CORRECT + WRONG); instruments are never averaged.",
+        "subtitle": f"{len(sessions)} phone sessions, {sessions[0]['date']} → {sessions[-1]['date']}. Judged accuracy = CORRECT / (CORRECT + WRONG); instruments stay separate.",
         "blocks": [phone_states, sim_states, accuracy_line, sim_harness, session_table],
     }
 
@@ -794,8 +830,8 @@ def build_data(args) -> dict:
             {"key": "week", "label": "Week of", "type": "label"},
             {"key": "judged_acc", "label": "Judged acc", "type": "value", "format": "pct"},
             {"key": "acc_delta", "label": "Δ vs prev (pp)", "type": "delta", "valueKey": "judged_acc", "prevKey": "prev_acc", "mode": "pp", "digits": 1},
-            {"key": "sessions", "label": "Records", "type": "value", "format": "int", "opt": True},
-            {"key": "words", "label": "Words", "type": "value", "format": "int", "opt": True},
+            {"key": "sessions", "label": "Records", "type": "value", "format": "int"},
+            {"key": "words", "label": "Words", "type": "value", "format": "int"},
             {"key": "correct", "label": "Correct", "type": "value", "format": "int", "opt": True},
             {"key": "unknown", "label": "Unknown", "type": "value", "format": "int", "opt": True},
             {"key": "skipped", "label": "Skipped", "type": "value", "format": "int", "opt": True},
@@ -803,13 +839,13 @@ def build_data(args) -> dict:
         ],
         "rows": rec_weekly_rows,
         "defaultSort": {"key": "week", "dir": "asc"},
-        "note": "Δ = change from previous week in percentage points; the first week has no prior value.",
+        "note": "Δ = change from previous week in percentage points; the first week has no prior value. Records and Words stay visible on narrow screens; state counts hide.",
         "source": rec_src, "window": rec_win,
     }
     records_section = {
         "id": "records",
         "title": f"Committed records (build {rec['build']})",
-        "subtitle": f"{rec['n']} records · older {rec['build']} baseline · {rec['first']} → {rec['last']}",
+        "subtitle": "Historical baseline by word state and week",
         "blocks": [rec_states, rec_weekly],
     }
 
@@ -833,8 +869,8 @@ def build_data(args) -> dict:
         ],
         "rows": code_rows, "total": code["total_lines"],
         "defaultSort": {"key": "lines", "dir": "desc"},
-        "note": "Lines include comments and blank lines; JSON data and binaries excluded. Types: .kt .kts .py .xml .js .mjs .ts .sh .gradle .md .yml .yaml .toml .properties .html .css.",
-        "source": f"git ls-files at origin/main {rev}", "window": f"snapshot {code['snapshot']}",
+        "note": "Lines include comments and blank lines; JSON data and binaries excluded. Types: " + " ".join(sorted(TEXT_EXT)) + ".",
+        "source": f"git ls-tree at HEAD {rev}", "window": f"snapshot {code['snapshot']}",
     }
     peak = max(code["weekly"])
     peak_i = code["weekly"].index(peak)
@@ -866,25 +902,36 @@ def build_data(args) -> dict:
             {"id": "cumulative", "label": "Cumulative", "series": [{"key": "commits", "label": "Commits", "color": "s1", "values": code["cumulative"]}]},
         ],
         "note": f"Peak: {peak} commits (week of {code['xs'][peak_i]})." + zero_note + " Zero weeks are measured 0, not missing.",
-        "source": f"git log origin/main {rev}", "window": f"{code['first']} → {code['last']} · {len(code['xs'])} weeks",
+        "source": f"git log at HEAD {rev}", "window": f"{code['first']} → {code['last']} · {len(code['xs'])} weeks",
     }
     codebase_section = {
         "id": "codebase",
         "title": "Codebase & activity",
-        "subtitle": f"{fmt_int(code['total_lines'])} tracked lines in {code['counted_files']} files · {code['commits']} commits over {code['days']} days",
+        "subtitle": "Tracked text by area and commit cadence",
         "blocks": [code_table, commits_line],
     }
 
     # ---- section: provenance & method ----
+    if gate["skipped"] == 0:
+        skip_rule = "No gate check was skipped in this run."
+    elif gate["skipped_all_gated"]:
+        skip_rule = f"All {gate['skipped']} skipped gate checks need the gated model and are not passes."
+    else:
+        skip_rule = f"{gate['skipped']} gate checks were skipped (not passes); see the skipped-check list for reasons."
+    has_384_phone = any(s["build"] == "#384" for s in sessions)
+    exclusion_rule = (
+        "Excluded: /tmp/opencode/emulator-pull (build #384 emulator aggregate with an incompatible folded schema)."
+        + (" The build #384 dev409 phone session above is a separate record and is included." if has_384_phone else "")
+    )
     method_scope = {
         "id": "method_scope", "type": "text", "span": 6, "title": "What was measured",
         "items": [
-            f"Gate: {gate_src} at {rev}, run {gate['date']} — {gate['passed']} passed / {gate['skipped']} skipped / {gate['failed']} failed of {gate['total']} in {gate['seconds']}s.",
-            f"Unit tests: android/gradlew testDebugUnitTest at {rev} — {junit['tests']} tests in {junit['n_classes']} classes, {junit['failures']} failed, {junit['skipped']} skipped; {junit['time']:.2f} s JUnit time, Gradle build {junit['wall'] or 'time not parsed'}.",
-            f"Recognition: {len(sessions)} phone sessions ({sessions[0]['date']} → {sessions[-1]['date']}) replayed locally; phone counts were cross-checked against the replay log's phone column.",
-            f"Host self-checks: {len(harness['runs'])} modes ({', '.join(r['mode'] for r in harness['runs'])}) logged {harness['date']}, {total_harness_assertions} assertions passed, {harness_failed} failed; separate from the replay.",
-            f"Committed records: {rec['n']} records under dashboard/records, all build {rec['build']}, {rec['first']} → {rec['last']}, {fmt_int(rec['words'])} words; a historical baseline, not current-build accuracy.",
-            f"Codebase: git log and git ls-files at {rev} — {code['commits']} commits ({code['first']} → {code['last']}), {code['counted_files']} tracked text files, {fmt_int(code['total_lines'])} lines.",
+            f"Gate: {gate_src} at {rev}, run {gate['date']}; outcomes and skipped-check reasons are in Gate & unit tests.",
+            f"Unit tests: android/gradlew testDebugUnitTest at {rev}; JUnit XML dated {junit['date']}; Gradle build {junit['wall'] or 'time not parsed'}.",
+            f"Recognition: {len(sessions)} dev409 phone records ({sessions[0]['date']} → {sessions[-1]['date']}) replayed locally; phone tallies were cross-checked against the replay log's phone column.",
+            f"Simulator harness: {len(harness['runs'])} modes ({', '.join(r['mode'] for r in harness['runs'])}) logged {harness['date']}; host-only checks, separate from the session replay.",
+            f"Committed records: {rec['n']} files under dashboard/records, all build {rec['build']} ({rec['first']} → {rec['last']}); a historical baseline, not current-build accuracy.",
+            f"Codebase: git log and git ls-tree at HEAD {rev}; committed tree only, untracked and working-tree edits excluded.",
         ],
     }
     method_rules = {
@@ -892,10 +939,10 @@ def build_data(args) -> dict:
         "items": [
             "Judged-word accuracy = CORRECT / (CORRECT + WRONG); UNKNOWN and SKIPPED stay outside the denominator and inside all-word shares.",
             "The phone and the simulator replay are separate instruments, shown side by side and never averaged.",
-            "Skipped gate checks require the gated model and are not passes.",
+            skip_rule,
             "A missing value renders as —, never 0; a zero-commit week is a measured 0.",
             "No previous comparable gate or unit-test run exists in this snapshot, so those KPIs carry no delta badge.",
-            "Excluded: older #384 emulator pull (incompatible folded aggregate schema).",
+            exclusion_rule,
         ],
     }
     method_section = {
@@ -912,7 +959,7 @@ def build_data(args) -> dict:
             "generatedAt": generated_at,
             "sourceRevision": rev,
             "window": f"gate & tests {gate['date']} · dev409 {sessions[0]['date']} → {sessions[-1]['date']} · committed records {rec['first']} → {rec['last']}",
-            "footer": "Snapshot only: measurement logs under /tmp/opencode are local evidence and are not committed. Re-run metrics/iqra/collect.py with the logs present to refresh.",
+            "footer": "Snapshot only: measurement logs under /tmp/opencode are local evidence and are not committed. Re-run metrics/iqra/collect.py with the logs present, then node metrics/kit/build.mjs metrics/iqra/data.json, to refresh.",
         },
         "kpis": kpis,
         "sections": [gate_section, recognition_section, records_section, codebase_section, method_section],
@@ -948,7 +995,7 @@ def main() -> int:
         print("facts:", json.dumps({
             "rev": f["rev"],
             "gate": {k: f["gate"][k] for k in ("total", "passed", "skipped", "failed", "seconds", "date")},
-            "junit": {k: f["junit"][k] for k in ("n_classes", "tests", "failures", "skipped", "time", "wall")},
+            "junit": {k: f["junit"][k] for k in ("n_classes", "tests", "passed", "failures", "skipped", "time", "wall")},
             "phone_tot": f["phone_tot"], "sim_tot": f["sim_tot"], "phone_words": f["phone_words"], "sim_words": f["sim_words"],
             "phone_acc": f["phone_acc"], "sim_acc": f["sim_acc"],
             "records": f["records_summary"], "code": f["code"],

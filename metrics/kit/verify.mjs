@@ -10,11 +10,11 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { validateData } from "./validate.mjs";
+import { validateData, COLORS } from "./validate.mjs";
 import { launchChrome, closeChrome, evaluate, waitFor, screenshot, findChrome, sleep } from "./cdp.mjs";
 
 const MARKER = "/*__DATA__*/";
-const TOKENS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "other"];
+const TOKENS = COLORS;
 const tokenColor = (t, fallback = "s1") => `var(--${TOKENS.includes(t) ? t : fallback})`;
 const LIGHT_BG = "rgb(246, 246, 244)";
 const DARK_BG = "rgb(14, 14, 13)";
@@ -259,16 +259,39 @@ function lineMode(spec, state) {
 }
 function tooltipRowsForIndex(spec, mode, i) {
   const f = spec.format || "int";
+  const dm = (f === "pct" || f === "pct0") ? "pp" : "pct";
   return mode.series.map((s) => {
     const v = s.values[i];
     let txt = fmt(v, f);
     const prev = i > 0 ? s.values[i - 1] : null;
     if (v != null && prev != null) {
-      const di = deltaInfo(v, prev, "pct", 1, f);
+      const di = deltaInfo(v, prev, dm, 1, f);
       if (di) txt += "  " + di.text;
     }
     return { label: s.label, value: txt };
   });
+}
+function expectedLive(title, rows) {
+  return title + ": " + rows.map((r) => r.label + " " + r.value).join(", ");
+}
+function parseRgb(s) {
+  const m = /rgba?\(([^)]+)\)/.exec(s || "");
+  if (!m) return null;
+  const parts = m[1].split(/[,\s/]+/).filter(Boolean).slice(0, 3).map(Number);
+  return parts.length === 3 && parts.every(Number.isFinite) ? parts : null;
+}
+function relLum(rgb) {
+  const f = (c) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+}
+function contrastRatio(a, b) {
+  const ra = parseRgb(a), rb = parseRgb(b);
+  if (!ra || !rb) return null;
+  const la = relLum(ra), lb = relLum(rb);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
 function parseArgs(argv) {
@@ -308,6 +331,10 @@ function SNAPSHOT_FN() {
     src: text(q('[data-role="provenance"]', card)),
     hasSpark: !!q(".spark svg", card),
     sparkD: qa(".spark path[data-spark]", card).map((p) => attr(p, "d")),
+    sparkA11y: (() => {
+      const svg = q(".spark svg", card);
+      return svg ? { tabindex: attr(svg, "tabindex"), role: attr(svg, "role"), aria: attr(svg, "aria-label") } : null;
+    })(),
   }));
   const blocks = qa("[data-block]").map((b) => {
     const base = {
@@ -329,6 +356,8 @@ function SNAPSHOT_FN() {
         sortable: th.classList.contains("sortable"),
         ariaSort: attr(th, "aria-sort"),
         arrow: text(q(".arrow", th)),
+        tabindex: attr(th, "tabindex"),
+        scope: attr(th, "scope"),
       }));
       base.rows = qa("tbody tr", tb).map((tr) => ({
         id: tr.dataset.rowId,
@@ -346,6 +375,7 @@ function SNAPSHOT_FN() {
         label: n.dataset.shareSeg,
         width: n.dataset.shareWidth,
         styleWidth: n.style.width,
+        bg: getComputedStyle(n).backgroundColor,
       }));
       base.rows = qa("[data-share-row]", b).map((r) => ({
         label: r.dataset.shareRow,
@@ -360,6 +390,7 @@ function SNAPSHOT_FN() {
       if (svg) {
         base.svgBox = attr(svg, "viewBox");
         base.svgRect = rect(svg);
+        base.svgA11y = { tabindex: attr(svg, "tabindex"), role: attr(svg, "role"), aria: attr(svg, "aria-label") };
         base.paths = qa("path[data-series]", svg).map((p) => ({ key: p.dataset.series, d: p.getAttribute("d"), stroke: p.style.stroke || attr(p, "stroke") }));
         base.hit = rect(q("rect.hit", svg));
         base.ticks = qa("text[data-axis-tick]", svg).map((n) => {
@@ -471,6 +502,10 @@ function checkKpis(data, snap, fail) {
     if (s.src !== esrc) fail(`${p}.src: DOM ${JSON.stringify(s.src)} != expected ${JSON.stringify(esrc)}`);
     if (s.hasSpark !== !!k.sparkline) fail(`${p}.spark: hasSpark=${s.hasSpark}, expected ${!!k.sparkline}`);
     if (k.sparkline) {
+      const a = s.sparkA11y || {};
+      if (a.tabindex !== "0" || a.role !== "img" || !a.aria || !a.aria.includes(k.label) || !/arrow keys/i.test(a.aria)) {
+        fail(`${p}.spark: interactive accessibility attributes missing (${JSON.stringify(a)})`);
+      }
       const nums = countNums(k.sparkline.values);
       if (s.sparkD.length !== 1) fail(`${p}.spark: expected 1 path, got ${s.sparkD.length}`);
       else {
@@ -514,6 +549,9 @@ function checkBlockStatic(data, spec, s, fail) {
       if (h.label !== elabel) fail(`${p}.${c.key}: header label ${JSON.stringify(h.label)} != ${JSON.stringify(elabel)}`);
       const esortable = c.type !== "spark" && c.label !== "";
       if (h.sortable !== esortable) fail(`${p}.${c.key}: sortable=${h.sortable}, expected ${esortable}`);
+      if (h.scope !== "col") fail(`${p}.${c.key}: scope ${JSON.stringify(h.scope)} != "col"`);
+      if (esortable && h.tabindex !== "0") fail(`${p}.${c.key}: sortable header is not keyboard-focusable (tabindex=${JSON.stringify(h.tabindex)})`);
+      if (!esortable && h.tabindex != null) fail(`${p}.${c.key}: non-sortable header has tabindex=${JSON.stringify(h.tabindex)}`);
       const ds = spec.defaultSort && spec.defaultSort.key === c.key ? spec.defaultSort.dir : null;
       const earia = ds ? (ds === "asc" ? "ascending" : "descending") : null;
       if ((h.ariaSort || null) !== earia) fail(`${p}.${c.key}: aria-sort ${JSON.stringify(h.ariaSort)} != ${JSON.stringify(earia)}`);
@@ -669,6 +707,10 @@ function checkLineMode(spec, mode, s, fail, p) {
     if (sl.key !== sr.key || sl.text !== sr.label) fail(`${p}: legend[${i}] got ${JSON.stringify(sl)}, expected ${sr.label}`);
   });
   if (!s.svgBox) { fail(`${p}: chart SVG missing`); return; }
+  const a = s.svgA11y || {};
+  if (a.tabindex !== "0" || a.role !== "img" || !a.aria || !a.aria.includes(spec.title) || !/arrow keys/i.test(a.aria)) {
+    fail(`${p}: chart interactive accessibility attributes missing (${JSON.stringify(a)})`);
+  }
   const [vw, vh] = s.svgBox.split(" ").slice(2).map(Number);
   const H = spec.height || 220;
   if (!Number.isFinite(vw) || !Number.isFinite(vh)) { fail(`${p}: bad viewBox ${s.svgBox}`); return; }
@@ -686,6 +728,28 @@ function checkLineMode(spec, mode, s, fail, p) {
   });
 }
 
+async function pressKey(client, key) {
+  const map = {
+    Enter: { code: "Enter", vk: 13, text: "\r" },
+    " ": { code: "Space", vk: 32, text: " " },
+    Tab: { code: "Tab", vk: 9 },
+    Escape: { code: "Escape", vk: 27 },
+    ArrowLeft: { code: "ArrowLeft", vk: 37 },
+    ArrowRight: { code: "ArrowRight", vk: 39 },
+    ArrowUp: { code: "ArrowUp", vk: 38 },
+    ArrowDown: { code: "ArrowDown", vk: 40 },
+    Home: { code: "Home", vk: 36 },
+    End: { code: "End", vk: 35 },
+  };
+  const m = map[key] || { code: key, vk: 0 };
+  const base = { key, code: m.code, windowsVirtualKeyCode: m.vk, nativeVirtualKeyCode: m.vk };
+  await client.send("Input.dispatchKeyEvent", { type: "keyDown", ...base, ...(m.text ? { text: m.text } : {}) });
+  await client.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+  await sleep(55);
+}
+async function liveText(client) {
+  return evaluate(client, `(() => { const n = document.getElementById('sr-status'); return n ? n.textContent : null; })()`);
+}
 async function scrollBlock(client, id) {
   await evaluate(client, `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(id)}); b.scrollIntoView({ block: 'center' }); return true; })()`);
   await sleep(60);
@@ -709,14 +773,18 @@ async function checkTableSorts(client, data, fail, stats) {
     for (const col of chosen) {
       const ci = cols.indexOf(col);
       const dir = state && state.ci === ci ? -state.dir : (typeof firstNonNull(spec, col) === "string" ? 1 : -1);
-      const clickJs = `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); const th = [...b.querySelectorAll('thead th')].find(x => x.dataset.col === ${JSON.stringify(col.key)}); th.click(); return true; })()`;
-      await evaluate(client, clickJs);
-      await sleep(30);
+      const focusJs = `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); const th = [...b.querySelectorAll('thead th')].find(x => x.dataset.col === ${JSON.stringify(col.key)}); if (!th) return null; th.focus(); return { active: document.activeElement === th, tabindex: th.getAttribute('tabindex') }; })()`;
+      const focused = await evaluate(client, focusJs);
+      if (!focused || !focused.active || focused.tabindex !== "0") {
+        fail(`table "${spec.id}" sort by "${col.key}": header is not keyboard focusable (${JSON.stringify(focused)})`);
+      }
+      const key = stats.sortClicks % 2 === 0 ? "Enter" : " ";
+      await pressKey(client, key);
       state = { ci, dir };
       const order = await blockOrder(client, spec.id);
       const expected = sortedRowIds(spec, col, dir);
       const dirName = dir > 0 ? "asc" : "desc";
-      if (!deepEqual(order.ids, expected)) fail(`table "${spec.id}" sort by "${col.key}" (${dirName}): got ${JSON.stringify(order.ids)}, expected ${JSON.stringify(expected)}`);
+      if (!deepEqual(order.ids, expected)) fail(`table "${spec.id}" sort by "${col.key}" (${dirName}) via ${JSON.stringify(key)}: got ${JSON.stringify(order.ids)}, expected ${JSON.stringify(expected)}`);
       const h = order.headers[ci] || {};
       const earia = dir > 0 ? "ascending" : "descending";
       if (h.ariaSort !== earia) fail(`table "${spec.id}" sort by "${col.key}": aria-sort ${JSON.stringify(h.ariaSort)} != ${JSON.stringify(earia)}`);
@@ -725,6 +793,8 @@ async function checkTableSorts(client, data, fail, stats) {
       order.headers.forEach((hh, i2) => {
         if (i2 !== ci && (hh.ariaSort || hh.arrow)) fail(`table "${spec.id}": header "${hh.col}" still shows a sort marker`);
       });
+      const stillFocused = await evaluate(client, `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); const th = [...b.querySelectorAll('thead th')].find(x => x.dataset.col === ${JSON.stringify(col.key)}); return document.activeElement === th; })()`);
+      if (!stillFocused) fail(`table "${spec.id}" sort by "${col.key}": focus was lost after keyboard sort`);
       stats.sortClicks++;
     }
   }
@@ -768,7 +838,20 @@ async function checkLineSpec(client, data, spec, fail, stats) {
       }
     } else {
       const modeId = spec.modes[mi].id;
-      await clickMode(client, spec.id, modeId);
+      if (stats.modeStaleChecks === 0) {
+        const opened = await evaluate(client, `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); const svg = b.querySelector('.chart svg'); if (!svg) return false; svg.focus(); return document.activeElement === svg; })()`);
+        if (opened) {
+          await pressKey(client, "Home");
+          const before = await tipState(client);
+          if (before.display !== "block") fail(`line "${spec.id}": keyboard tooltip did not open before mode switch`);
+          await clickMode(client, spec.id, modeId);
+          const after = await tipState(client);
+          if (after.display !== "none") fail(`line "${spec.id}": stale tooltip remained after mode switch`);
+          stats.modeStaleChecks++;
+        }
+      } else {
+        await clickMode(client, spec.id, modeId);
+      }
       const snap2 = await snapshot(client);
       const sb = snap2.blocks.find((x) => x.id === spec.id);
       if (!sb) { fail(`line "${spec.id}": block missing after mode click`); continue; }
@@ -792,7 +875,26 @@ async function checkLineSpec(client, data, spec, fail, stats) {
     for (const i of [...new Set(idxs)]) await checkLineHover(client, spec, mode, mi, i, fail, stats);
     stats.lineCharts++;
   }
-  if (spec.modes && spec.modes.length > 1) await clickMode(client, spec.id, spec.modes[0].id);
+  if (spec.modes && spec.modes.length > 1) {
+    await clickMode(client, spec.id, spec.modes[0].id);
+    for (const [idx, key] of [[1, "Enter"], [0, " "]]) {
+      const id = spec.modes[idx].id;
+      const focused = await evaluate(client, `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); const btn = [...b.querySelectorAll('[data-mode]')].find(x => x.dataset.mode === ${JSON.stringify(id)}); if (!btn) return null; btn.focus(); return { active: document.activeElement === btn }; })()`);
+      if (!focused || !focused.active) { fail(`line "${spec.id}": mode button "${id}" not keyboard focusable`); break; }
+      await pressKey(client, key);
+      const st = await evaluate(client, `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); const btn = [...b.querySelectorAll('[data-mode]')].find(x => x.dataset.mode === ${JSON.stringify(id)}); return { active: document.activeElement === btn, pressed: btn ? btn.getAttribute('aria-pressed') : null }; })()`);
+      if (st.pressed !== "true") fail(`line "${spec.id}": keyboard ${JSON.stringify(key)} did not activate mode "${id}"`);
+      if (!st.active) fail(`line "${spec.id}": focus lost from mode button "${id}" after keyboard activation`);
+      const snapK = await snapshot(client);
+      const sbK = snapK.blocks.find((x) => x.id === spec.id);
+      const modeK = spec.modes[idx];
+      if (sbK && !modeK.series.every((s) => s.values.every((v) => v == null))) {
+        checkLineMode(spec, modeK, sbK, fail, `line "${spec.id}" [${id}] keyboard`);
+        checkLineTicks(spec, modeK, sbK, fail, `line "${spec.id}" [${id}] keyboard`);
+      }
+      stats.modeKeys++;
+    }
+  }
 }
 
 async function checkSparkHovers(client, data, fail, stats) {
@@ -854,6 +956,206 @@ async function checkShareHovers(client, data, fail, stats) {
   }
 }
 
+async function checkFocusVisible(client, fail, stats) {
+  await evaluate(client, `(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); return true; })()`);
+  await pressKey(client, "Tab");
+  const info = await evaluate(client, `(() => { const a = document.activeElement; if (!a) return null; const cs = getComputedStyle(a); return { id: a.id, tag: a.tagName, outlineStyle: cs.outlineStyle, outlineWidth: parseFloat(cs.outlineWidth) || 0 }; })()`);
+  if (!info || info.id !== "theme") { fail(`keyboard focus: first Tab focused ${JSON.stringify(info)}, expected #theme`); return; }
+  if (info.outlineStyle === "none" || info.outlineWidth < 2) fail(`keyboard focus-visible ring missing on #theme (${JSON.stringify(info)})`);
+  stats.focusChecks++;
+  await evaluate(client, `(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); return true; })()`);
+}
+
+async function resolveTokens(client) {
+  return evaluate(client, `(() => {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;left:-9999px;top:-9999px;visibility:hidden';
+    document.body.appendChild(probe);
+    const read = (name) => { probe.style.color = 'var(' + name + ')'; return getComputedStyle(probe).color; };
+    const tokens = {};
+    for (const t of ${JSON.stringify(COLORS)}) tokens[t] = read('--' + t);
+    const extra = {};
+    for (const v of ['--ink', '--ink-2', '--muted', '--up', '--down', '--focus', '--card', '--page']) extra[v] = read(v);
+    const pageBg = getComputedStyle(document.body).backgroundColor;
+    const card = document.querySelector('.kpi, .c');
+    const cardBg = card ? getComputedStyle(card).backgroundColor : pageBg;
+    probe.remove();
+    return { tokens, extra, pageBg, cardBg };
+  })()`);
+}
+
+async function checkContrast(client, theme, fail, stats) {
+  const t = await resolveTokens(client);
+  const pairs = [];
+  for (const tok of COLORS) pairs.push([`token ${tok}`, t.tokens[tok], t.cardBg, 3.0]);
+  pairs.push(["--ink on page", t.extra["--ink"], t.pageBg, 4.5]);
+  pairs.push(["--ink-2 on card", t.extra["--ink-2"], t.cardBg, 4.5]);
+  pairs.push(["--muted on card", t.extra["--muted"], t.cardBg, 4.5]);
+  pairs.push(["--muted on page", t.extra["--muted"], t.pageBg, 4.5]);
+  pairs.push(["--up on card", t.extra["--up"], t.cardBg, 4.5]);
+  pairs.push(["--down on card", t.extra["--down"], t.cardBg, 4.5]);
+  pairs.push(["--focus on card", t.extra["--focus"], t.cardBg, 3.0]);
+  for (const [name, fg, bg, min] of pairs) {
+    const cr = contrastRatio(fg, bg);
+    if (cr == null) fail(`contrast [${theme}] ${name}: cannot parse colors ${JSON.stringify(fg)} on ${JSON.stringify(bg)}`);
+    else if (cr < min) fail(`contrast [${theme}] ${name}: ${cr.toFixed(2)}:1 on ${bg}, expected >= ${min}:1`);
+    stats.contrastChecks++;
+  }
+  if (t.tokens.unknown === t.tokens.skipped) fail(`semantic tokens [${theme}]: --unknown and --skipped resolve to the same color (${t.tokens.unknown})`);
+  return t;
+}
+
+async function checkShareColors(client, data, resolved, theme, fail, stats) {
+  const snap = await snapshot(client);
+  for (const spec of flattenBlocks(data).filter((b) => b.type === "share")) {
+    const total = spec.total != null ? spec.total : spec.segments.reduce((a, x) => a + x.value, 0);
+    if (!(total > 0)) continue;
+    const sb = snap.blocks.find((b) => b.id === spec.id);
+    if (!sb) continue;
+    spec.segments.forEach((seg, i) => {
+      const actual = sb.segments[i] && sb.segments[i].bg;
+      const tok = seg.color || "s1";
+      const expected = resolved.tokens[tok];
+      if (actual !== expected) fail(`share "${spec.id}" segment "${seg.label}" [${theme}]: rendered color ${JSON.stringify(actual)} != token ${tok} (${JSON.stringify(expected)})`);
+      stats.colorChecks++;
+    });
+  }
+}
+
+async function checkReducedMotion(client, fail, stats) {
+  await client.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await sleep(50);
+  const d = await evaluate(client, `(() => { const sels = ['#theme', 'nav.sections a', '.seg button', '.sharelist .srow']; const out = {}; for (const sel of sels) { const el = document.querySelector(sel); if (!el) continue; const cs = getComputedStyle(el); out[sel] = { transitionDuration: cs.transitionDuration, animationDuration: cs.animationDuration }; } return out; })()`);
+  for (const [sel, v] of Object.entries(d)) {
+    if (v.transitionDuration.split(",").some((x) => parseFloat(x) > 0)) fail(`reduced motion: ${sel} transitionDuration=${v.transitionDuration}, expected 0s`);
+    if (v.animationDuration.split(",").some((x) => parseFloat(x) > 0)) fail(`reduced motion: ${sel} animationDuration=${v.animationDuration}, expected 0s`);
+  }
+  await client.send("Emulation.setEmulatedMedia", { features: [] });
+  await sleep(30);
+  stats.reducedMotion++;
+}
+
+async function checkLineKeyboard(client, spec, fail, stats) {
+  const mode = spec.modes ? spec.modes[0] : spec;
+  const modeLabel = spec.modes ? ` [${spec.modes[0].id}]` : "";
+  const p = `line "${spec.id}"${modeLabel}`;
+  if (mode.series.every((s) => s.values.every((v) => v == null))) return;
+  await scrollBlock(client, spec.id);
+  const focused = await evaluate(client, `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); const svg = b.querySelector('.chart svg'); if (!svg) return null; svg.focus(); return { active: document.activeElement === svg, tabindex: svg.getAttribute('tabindex') }; })()`);
+  if (!focused || !focused.active || focused.tabindex !== "0") { fail(`${p}: chart SVG not keyboard focusable (${JSON.stringify(focused)})`); return; }
+  const xs = mode.xs || spec.xs;
+  const steps = [["Home", 0], ["ArrowRight", Math.min(1, xs.length - 1)], ["End", xs.length - 1], ["ArrowLeft", Math.max(0, xs.length - 2)]];
+  for (const [key, idx] of steps) {
+    await pressKey(client, key);
+    const tip = await tipState(client);
+    const rows = tooltipRowsForIndex(spec, mode, idx);
+    if (tip.display !== "block") { fail(`${p} key ${key}: tooltip did not open (display=${tip.display})`); continue; }
+    if (tip.title !== xs[idx]) fail(`${p} key ${key}: tooltip title ${JSON.stringify(tip.title)} != ${JSON.stringify(xs[idx])}`);
+    if (!deepEqual(tip.rows, rows)) fail(`${p} key ${key}: tooltip rows ${JSON.stringify(tip.rows)} != expected ${JSON.stringify(rows)}`);
+    const live = await liveText(client);
+    const elive = expectedLive(xs[idx], rows);
+    if (live !== elive) fail(`${p} key ${key}: live region ${JSON.stringify(live)} != expected ${JSON.stringify(elive)}`);
+    stats.chartKeys++;
+  }
+  await pressKey(client, "Escape");
+  const esc = await tipState(client);
+  if (esc.display !== "none") fail(`${p}: Escape did not hide keyboard tooltip`);
+  await evaluate(client, `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); const svg = b.querySelector('.chart svg'); if (svg) svg.blur(); return true; })()`);
+  await sleep(30);
+  stats.keyboardCharts++;
+}
+
+async function checkSparkKeyboard(client, k, fail, stats) {
+  const xs = k.sparkline.xs, vals = k.sparkline.values, n = xs.length;
+  const f = k.sparkFormat || k.format;
+  const p = `KPI "${k.id}" spark keyboard`;
+  await evaluate(client, `(() => { const c = [...document.querySelectorAll('[data-kpi]')].find(x => x.dataset.kpi === ${JSON.stringify(k.id)}); c.scrollIntoView({ block: 'center' }); return true; })()`);
+  await sleep(60);
+  const focused = await evaluate(client, `(() => { const c = [...document.querySelectorAll('[data-kpi]')].find(x => x.dataset.kpi === ${JSON.stringify(k.id)}); const svg = c.querySelector('.spark svg'); if (!svg) return null; svg.focus(); return { active: document.activeElement === svg, tabindex: svg.getAttribute('tabindex') }; })()`);
+  if (!focused || !focused.active || focused.tabindex !== "0") { fail(`${p}: sparkline SVG not keyboard focusable (${JSON.stringify(focused)})`); return; }
+  const steps = [["Home", 0], ["ArrowRight", Math.min(1, n - 1)], ["End", n - 1], ["ArrowLeft", Math.max(0, n - 2)]];
+  for (const [key, idx] of steps) {
+    await pressKey(client, key);
+    const tip = await tipState(client);
+    const title = `${k.label} · ${xs[idx]}`;
+    const rows = [{ label: "Value", value: fmt(vals[idx], f) }];
+    if (tip.display !== "block") { fail(`${p} key ${key}: tooltip did not open (display=${tip.display})`); continue; }
+    if (tip.title !== title) fail(`${p} key ${key}: title ${JSON.stringify(tip.title)} != ${JSON.stringify(title)}`);
+    if (!deepEqual(tip.rows, rows)) fail(`${p} key ${key}: rows ${JSON.stringify(tip.rows)} != expected ${JSON.stringify(rows)}`);
+    const live = await liveText(client);
+    const elive = expectedLive(title, rows);
+    if (live !== elive) fail(`${p} key ${key}: live region ${JSON.stringify(live)} != expected ${JSON.stringify(elive)}`);
+    stats.chartKeys++;
+  }
+  await pressKey(client, "Escape");
+  const esc = await tipState(client);
+  if (esc.display !== "none") fail(`${p}: Escape did not hide keyboard tooltip`);
+  await evaluate(client, `(() => { const c = [...document.querySelectorAll('[data-kpi]')].find(x => x.dataset.kpi === ${JSON.stringify(k.id)}); const svg = c.querySelector('.spark svg'); if (svg) svg.blur(); return true; })()`);
+  await sleep(30);
+  stats.keyboardSparklines++;
+}
+
+async function checkChartTouchPin(client, data, fail, stats) {
+  const spec = flattenBlocks(data).find((b) => b.type === "line" && (b.modes ? b.modes[0] : b).series.some((s) => s.values.some((v) => v != null)));
+  if (!spec) return;
+  const mode = spec.modes ? spec.modes[0] : spec;
+  const xs = mode.xs || spec.xs;
+  const valid = [];
+  for (let i = 0; i < xs.length; i++) if (mode.series.some((s) => s.values[i] != null)) valid.push(i);
+  if (!valid.length) return;
+  const idx = valid[Math.floor(valid.length / 2)];
+  const p = `line "${spec.id}" touch`;
+  await scrollBlock(client, spec.id);
+  await movePointer(client, 2, 2);
+  await client.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await sleep(60);
+  const geo = await evaluate(client, `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); const svg = b.querySelector('.chart svg'); if (!svg) return null; const r = svg.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height, box: svg.getAttribute('viewBox') }; })()`);
+  if (!geo) { fail(`${p}: no chart SVG for touch`); await client.send("Emulation.setTouchEmulationEnabled", { enabled: false }); return; }
+  const [vw, vh] = geo.box.split(" ").slice(2).map(Number);
+  const g = lineGeometry(spec, mode, vw, vh);
+  const cx = Math.round(geo.left + (geo.width / vw) * g.x(idx));
+  const cy = Math.round(geo.top + (geo.height / vh) * (g.m.t + g.ih / 2));
+  const tap = async (x, y) => {
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
+    await sleep(35);
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(80);
+  };
+  await tap(cx, cy);
+  const tip = await tipState(client);
+  const title = xs[idx];
+  const rows = tooltipRowsForIndex(spec, mode, idx);
+  if (tip.display !== "block") fail(`${p}: tap did not pin tooltip (display=${tip.display})`);
+  if (tip.title !== title) fail(`${p}: pinned title ${JSON.stringify(tip.title)} != ${JSON.stringify(title)}`);
+  if (!deepEqual(tip.rows, rows)) fail(`${p}: pinned rows ${JSON.stringify(tip.rows)} != expected ${JSON.stringify(rows)}`);
+  await client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2, button: "none" });
+  await sleep(60);
+  const still = await tipState(client);
+  if (still.display !== "block") fail(`${p}: pinned tooltip disappeared after pointer moved away (display=${still.display})`);
+  await tap(4, 4);
+  const after = await tipState(client);
+  if (after.display !== "none") fail(`${p}: outside tap did not dismiss pinned tooltip (display=${after.display})`);
+  await client.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await sleep(40);
+  stats.touchPins++;
+}
+
+async function checkColumnVisibility(client, data, mobile, fail, stats) {
+  for (const spec of flattenBlocks(data).filter((b) => b.type === "table")) {
+    if (!spec.columns.some((c) => c.opt)) continue;
+    const got = await evaluate(client, `(() => { const b = [...document.querySelectorAll('[data-block]')].find(x => x.dataset.block === ${JSON.stringify(spec.id)}); if (!b) return null; return [...b.querySelectorAll('thead th')].map((th) => ({ col: th.dataset.col, display: getComputedStyle(th).display })); })()`);
+    if (!got) { fail(`table "${spec.id}": missing for column visibility check`); continue; }
+    spec.columns.forEach((c, i) => {
+      const d = got[i] && got[i].display;
+      const where = mobile ? "390px" : "desktop";
+      if (c.opt && mobile && d !== "none") fail(`table "${spec.id}" column "${c.key}" is optional but visible at ${where} (display=${d})`);
+      if (c.opt && !mobile && d === "none") fail(`table "${spec.id}" column "${c.key}" is optional but hidden at ${where}`);
+      if (!c.opt && d === "none") fail(`table "${spec.id}" key column "${c.key}" is hidden at ${where}`);
+      stats.columnChecks++;
+    });
+  }
+}
+
 function checkNoOverflow(snap, fail, label) {
   const o = snap.overflow;
   if (o.doc > o.inner + 1 || o.body > o.inner + 1) fail(`${label}: horizontal overflow (doc=${o.doc}, body=${o.body}, viewport=${o.inner})`);
@@ -871,7 +1173,11 @@ function checkMobileSnap(snap, fail, label) {
 export async function runBrowserVerification(data, reportAbs, opts = {}) {
   const failures = [];
   const fail = (m) => failures.push(m);
-  const stats = { requests: 0, kpis: 0, blocks: 0, cells: 0, lineCharts: 0, tooltips: 0, sortClicks: 0, screenshots: [] };
+  const stats = {
+    requests: 0, kpis: 0, blocks: 0, cells: 0, lineCharts: 0, tooltips: 0, sortClicks: 0,
+    focusChecks: 0, contrastChecks: 0, colorChecks: 0, reducedMotion: 0, modeStaleChecks: 0, modeKeys: 0,
+    chartKeys: 0, keyboardCharts: 0, keyboardSparklines: 0, touchPins: 0, columnChecks: 0, screenshots: [],
+  };
   const chrome = findChrome(opts.chrome);
   if (!chrome) throw new Error("Chromium/Chrome not found; pass --chrome <path> or set CHROME_PATH");
   const browser = await launchChrome(chrome);
@@ -914,6 +1220,10 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
       checkBlockStatic(data, spec, sb, fail);
       if (spec.type === "table") stats.cells += spec.rows.length * spec.columns.length;
     });
+    await checkColumnVisibility(client, data, false, fail, stats);
+
+    await checkFocusVisible(client, fail, stats);
+    await checkReducedMotion(client, fail, stats);
 
     const themeState = () => evaluate(client, `(() => ({ attr: document.documentElement.getAttribute('data-theme'), btn: document.getElementById('theme').textContent, bg: getComputedStyle(document.body).backgroundColor }))()`);
     const clickTheme = async () => { await click(client, "document.getElementById('theme')"); return themeState(); };
@@ -921,8 +1231,12 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
     if (ts.attr != null || ts.btn !== "Theme: auto") fail(`initial theme: attr=${JSON.stringify(ts.attr)}, btn=${JSON.stringify(ts.btn)}`);
     ts = await clickTheme();
     if (ts.attr !== "light" || ts.btn !== "Theme: light" || ts.bg !== LIGHT_BG) fail(`theme light: ${JSON.stringify(ts)}, expected bg ${LIGHT_BG}`);
+    const tokensLight = await checkContrast(client, "light", fail, stats);
+    await checkShareColors(client, data, tokensLight, "light", fail, stats);
     ts = await clickTheme();
     if (ts.attr !== "dark" || ts.btn !== "Theme: dark" || ts.bg !== DARK_BG) fail(`theme dark: ${JSON.stringify(ts)}, expected bg ${DARK_BG}`);
+    const tokensDark = await checkContrast(client, "dark", fail, stats);
+    await checkShareColors(client, data, tokensDark, "dark", fail, stats);
     ts = await clickTheme();
     if (ts.attr != null || ts.btn !== "Theme: auto" || (ts.bg !== LIGHT_BG && ts.bg !== DARK_BG)) fail(`theme auto: ${JSON.stringify(ts)}`);
 
@@ -946,6 +1260,7 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
       ts = await clickTheme();
       if (ts.attr !== "light") fail(`theme light before mobile screenshot: ${JSON.stringify(ts)}`);
       await sleep(150);
+      await checkColumnVisibility(client, data, true, fail, stats);
       const snapM = await snapshot(client);
       checkMobileSnap(snapM, fail, "mobile screenshot");
       const p3 = join(opts.screenshots, "mobile-light.png");
@@ -957,6 +1272,7 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
     } else {
       await client.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await sleep(450);
+      await checkColumnVisibility(client, data, true, fail, stats);
       checkMobileSnap(await snapshot(client), fail, "mobile emulation");
       await client.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
       await sleep(400);
@@ -966,6 +1282,9 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
     for (const spec of specs) if (spec.type === "line") await checkLineSpec(client, data, spec, fail, stats);
     await checkSparkHovers(client, data, fail, stats);
     await checkShareHovers(client, data, fail, stats);
+    for (const spec of specs) if (spec.type === "line") await checkLineKeyboard(client, spec, fail, stats);
+    for (const k of data.kpis) if (k.sparkline) await checkSparkKeyboard(client, k, fail, stats);
+    await checkChartTouchPin(client, data, fail, stats);
 
     return { failures, stats, requests, pageErrors, consoleErrors };
   } finally {
@@ -1026,7 +1345,7 @@ async function main() {
       failures.push(...result.failures);
       const st = result.stats;
       console.log(`browser: loaded in headless Chromium (${st.requests} request${st.requests === 1 ? "" : "s"}, ${result.pageErrors.length} page errors)`);
-      console.log(`checks: ${st.kpis} KPIs, ${st.blocks} blocks, ${st.cells} table cells, ${st.lineCharts} chart modes, ${st.tooltips} tooltips, ${st.sortClicks} sort clicks, theme toggle exercised, mobile layout checked`);
+      console.log(`checks: ${st.kpis} KPIs, ${st.blocks} blocks, ${st.cells} table cells, ${st.lineCharts} chart modes, ${st.tooltips} hover tooltips, ${st.sortClicks} keyboard sorts, ${st.chartKeys} keyboard chart steps, ${st.touchPins} touch pin, ${st.contrastChecks} contrast pairs, ${st.focusChecks} focus ring, ${st.columnChecks} column visibility checks, reduced motion checked, theme toggle exercised, mobile layout checked`);
       for (const s of st.screenshots) console.log(`screenshot: ${s.path} (${s.width}x${s.height})`);
     }
   }
