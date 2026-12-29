@@ -1052,7 +1052,7 @@ fun App(
 
     val shellDestination = when (screen) {
         Screen.Picker -> AppDestination.Read
-        Screen.Progress -> if (practiceTab == 0) AppDestination.Practice else AppDestination.Insights
+        Screen.Progress -> if (practiceTab == 1) AppDestination.Insights else AppDestination.Practice
         Screen.Settings -> AppDestination.Settings
         else -> null
     }
@@ -1151,7 +1151,7 @@ fun App(
             onOpenAyah = { surah, page, ayah -> goReader(surah, page, ayah) },
             onSettings = { screenName = "settings" },
             onProgress = {
-                practiceTab = 1
+                practiceTab = 0
                 screenName = "progress"
             },
             onRecite = { s, p, a -> goReader(s, p, a) },

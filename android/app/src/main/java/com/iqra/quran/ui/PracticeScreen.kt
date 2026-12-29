@@ -170,7 +170,7 @@ fun PracticeScreen(
                 title = {
                     Column {
                         Text(
-                            stringResource(if (tab == 0) R.string.practice_title else R.string.insights_title),
+                            stringResource(if (tab == 1) R.string.insights_title else R.string.practice_title),
                             fontSize = 21.sp,
                             color = c.ink,
                             fontWeight = FontWeight.SemiBold,
