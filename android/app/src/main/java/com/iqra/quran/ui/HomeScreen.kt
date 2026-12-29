@@ -45,8 +45,6 @@ import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Headphones
-import androidx.compose.material.icons.outlined.ShowChart
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
