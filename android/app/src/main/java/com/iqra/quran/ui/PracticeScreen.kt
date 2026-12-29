@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -139,6 +142,9 @@ fun PracticeScreen(
     onOpen: (Int, Int) -> Unit,
     onPractise: (surah: Int, from: Int, count: Int) -> Unit,
     onOpenSession: (String) -> Unit,
+    onStart: () -> Unit,
+    tab: Int,
+    onTabChange: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
     val c = LocalIqraColors.current
@@ -157,13 +163,14 @@ fun PracticeScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         containerColor = c.ground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             MediumTopAppBar(
                 title = {
                     Column {
                         Text(
-                            stringResource(R.string.practice_title),
+                            stringResource(if (tab == 0) R.string.practice_title else R.string.insights_title),
                             fontSize = 21.sp,
                             color = c.ink,
                             fontWeight = FontWeight.SemiBold,
@@ -205,7 +212,7 @@ fun PracticeScreen(
                 CircularProgressIndicator(color = c.accent)
             }
 
-            summary.isEmpty -> EmptyPractice(c)
+            summary.isEmpty -> EmptyPractice(c, onStart)
 
             else -> {
                 val s = summary
@@ -234,13 +241,12 @@ fun PracticeScreen(
                 // above two thousand pixels of history. The segments are the
                 // three questions the data answers: how am I doing, when have
                 // I practised, and which parts of the Qur'an have I touched.
-                var tab by rememberSaveable { mutableIntStateOf(0) }
                 Column(Modifier.fillMaxSize().padding(pad)) {
                     // The tabs are Material's secondary tab row: an indicator
                     // and a selected content colour, not three hand-cut pills
                     // in a rounded box. They sit outside the scrolling column
                     // so switching views never scrolls the control away.
-                    StudioTabs(tab, c) { tab = it }
+                    StudioTabs(tab, c, onTabChange)
                     Crossfade(
                         targetState = tab,
                         animationSpec = tween(180, easing = FastOutSlowInEasing),
@@ -253,6 +259,7 @@ fun PracticeScreen(
                         ) {
                             when (view) {
                                 0 -> {
+                                    item("start") { StartPracticeCard(c, onStart) }
                                     item("kpis") { StudioKpis(s, c) }
                                     item("plan") { RevisionPlanCard(s, data, pages, c, onOpen, onPractise) }
                                     if (s.recent.isNotEmpty()) item("recent") {
@@ -364,7 +371,37 @@ private fun rememberMushafPages(ctx: android.content.Context): List<MushafPage>?
 }
 
 @Composable
-private fun EmptyPractice(c: IqraColors) {
+private fun StartPracticeCard(c: IqraColors, onStart: () -> Unit) {
+    Panel(c) {
+        Text(
+            stringResource(R.string.home_test_title),
+            fontSize = 15.sp,
+            color = c.ink,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.home_test_blurb),
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = c.inkMuted,
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = onStart,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = c.accent,
+                contentColor = c.ground,
+            ),
+        ) {
+            Text(stringResource(R.string.practice_start))
+        }
+    }
+}
+
+@Composable
+private fun EmptyPractice(c: IqraColors, onStart: () -> Unit) {
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         Column(
             Modifier.padding(36.dp),
@@ -389,6 +426,16 @@ private fun EmptyPractice(c: IqraColors) {
                 fontSize = 13.sp, lineHeight = 19.sp, color = c.inkMuted,
                 textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(18.dp))
+            Button(
+                onClick = onStart,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = c.accent,
+                    contentColor = c.ground,
+                ),
+            ) {
+                Text(stringResource(R.string.practice_start))
+            }
         }
     }
 }

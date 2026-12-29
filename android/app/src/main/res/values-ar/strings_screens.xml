@@ -73,6 +73,9 @@
 
     <!-- ===== سجل التدريب ===== -->
     <string name="practice_title">سجل التدريب</string>
+    <string name="nav_practice">التدريب</string>
+    <string name="insights_title">الرؤى</string>
+    <string name="practice_start">ابدأ تسميعاً</string>
     <string name="practice_header_sub">%1$s جلسة · %2$s كلمة محسومة</string>
     <string name="practice_footnote">تحسب الدقة الكلمات التي حكم عليها المحرك. الكلمات التي لم يسمعها تُعرض على حدة.</string>
     <string name="practice_empty_title">لا تدريب بعد</string>

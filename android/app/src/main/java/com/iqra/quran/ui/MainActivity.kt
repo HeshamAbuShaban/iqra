@@ -977,6 +977,10 @@ fun App(
     var screenPage by rememberSaveable { mutableStateOf(-1) }
     var screenAnchor by rememberSaveable { mutableStateOf(-1) }
     var screenCount by rememberSaveable { mutableStateOf(7) }
+    // Practice and Insights are two views of the same durable practice data.
+    var practiceTab by rememberSaveable { mutableIntStateOf(0) }
+    var chooseFrom by rememberSaveable { mutableStateOf("picker") }
+    var liveReturn by rememberSaveable { mutableStateOf("picker") }
     // Session record file name for the single-session report route.
     var screenReport by rememberSaveable { mutableStateOf("") }
     // Where the report was opened from, so its back button returns there. It
@@ -1030,8 +1034,9 @@ fun App(
             }
             "live" -> {
                 if (vm.recording.value) vm.stopRecite("live exit")
-                screenName = "picker"
+                screenName = liveReturn
             }
+            "choose" -> screenName = chooseFrom
             "report" -> screenName = reportFrom
             "observer" -> screenName = "report"
             "library" -> screenName = "settings"
@@ -1045,12 +1050,38 @@ fun App(
         }
     }
 
+    val shellDestination = when (screen) {
+        Screen.Picker -> AppDestination.Read
+        Screen.Progress -> if (practiceTab == 0) AppDestination.Practice else AppDestination.Insights
+        Screen.Settings -> AppDestination.Settings
+        else -> null
+    }
+    AppShell(
+        destination = shellDestination,
+        onNavigate = { destination ->
+            when (destination) {
+                AppDestination.Read -> screenName = "picker"
+                AppDestination.Practice -> {
+                    practiceTab = 0
+                    screenName = "progress"
+                }
+                AppDestination.Insights -> {
+                    practiceTab = 1
+                    screenName = "progress"
+                }
+                AppDestination.Settings -> screenName = "settings"
+            }
+        },
+    ) {
     when (screen) {
         Screen.Data -> DataSetupScreen { screenName = "picker" }
         Screen.Settings -> SettingsScreen(
             onBack = { screenName = "picker" },
             onOpenData = { screenName = "data" },
-            onOpenProgress = { screenName = "progress" },
+            onOpenProgress = {
+                practiceTab = 0
+                screenName = "progress"
+            },
             onOpenLibrary = { screenName = "library" },
             onOpenDiag = { screenName = "diag" },
         )
@@ -1074,10 +1105,22 @@ fun App(
                 onOpen = { s, p -> goReader(s, p, null) },
                 onPractise = { s, from, count ->
                     screenSurah = s; screenPage = from; screenCount = count
+                    liveReturn = "progress"
+                    reportFrom = "progress"
                     screenName = "live"
                 },
-                onOpenSession = { name -> screenReport = name; reportFrom = "progress"; screenName = "report" },
-            ) { reportFrom = "progress"; screenName = "picker" }
+                onOpenSession = { name ->
+                    screenReport = name
+                    reportFrom = "progress"
+                    screenName = "report"
+                },
+                onStart = {
+                    chooseFrom = "progress"
+                    screenName = "choose"
+                },
+                tab = practiceTab,
+                onTabChange = { practiceTab = it },
+            ) { screenName = "picker" }
         }
         is Screen.Choose -> data?.let { d ->
             ChooseScreen(
@@ -1085,9 +1128,11 @@ fun App(
                 lastRead = lastRead,
                 onBegin = { s, a, n ->
                     screenSurah = s; screenPage = a; screenCount = n
+                    liveReturn = chooseFrom
+                    reportFrom = chooseFrom
                     screenName = "live"
                 },
-                onBack = { screenName = "picker" },
+                onBack = { screenName = chooseFrom },
             )
         }
         is Screen.Report -> data?.let { d ->
@@ -1105,12 +1150,18 @@ fun App(
             onOpen = { surah, page -> goReader(surah, page, null) },
             onOpenAyah = { surah, page, ayah -> goReader(surah, page, ayah) },
             onSettings = { screenName = "settings" },
-            onProgress = { screenName = "progress" },
+            onProgress = {
+                practiceTab = 1
+                screenName = "progress"
+            },
             onRecite = { s, p, a -> goReader(s, p, a) },
             onListen = { s, p -> goReader(s, p, null) },
             // Opens the door, not the session. Choosing what to train on is a
             // question this card should not answer on the reader's behalf.
-            onTest = { _, _ -> screenName = "choose" },
+            onTest = { _, _ ->
+                chooseFrom = "picker"
+                screenName = "choose"
+            },
             onResume = {
                 // goReader carries the page; resumeLastRead would jump the
                 // engine first and the reader entry would jump again - two
@@ -1135,7 +1186,7 @@ fun App(
                         ?: d.surahInfo(screen.surah)?.startPage ?: 1
                     onRequestMic { vm.startRecite(pg, screen.surah to screen.startAyah) }
                 },
-                onExit = { screenName = "picker" },
+                onExit = { screenName = liveReturn },
                 onOpenEngine = { screenName = "console" },
                 onOpenSetup = { screenName = "data" },
                 // Finishing a session goes straight to its report. `stopRecite`
@@ -1145,11 +1196,13 @@ fun App(
                 onFinished = {
                     val name = PracticeLog.latestRecordName(appCtx)
                     if (name != null) {
-                        // Opened from a session that just ended, so back goes
-                        // home - returning "live" would re-enter a dead screen.
-                        screenReport = name; reportFrom = "picker"; screenName = "report"
+                        // Returning to Live would re-enter a dead screen. The
+                        // report goes back to the task that started it instead.
+                        screenReport = name
+                        reportFrom = liveReturn
+                        screenName = "report"
                     }
-                    else screenName = "progress"
+                    else screenName = liveReturn
                 },
             )
         }
@@ -1192,6 +1245,7 @@ fun App(
                 )
             }
         }
+    }
     }
 }
 

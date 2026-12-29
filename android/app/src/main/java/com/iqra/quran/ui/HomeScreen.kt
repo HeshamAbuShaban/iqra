@@ -170,26 +170,8 @@ fun HomeScreen(
                     )
                 }
             }
-            // Three doors, not five. Data files and the engine check are
-            // Settings concerns - they each already had a labelled row there -
-            // and a header of unlabeled icons was reading as clutter rather
-            // than navigation.
-            IconButton(onClick = onProgress) {
-                Icon(
-                    Icons.Outlined.ShowChart,
-                    stringResource(R.string.home_cd_practice),
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            IconButton(onClick = onSettings) {
-                Icon(
-                    Icons.Outlined.Tune,
-                    stringResource(R.string.home_cd_settings),
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            // The labelled shell owns Progress and Settings. Keeping a second
+            // unlabelled navigation there would create two competing menus.
         }
 
         NoVoiceYet(onChoose = onSettings)
