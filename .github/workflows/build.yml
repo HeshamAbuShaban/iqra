@@ -108,15 +108,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: |
-          set +e
-          ./gradlew assembleDebug --no-daemon 2>&1 | tee "$RUNNER_TEMP/apk.log"
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            grep -E '^e: |error: ' "$RUNNER_TEMP/apk.log" | head -40 | sed 's/^/::error title=apk-log::/' || true
-            exit "$status"
-          fi
-          exit 0
+        run: ./gradlew assembleDebug --no-daemon
 
       # The APK must carry the number the workflow names it by. If checkout
       # ever goes shallow again, CI says so here instead of shipping an APK
@@ -125,16 +117,11 @@ jobs:
         run: |
           AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
           APK=android/app/build/outputs/apk/debug/app-debug.apk
-          echo "::error title=apk-identity::start APK=$APK AAPT2=$AAPT2"
-          if ! BADGING=$("$AAPT2" dump badging "$APK" 2>&1); then
-            echo "::error title=apk-identity::aapt2_failed:${BADGING:0:500}"
-            exit 1
-          fi
+          BADGING=$("$AAPT2" dump badging "$APK")
           APK_CODE=$(echo "$BADGING" | grep -oP "versionCode='\K[0-9]+")
           APK_NAME=$(echo "$BADGING" | grep -oP "versionName='\K[^']+")
           BUILD=$(git rev-list --count HEAD)
           VERSION=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
-          echo "::error title=apk-identity::APK_CODE=$APK_CODE BUILD=$BUILD APK_NAME=$APK_NAME VERSION=$VERSION"
           [ "$APK_CODE" = "$BUILD" ] || { echo "versionCode $APK_CODE != commit count $BUILD (shallow clone?)"; exit 1; }
           [ "$APK_NAME" = "$VERSION" ] || { echo "versionName $APK_NAME != gradle $VERSION"; exit 1; }
           echo "APK identity: $APK_NAME build #$APK_CODE"
