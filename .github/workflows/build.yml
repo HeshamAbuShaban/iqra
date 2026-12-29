@@ -108,7 +108,12 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          if ./gradlew assembleDebug --no-daemon 2>&1 | tee "$RUNNER_TEMP/apk.log"; then
+            exit 0
+          fi
+          grep -E '^e: |error: |FAILURE:|What went wrong|Execution failed|Caused by:' "$RUNNER_TEMP/apk.log" | head -80 | sed 's/^/::error title=apk::/' || true
+          exit 1
 
       # The APK must carry the number the workflow names it by. If checkout
       # ever goes shallow again, CI says so here instead of shipping an APK
