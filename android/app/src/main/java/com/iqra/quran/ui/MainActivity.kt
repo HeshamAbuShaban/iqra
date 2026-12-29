@@ -2380,7 +2380,7 @@ fun ReaderScreen(
                         Spacer(Modifier.width(6.dp))
                         IconButton(
                             onClick = { vm.cancelRepeat() },
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(Icons.Filled.Close, "Cancel repeat", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
                         }
@@ -2901,7 +2901,10 @@ fun Mushaf_firstPage(pages: List<MushafPage>, surah: Int): Int =
     com.iqra.quran.data.Mushaf.firstPageOfSurah(pages, surah)
 
 private object PageImageCache {
-    private const val MAX = 4
+    // Four full-page ARGB bitmaps are about 27 MB at the shipped 1024x1656
+    // resolution. Six keeps the current page and its immediate neighbours
+    // warm during an ordinary turn without retaining the whole mushaf.
+    private const val MAX = 6
     private val map = LinkedHashMap<Int, ImageBitmap>(MAX, 0.75f, true)
 
     @Synchronized
@@ -3295,6 +3298,77 @@ private fun pageOrphanInk(image: ImageBitmap, rows: List<RectF>): List<RectF> {
     return out
 }
 
+/** Page-only word/box join. No verdict or audio state belongs in this map. */
+private typealias AyahWordsAndMasks = Map<String, Pair<List<MushafWord>, List<WordMask?>>>
+
+/**
+ * Build the geometry of one printed page on an IO dispatcher.
+ *
+ * The DB and layout are independent inputs, but their pairing is deterministic:
+ * tokens and ornaments come from the layout, bodies and marks from the DB. Keep
+ * that work out of `draws`, which is rebuilt whenever a verdict arrives.
+ */
+private fun buildWordsAndMasks(
+    allWords: List<MushafWord>,
+    lineGroups: Map<String, List<RectF>>,
+): AyahWordsAndMasks {
+    val slotsByAyah = allWords.groupBy { "${it.surah}:${it.verse}" }
+        .mapValues { (_, ws) -> pageSlots(ws.sortedBy { it.wordInVerse }.map { it.text }) }
+    val byAyah = LinkedHashMap<String, MutableList<Pair<Int, RectF>>>()
+    val orderedKeys = lineGroups.keys.mapNotNull { k ->
+        val pp = k.split(":")
+        if (pp.size != 3) return@mapNotNull null
+        val surah = pp[0].toIntOrNull() ?: return@mapNotNull null
+        val ayah = pp[1].toIntOrNull() ?: return@mapNotNull null
+        val line = pp[2].toIntOrNull() ?: return@mapNotNull null
+        Triple(surah, ayah, line) to k
+    }.sortedWith(compareBy({ it.first.first }, { it.first.second }, { it.first.third }))
+    for ((_, gk) in orderedKeys) {
+        val ak = gk.substringBeforeLast(":")
+        val line = gk.substringAfterLast(":").toInt()
+        byAyah.getOrPut(ak) { mutableListOf() }
+            .addAll((lineGroups[gk] ?: emptyList()).map { line to it })
+    }
+    val wordsByAyah = allWords.groupBy { "${it.surah}:${it.verse}" }
+        .mapValues { (_, ws) -> ws.sortedBy { it.wordInVerse } }
+    return buildMap {
+        for ((ak, rectsAll) in byAyah) {
+            val words = wordsByAyah[ak] ?: continue
+            // One box per printed token, zipped against the layout's own token
+            // list. A count mismatch leaves this ayah unboxed rather than
+            // guessing and erasing the wrong word in hide mode.
+            val masks = pairAyahBoxes(rectsAll, slotsByAyah[ak] ?: emptyList(), words.size)
+                ?: continue
+            put(ak, words to masks)
+        }
+    }
+}
+
+/** Attach only the orphan ink near each word; never hide a revealed word. */
+private fun buildOrphansByWord(
+    hide: Boolean,
+    orphanInk: List<RectF>,
+    wordsAndMasksByAyah: AyahWordsAndMasks,
+): Map<String, List<RectF>> {
+    if (!hide || orphanInk.isEmpty()) return emptyMap()
+    return buildMap {
+        for ((ak, pair) in wordsAndMasksByAyah) {
+            val (words, masks) = pair
+            for (i in words.indices) {
+                val wm = masks[i] ?: continue
+                val b = wm.body
+                val near = orphanInk.filter { o ->
+                    !(o.left > b.right + ORPHAN_NEAR_PX || o.right < b.left - ORPHAN_NEAR_PX ||
+                        o.top > b.bottom + ORPHAN_NEAR_PX || o.bottom < b.top - ORPHAN_NEAR_PX)
+                }
+                if (near.isNotEmpty()) {
+                    put("${words[i].surah}:${words[i].verse}:${words[i].wordInVerse}", near)
+                }
+            }
+        }
+    }
+}
+
 private data class WordStyle(
     val fg: Color,
     val bg: Color,
@@ -3604,7 +3678,7 @@ fun ReferencePlayerBar(
     val shownPos = scrub?.toInt() ?: posMs
     Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPrev, enabled = !loading, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onPrev, enabled = !loading, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.SkipPrevious, "Previous surah", tint = MaterialTheme.colorScheme.onSurface)
             }
             if (loading) {
@@ -3614,7 +3688,7 @@ fun ReferencePlayerBar(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             } else {
-                IconButton(onClick = onPlayPause, modifier = Modifier.size(38.dp)) {
+                IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
                     Icon(
                         if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                         if (paused) "Resume" else "Pause",
@@ -3622,7 +3696,7 @@ fun ReferencePlayerBar(
                     )
                 }
             }
-            IconButton(onClick = onNext, enabled = !loading, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onNext, enabled = !loading, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.SkipNext, "Next surah", tint = MaterialTheme.colorScheme.onSurface)
             }
             Text(
@@ -3725,10 +3799,18 @@ fun MushafPageView(
 ) {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val lineGroups = remember(page.page) {
-        GlyphCoords.ensure(ctx)
-        GlyphCoords.lineGroups(page.page)
+    // Database file IO and SQLite queries belong on IO, never in composition.
+    // A failed load is an empty geometry result: the printed page remains
+    // readable and hide mode must not guess at word positions.
+    val lineGroupsState by produceState<Map<String, List<RectF>>?>(initialValue = null, page.page) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                GlyphCoords.ensure(ctx)
+                GlyphCoords.lineGroups(page.page)
+            }.getOrElse { emptyMap<String, List<RectF>>() }
+        }
     }
+    val lineGroups = lineGroupsState ?: emptyMap()
     var loadFailed by remember(page.page) { mutableStateOf(false) }
     val bmpState by produceState<ImageBitmap?>(initialValue = PageImageCache.get(page.page), page.page) {
         if (value == null && !loadFailed) {
@@ -3774,81 +3856,46 @@ fun MushafPageView(
     }
 
     val allWords = remember(page.page) { page.lines.flatMap { it.words ?: emptyList() } }
-    // Printed tokens per ayah, from the layout text. Keyed on the page alone:
-    // the token list only changes when the page does, so it must not be rebuilt
-    // on every status tick like `draws` below.
-    val slotsByAyah = remember(page.page, allWords) {
-        allWords.groupBy { "${it.surah}:${it.verse}" }
-            .mapValues { (_, ws) -> pageSlots(ws.sortedBy { it.wordInVerse }.map { it.text }) }
-    }
     val cs = MaterialTheme.colorScheme
     // Colour a masked word has to be filled with, sampled from the page itself
     // so it is right for all 604 pages and both themes.
     val paper = remember(page.page, bmp, night, cs.background) {
         pagePaper(bmp, cs.background, night, ctx)
     }
-    // The ink no glyph row describes, per page: the last of the specks a
-    // hidden word showed. Computed only in hide mode, and only once a page.
-    val orphanInk = remember(page.page, hide, bmp) {
-        if (hide) pageOrphanInk(bmp, lineGroups.values.flatten()) else emptyList()
-    }
-    // Page-only geometry, cached per page: the ayah→boxes join and the
-    // word→box pairing are functions of the page's own data (DB rects, layout
-    // tokens, word list) and of no verdict. They used to sit inside the
-    // verdict-keyed `draws` remember, so live recitation re-paired every box
-    // on the page and re-grouped every word list several times a second -
-    // the hide-mode lag the user felt.
-    val wordsAndMasksByAyah = remember(page.page, allWords, lineGroups, slotsByAyah) {
-        val byAyah = LinkedHashMap<String, MutableList<Pair<Int, RectF>>>()
-        val orderedKeys = lineGroups.keys.mapNotNull { k ->
-            val pp = k.split(":")
-            if (pp.size != 3) null
-            else Triple(pp[0].toInt(), pp[1].toInt(), pp[2].toInt()) to k
-        }.sortedWith(compareBy({ it.first.first }, { it.first.second }, { it.first.third }))
-        for ((_, gk) in orderedKeys) {
-            val ak = gk.substringBeforeLast(":")
-            val line = gk.substringAfterLast(":").toIntOrNull() ?: 0
-            byAyah.getOrPut(ak) { mutableListOf() }
-                .addAll((lineGroups[gk] ?: emptyList()).map { line to it })
+
+    // Page-only geometry is deterministic and verdict-independent. Build it on
+    // IO once per page, rather than re-pairing every box on each engine tick.
+    val wordsAndMasksState by produceState<AyahWordsAndMasks?>(initialValue = null, lineGroupsState, allWords) {
+        value = withContext(Dispatchers.IO) {
+            val groups = lineGroupsState
+            if (groups == null) emptyMap()
+            else runCatching { buildWordsAndMasks(allWords, groups) }
+                .getOrElse { emptyMap<String, Pair<List<MushafWord>, List<WordMask?>>>() }
         }
-        val wordsByAyah = allWords.groupBy { "${it.surah}:${it.verse}" }
-            .mapValues { (_, ws) -> ws.sortedBy { it.wordInVerse } }
-        buildMap {
-            for ((ak, rectsAll) in byAyah) {
-                val words = wordsByAyah[ak] ?: continue
-                // One box per printed token, zipped against the layout's own
-                // token list: the roundel, the ۞ and the ۩ are then excluded
-                // because the layout says they are not words, never because
-                // they looked small. Returns exactly words.size rects, or null
-                // when the counts cannot be reconciled - see pairAyahBoxes.
-                val masks = pairAyahBoxes(rectsAll, slotsByAyah[ak] ?: emptyList(), words.size)
-                    ?: continue
-                put(ak, words to masks)
+    }
+    val wordsAndMasksByAyah = wordsAndMasksState ?: emptyMap()
+
+    // Orphan ink is the most expensive hide-mode analysis: it walks the full
+    // page bitmap. Keep it off the UI thread and recompute only when the page,
+    // bitmap, hide setting, or glyph geometry actually changes.
+    val orphanInk by produceState<List<RectF>>(emptyList(), page.page, hide, bmp, lineGroupsState) {
+        value = withContext(Dispatchers.IO) {
+            val bitmap = bmp
+            val groups = lineGroupsState
+            if (hide && bitmap != null && groups != null) {
+                runCatching { pageOrphanInk(bitmap, groups.values.flatten()) }
+                    .getOrElse { emptyList<RectF>() }
+            } else {
+                emptyList()
             }
         }
     }
-    // Each word's own orphan ink, chosen once per page by the very near-test
-    // maskRectOf applies. maskRectOf used to scan the page-wide orphan list
-    // for every word on every verdict tick; the per-word list is a handful of
-    // rects. The revealed-word guard still runs LIVE against the current
-    // revealed set inside maskRectOf, so the output is byte-identical.
-    val orphansByWord = remember(page.page, hide, orphanInk, wordsAndMasksByAyah) {
-        if (!hide || orphanInk.isEmpty()) emptyMap()
-        else buildMap {
-            for ((ak, pair) in wordsAndMasksByAyah) {
-                val (words, masks) = pair
-                for (i in words.indices) {
-                    val wm = masks[i] ?: continue
-                    val b = wm.body
-                    val near = orphanInk.filter { o ->
-                        !(o.left > b.right + ORPHAN_NEAR_PX || o.right < b.left - ORPHAN_NEAR_PX ||
-                            o.top > b.bottom + ORPHAN_NEAR_PX || o.bottom < b.top - ORPHAN_NEAR_PX)
-                    }
-                    if (near.isNotEmpty()) {
-                        put("${words[i].surah}:${words[i].verse}:${words[i].wordInVerse}", near)
-                    }
-                }
-            }
+    val orphansByWord by produceState<Map<String, List<RectF>>>(
+        emptyMap(), page.page, hide, orphanInk, wordsAndMasksState,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { buildOrphansByWord(hide, orphanInk, wordsAndMasksState ?: emptyMap()) }
+                .getOrElse { emptyMap<String, List<RectF>>() }
         }
     }
     val draws = remember(

@@ -1720,6 +1720,17 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Start a stream and establish its audio origin in the same operation.
+     * A failed start must not rebase the witness clock: there is no new stream
+     * whose timestamps could be interpreted against the old one.
+     */
+    private fun startStreamAndMark(): Boolean {
+        val started = ear.startStream()
+        if (started) streamBegins()
+        return started
+    }
+
+    /**
      * Give the recogniser a new stream. What the old one had not decoded stays, and
      * everything else is in the log.
      *
@@ -1758,8 +1769,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
                 _decoderState.value = "failed"
                 _engineHint.value = EngineHint.DECODER_STOPPED
             }
-            if (!ear.startStream()) diag("the stream did not start again")
-            streamBegins()
+            if (!startStreamAndMark()) diag("the stream did not start again")
         }
         unanswered = 0
     }
@@ -3325,8 +3335,7 @@ private fun computeWindow(): List<Int> {
             // second read of the preference. A replacement recogniser carries the
             // same contract, so the lock and verdict code need no model-specific branch.
             val textReady = PhonemeMapper.use(ear.text) { app.assets.open(it) }
-            val ok = textReady && ear.ensure(app) && ear.startStream()
-            streamBegins()
+            val ok = textReady && ear.ensure(app) && startStreamAndMark()
             if (ok && !sessionEngineReady(sessionModelId, ear.id, ear.hasStream())) {
                 diag("engine identity or stream changed during start: record=$sessionModelId ear=${ear.id}")
                 return EngineHint.START_FAILED

@@ -386,6 +386,7 @@ fun HomeTabRow(
                         role = Role.Tab,
                         onClick = { onSelect(t) },
                     )
+                    .heightIn(min = 48.dp)
                     // The selected tab is a raised tab, not an underlined text:
                     // on the paper ground a 2dp line was the only difference
                     // between three otherwise identical words.
@@ -410,7 +411,7 @@ fun HomeTabRow(
         // to the Surahs tab, where it changes something.
         if (selected == HomeTab.Surahs) {
             Box(
-                Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onViewChange),
+                Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onViewChange),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -452,6 +453,9 @@ fun SurahIndex(
     // from ayah 1 of a surah whose page 50 you were on would be a different
     // exercise from the one the card is offering.
     val mushafPages = vm.mushaf.collectAsStateWithLifecycle().value
+    val resumeCtx = LocalContext.current
+    val resumeTick by ReaderPrefs.tick.collectAsStateWithLifecycle()
+    val resume by rememberHomeResume(resumeCtx, resumeTick)
     fun anchorOn(surah: Int, page: Int): Int =
         mushafPages?.getOrNull(page - 1)?.lines
             ?.flatMap { it.words ?: emptyList() }
@@ -476,8 +480,14 @@ fun SurahIndex(
                         )
                     }
 
-                    item { ResumeDoorsRow(vm, surahs, continueInfo, onOpen, onRecite, onListen) }
-                    item { RecentMiniCard(surahs, onOpenLog = onProgress) }
+                    item {
+                        ResumeDoorsRow(
+                            vm, surahs, continueInfo, onOpen, onRecite, onListen,
+                            recent = resume.recent,
+                            lastListen = resume.lastListen,
+                        )
+                    }
+                    item { RecentMiniCard(surahs, resume.recent.take(2), onOpenLog = onProgress) }
                     if (meccan.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.home_section_meccan), meccan.size, false) }
                         items(meccan, key = { it.number }) { SurahRow(it, lastRead, onOpen) }
@@ -505,8 +515,14 @@ fun SurahIndex(
                         )
                     }
 
-                    item { ResumeDoorsRow(vm, surahs, continueInfo, onOpen, onRecite, onListen) }
-                    item { RecentMiniCard(surahs, onOpenLog = onProgress) }
+                    item {
+                        ResumeDoorsRow(
+                            vm, surahs, continueInfo, onOpen, onRecite, onListen,
+                            recent = resume.recent,
+                            lastListen = resume.lastListen,
+                        )
+                    }
+                    item { RecentMiniCard(surahs, resume.recent.take(2), onOpenLog = onProgress) }
                     items(gridRows, key = { it.first().number }) { row ->
                         Row(
                             Modifier.fillMaxWidth(),
@@ -531,14 +547,31 @@ fun SurahIndex(
  * act is named, the place is named, nothing else. A door with nothing behind
  * it dims rather than disappears, so the row holds its shape.
  */
-/** The last few sessions, read off the main thread. Empty until they are. */
+/**
+ * The small amount of Home's resume state, loaded once per preference/session
+ * change. The resume row and the recent-session card used to each parse the
+ * session directory; they now share this snapshot. Both reads are IO work,
+ * including the playback preference, and a failed read leaves the previous
+ * usable snapshot in place rather than crashing Home.
+ */
+private data class HomeResumeSnapshot(
+    val recent: List<PracticeLog.Record> = emptyList(),
+    val lastListen: Int = 0,
+)
+
 @Composable
-private fun rememberLatest(ctx: android.content.Context, tick: Int): List<PracticeLog.Record> {
-    var latest by remember { mutableStateOf(emptyList<PracticeLog.Record>()) }
+private fun rememberHomeResume(ctx: android.content.Context, tick: Int): HomeResumeSnapshot {
+    var snapshot by remember { mutableStateOf(HomeResumeSnapshot()) }
     LaunchedEffect(ctx, tick) {
-        latest = withContext(Dispatchers.IO) { PracticeLog.latest(ctx, 5) }
+        val previous = snapshot
+        snapshot = withContext(Dispatchers.IO) {
+            HomeResumeSnapshot(
+                recent = runCatching { PracticeLog.latest(ctx, 5) }.getOrElse { previous.recent },
+                lastListen = runCatching { AudioPrefs.lastPlayedSurah(ctx) }.getOrElse { previous.lastListen },
+            )
+        }
     }
-    return latest
+    return snapshot
 }
 
 @Composable
@@ -549,13 +582,11 @@ private fun ResumeDoorsRow(
     onOpen: (Int, Int) -> Unit,
     onRecite: (Int, Int, Int) -> Unit,
     onListen: (Int, Int) -> Unit,
+    recent: List<PracticeLog.Record>,
+    lastListen: Int,
 ) {
-    val ctx = LocalContext.current
-    val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
     val c = LocalIqraColors.current
-    val lastRecite = rememberLatest(ctx, tick)
-        .firstOrNull { it.safePosition != null }?.safePosition
-    val lastListen = remember(tick) { AudioPrefs.lastPlayedSurah(ctx) }
+    val lastRecite = recent.firstOrNull { it.safePosition != null }?.safePosition
     val reciteInfo = lastRecite?.let { (sn, ay) ->
         surahs.firstOrNull { it.number == sn }?.let { info ->
             Triple(info, ay, vm.pageOfVerse(sn, ay) ?: info.startPage)
@@ -666,12 +697,10 @@ private fun DoorTile(
 @Composable
 private fun RecentMiniCard(
     surahs: List<com.iqra.quran.data.SurahInfo>,
+    recent: List<PracticeLog.Record>,
     onOpenLog: () -> Unit,
 ) {
-    val ctx = LocalContext.current
-    val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
     val c = LocalIqraColors.current
-    val recent = rememberLatest(ctx, tick).take(2)
     if (recent.isEmpty()) return
     val lang = uiLanguage(LocalConfiguration.current)
     Column(Modifier.fillMaxWidth()) {

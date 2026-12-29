@@ -70,7 +70,7 @@ internal fun NoVoiceYet(onChoose: () -> Unit, modifier: Modifier = Modifier) {
         else stringResource(R.string.home_voice_coming, megabytes(coming.bytes), megabytes(coming.of)),
         fontSize = 13.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.fillMaxWidth().clickable(onClick = onChoose).padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth().clickable(onClick = onChoose).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }
 
