@@ -977,9 +977,8 @@ fun App(
     var screenPage by rememberSaveable { mutableStateOf(-1) }
     var screenAnchor by rememberSaveable { mutableStateOf(-1) }
     var screenCount by rememberSaveable { mutableStateOf(7) }
-    // All three tabs share durable practice data. Insights is the Trends
-    // shortcut; Now and Qur’an remain under the Practice destination.
-    var practiceTab by rememberSaveable { mutableIntStateOf(PRACTICE_TAB_NOW) }
+    // Keep the task that opened a chooser or live session so Back returns to
+    // that task instead of unexpectedly discarding it.
     var chooseFrom by rememberSaveable { mutableStateOf("picker") }
     var liveReturn by rememberSaveable { mutableStateOf("picker") }
     // Session record file name for the single-session report route.
@@ -1051,38 +1050,12 @@ fun App(
         }
     }
 
-    val shellDestination = when (screen) {
-        Screen.Picker -> AppDestination.Read
-        Screen.Progress -> if (practiceTab == PRACTICE_TAB_TRENDS) AppDestination.Insights else AppDestination.Practice
-        Screen.Settings -> AppDestination.Settings
-        else -> null
-    }
-    AppShell(
-        destination = shellDestination,
-        onNavigate = { destination ->
-            when (destination) {
-                AppDestination.Read -> screenName = "picker"
-                AppDestination.Practice -> {
-                    practiceTab = PRACTICE_TAB_NOW
-                    screenName = "progress"
-                }
-                AppDestination.Insights -> {
-                    practiceTab = PRACTICE_TAB_TRENDS
-                    screenName = "progress"
-                }
-                AppDestination.Settings -> screenName = "settings"
-            }
-        },
-    ) {
     when (screen) {
         Screen.Data -> DataSetupScreen { screenName = "picker" }
         Screen.Settings -> SettingsScreen(
             onBack = { screenName = "picker" },
             onOpenData = { screenName = "data" },
-            onOpenProgress = {
-                practiceTab = PRACTICE_TAB_NOW
-                screenName = "progress"
-            },
+            onOpenProgress = { screenName = "progress" },
             onOpenLibrary = { screenName = "library" },
             onOpenDiag = { screenName = "diag" },
         )
@@ -1119,9 +1092,7 @@ fun App(
                     chooseFrom = "progress"
                     screenName = "choose"
                 },
-                tab = practiceTab,
-                onTabChange = { practiceTab = it },
-            ) { screenName = "picker" }
+            ) { reportFrom = "progress"; screenName = "picker" }
         }
         is Screen.Choose -> data?.let { d ->
             ChooseScreen(
@@ -1151,10 +1122,7 @@ fun App(
             onOpen = { surah, page -> goReader(surah, page, null) },
             onOpenAyah = { surah, page, ayah -> goReader(surah, page, ayah) },
             onSettings = { screenName = "settings" },
-            onProgress = {
-                practiceTab = PRACTICE_TAB_NOW
-                screenName = "progress"
-            },
+            onProgress = { screenName = "progress" },
             onRecite = { s, p, a -> goReader(s, p, a) },
             onListen = { s, p -> goReader(s, p, null) },
             // Opens the door, not the session. Choosing what to train on is a
@@ -1246,7 +1214,6 @@ fun App(
                 )
             }
         }
-    }
     }
 }
 

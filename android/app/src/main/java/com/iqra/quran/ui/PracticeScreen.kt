@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -108,11 +107,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Indices shared by the shell and the existing Now/Trends/Qur’an views. */
-internal const val PRACTICE_TAB_NOW = 0
-internal const val PRACTICE_TAB_TRENDS = 1
-internal const val PRACTICE_TAB_QURAN = 2
-
 /**
  * Everything you have practised, told as a practice history rather than a
  * diagnostics dump.
@@ -148,8 +142,6 @@ fun PracticeScreen(
     onPractise: (surah: Int, from: Int, count: Int) -> Unit,
     onOpenSession: (String) -> Unit,
     onStart: () -> Unit,
-    tab: Int,
-    onTabChange: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
     val c = LocalIqraColors.current
@@ -160,8 +152,6 @@ fun PracticeScreen(
     var manageFor by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pages = rememberMushafPages(ctx)
-    // A restored value must never select a nonexistent tab in SecondaryTabRow.
-    val selectedTab = tab.coerceIn(PRACTICE_TAB_NOW, PRACTICE_TAB_QURAN)
 
     // A collapsing medium app bar, which is Material's own pattern for a
     // screen whose title and one-line summary should give way to the content
@@ -170,14 +160,13 @@ fun PracticeScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         containerColor = c.ground,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             MediumTopAppBar(
                 title = {
                     Column {
                         Text(
-                            stringResource(if (selectedTab == PRACTICE_TAB_TRENDS) R.string.insights_title else R.string.practice_title),
+                            stringResource(R.string.practice_title),
                             fontSize = 21.sp,
                             color = c.ink,
                             fontWeight = FontWeight.SemiBold,
@@ -248,14 +237,15 @@ fun PracticeScreen(
                 // above two thousand pixels of history. The segments are the
                 // three questions the data answers: how am I doing, when have
                 // I practised, and which parts of the Qur'an have I touched.
+                var tab by rememberSaveable { mutableIntStateOf(0) }
                 Column(Modifier.fillMaxSize().padding(pad)) {
                     // The tabs are Material's secondary tab row: an indicator
                     // and a selected content colour, not three hand-cut pills
                     // in a rounded box. They sit outside the scrolling column
                     // so switching views never scrolls the control away.
-                    StudioTabs(selectedTab, c, onTabChange)
+                    StudioTabs(tab, c) { tab = it }
                     Crossfade(
-                        targetState = selectedTab,
+                        targetState = tab,
                         animationSpec = tween(180, easing = FastOutSlowInEasing),
                         label = "studio",
                     ) { view ->
@@ -265,15 +255,14 @@ fun PracticeScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             when (view) {
-                                PRACTICE_TAB_NOW -> {
-                                    item("start") { StartPracticeCard(c, onStart) }
+                                0 -> {
                                     item("kpis") { StudioKpis(s, c) }
                                     item("plan") { RevisionPlanCard(s, data, pages, c, onOpen, onPractise) }
                                     if (s.recent.isNotEmpty()) item("recent") {
                                         RecentSessionsCard(s, data, c, onOpenSession, onManage = { manageFor = it })
                                     }
                                 }
-                                PRACTICE_TAB_TRENDS -> {
+                                1 -> {
                                     item("chart") { StudioChart(s, c) }
                                     item("calendar") { PracticeCalendarCard(s, c) }
                                 }
@@ -372,39 +361,9 @@ private fun rememberSummary(ctx: android.content.Context, data: QuranData, tick:
 private fun rememberMushafPages(ctx: android.content.Context): List<MushafPage>? {
     var pages: List<MushafPage>? by remember { mutableStateOf(null) }
     LaunchedEffect(ctx) {
-        pages = Mushaf.load(ctx)
+        pages = withContext(Dispatchers.IO) { Mushaf.load(ctx) }
     }
     return pages
-}
-
-@Composable
-private fun StartPracticeCard(c: IqraColors, onStart: () -> Unit) {
-    Panel(c) {
-        Text(
-            stringResource(R.string.home_test_title),
-            fontSize = 15.sp,
-            color = c.ink,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.home_test_blurb),
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            color = c.inkMuted,
-        )
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = onStart,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = c.accent,
-                contentColor = c.ground,
-            ),
-        ) {
-            Text(stringResource(R.string.practice_start))
-        }
-    }
 }
 
 @Composable
