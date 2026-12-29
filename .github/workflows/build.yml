@@ -127,6 +127,7 @@ jobs:
           APK_NAME=$(echo "$BADGING" | grep -oP "versionName='\K[^']+")
           BUILD=$(git rev-list --count HEAD)
           VERSION=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          echo "::error title=apk-identity::APK_CODE=$APK_CODE BUILD=$BUILD APK_NAME=$APK_NAME VERSION=$VERSION"
           [ "$APK_CODE" = "$BUILD" ] || { echo "versionCode $APK_CODE != commit count $BUILD (shallow clone?)"; exit 1; }
           [ "$APK_NAME" = "$VERSION" ] || { echo "versionName $APK_NAME != gradle $VERSION"; exit 1; }
           echo "APK identity: $APK_NAME build #$APK_CODE"
