@@ -114,7 +114,7 @@
             {
               "label": "Skipped",
               "value": 8,
-              "color": "s4"
+              "color": "skipped"
             },
             {
               "label": "Failed",
@@ -263,8 +263,8 @@
           "id": "dense_chart",
           "type": "line",
           "span": 12,
-          "title": "Dense weekly series",
-          "subtitle": "Sixteen weekly points with one null gap (x labels must thin out, not collide)",
+          "title": "Dense weekly rate series",
+          "subtitle": "Sixteen weekly points with one null gap (x labels thin out, not collide; axis starts at 94%)",
           "xs": [
             "2025-09-22",
             "2025-09-29",
@@ -283,30 +283,32 @@
             "2025-12-29",
             "2026-01-05"
           ],
-          "format": "int",
+          "format": "pct",
           "height": 180,
+          "yMin": 0.94,
+          "yTicks": 4,
           "series": [
             {
               "key": "weekly",
               "label": "Weekly",
               "color": "s1",
               "values": [
-                4,
-                6,
-                5,
-                9,
-                8,
+                0.952,
+                0.961,
+                0.957,
+                0.968,
+                0.964,
                 null,
-                11,
-                13,
-                12,
-                10,
-                14,
-                15,
-                13,
-                16,
-                18,
-                17
+                0.972,
+                0.975,
+                0.973,
+                0.971,
+                0.977,
+                0.979,
+                0.976,
+                0.981,
+                0.983,
+                0.98
               ]
             }
           ],
@@ -319,7 +321,7 @@
           "type": "table",
           "span": 12,
           "title": "Per build",
-          "subtitle": "Sorted by words by default; click headers to re-sort",
+          "subtitle": "Sorted by words by default; activate headers to re-sort",
           "total": 1000,
           "columns": [
             {
@@ -369,7 +371,8 @@
               "key": "note",
               "label": "Note",
               "type": "text",
-              "wrap": true
+              "wrap": true,
+              "opt": true
             },
             {
               "key": "trend",

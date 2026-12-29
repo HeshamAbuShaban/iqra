@@ -118,6 +118,14 @@ test("validator accepts yMin/yTicks and opt columns", () => {
   assert.deepEqual(validateData(d), []);
 });
 
+test("validator accepts semantic tokens unknown and skipped", () => {
+  const d = clone(fixture);
+  d.kpis[0].color = "unknown";
+  d.sections[0].blocks[0].segments[1].color = "skipped";
+  d.sections[0].blocks[6].rows[0].tone = "unknown";
+  assert.deepEqual(validateData(d), []);
+});
+
 // ---------------------------------------------------------------- stats.mjs
 const approx = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `expected ${a} ≈ ${b}`);
 test("stats: sum / mean / median / quantile ignore nulls and return null when empty", () => {
@@ -346,6 +354,30 @@ runFault("x-axis tick labels overlap",
 runFault("theme toggle broken",
   (h) => h.replace('themeBtn.textContent = "Theme: " + t;', 'themeBtn.textContent = "Theme";'),
   /theme light/);
+runFault("semantic tokens collapsed to one color",
+  (h) => h.replace("--unknown: var(--s4); --skipped: var(--other);", "--unknown: var(--other); --skipped: var(--other);"),
+  /semantic tokens \[light\]: --unknown and --skipped/);
+runFault("muted text contrast regression",
+  (h) => h.replace("--page: #f6f6f4; --card: #ffffff; --ink: #111110; --ink-2: #4f4e4a; --muted: #6d6b64;", "--page: #f6f6f4; --card: #ffffff; --ink: #111110; --ink-2: #4f4e4a; --muted: #999999;"),
+  /contrast \[light\] --muted on (card|page)/);
+runFault("keyboard focus ring removed",
+  (h) => h.replace(":where(a, button, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }", ":where(a, button, [tabindex]):focus-visible { outline: none; }"),
+  /keyboard focus-visible ring missing/);
+runFault("table keyboard sort disabled",
+  (h) => h.replace('if (evt.key === "Enter" || evt.key === " ") {', 'if (evt.key === "NoSuchKey") {'),
+  /sort by "words"/);
+runFault("chart keyboard live announcement disabled",
+  (h) => h.split("if (speak) announce(title, rows);").join("if (false) announce(title, rows);"),
+  /live region/);
+runFault("pinned tooltip dismissed on pointer leave",
+  (h) => h.split('hit.addEventListener("pointerleave", () => { if (!pinned) { activeIndex = null; hideAll(); } });').join('hit.addEventListener("pointerleave", () => { activeIndex = null; hideAll(); });'),
+  /pinned tooltip disappeared/);
+runFault("percentage chart tooltip delta uses relative percent",
+  (h) => h.replace('const deltaMode = (f === "pct" || f === "pct0") ? "pp" : "pct";', 'const deltaMode = "pct";'),
+  /tooltip rows/);
+runFault("optional table column not hidden on mobile",
+  (h) => h.replace("@media (max-width: 600px) { .opt { display: none; } }", ""),
+  /is optional but visible at 390px/);
 
 // ---------------------------------------------------------------- done
 console.log("");

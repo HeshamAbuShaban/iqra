@@ -14,9 +14,21 @@ a new project is in your collector.
 ## Guarantees
 
 - **Offline, single file.** `build.mjs` injects the JSON into `template.html`.
-  CSS, JS and SVG are inline. `verify.mjs` fails on any `http(s)://` URL,
-  `<link>`, media tag, `@import`, `url()`, `@font-face`, `fetch()`,
-  `WebSocket` or extra `<script>`.
+  CSS, JS and SVG are inline. `verify.mjs` fails on any `http(s)://` URL (the
+  XML namespace `http://www.w3.org/2000/svg` is the sole exception), `<link>`,
+  media tag, `@import`, `url()`, `@font-face`, `fetch()`, `WebSocket` or extra
+  `<script>`.
+- **Operable without a mouse.** Native controls for theme/nav/mode tabs;
+  sortable table headers are focusable and toggle with Enter/Space; every
+  chart and sparkline is focusable, steps points with arrows/Home/End,
+  announces values in a polite live region, pins on tap/click and dismisses on
+  Escape, outside tap or scroll. `verify.mjs` drives real CDP key and touch
+  events.
+- **Accessible by default.** Visible `:focus-visible` rings, text and palette
+  contrast checked in light and dark themes, distinct semantic tokens
+  (`unknown`, `skipped`), optional table columns that hide below 600px while
+  key columns stay visible, and a reduced-motion media query zeroing
+  transitions and animations.
 - **Nothing is hand-typed into the page.** Every displayed number is either
   copied from `data.json` or computed in the page from row fields (shares,
   deltas, bar widths), and `verify.mjs` recomputes all of them from
@@ -42,7 +54,7 @@ metrics/kit/
   verify.mjs      offline scan, embedded-JSON equality, headless browser audit
   cdp.mjs         minimal zero-dependency Chromium DevTools Protocol client
   stats.mjs       statistics helpers for collectors (null-safe, no NaN)
-  test/run.mjs    self-tests + fault injection (58 checks)
+  test/run.mjs    self-tests + fault injection (67 checks)
   test/fixtures/sample.json  fixture exercising every component and null path
 ```
 
@@ -94,21 +106,22 @@ Unknown keys, missing required fields and bad types are validation errors.
 }
 ```
 
-`meta.generatedAt` must be an ISO date-time string. Keep `data.json`
-deterministic for a given measurement set so `--check` is meaningful: take the
-timestamp from the measurement/run, not from wall clock inside `build`.
+`meta.generatedAt` must be an ISO date-time string. `build.mjs` never reads the
+clock: `--check` verifies that `report.html` matches the current `data.json`,
+not that `data.json` is reproducible. A collector may stamp the collection run
+here; if you need byte-identical reports, pass a fixed timestamp.
 
 ### KPI
 
 ```json
 {
   "id": "gate_passed", "label": "Gate checks passed",
-  "value": 45, "format": "int", "unit": "of 53",
-  "line": "8 skipped · 0 failed",
-  "prev": 41, "deltaDigits": 1,
+  "value": 53, "format": "int", "unit": "of 53",
+  "line": "0 skipped · 0 failed",
+  "prev": 50, "deltaDigits": 1,
   "sparkline": { "xs": ["2025-12-08", "..."], "values": [40, 41, null, 44] },
   "sparkFormat": "int", "color": "s1",
-  "source": "engine/replay/run_checks.py", "window": "origin/main fba8df3 · 2026-12-28"
+  "source": "engine/replay/run_checks.py", "window": "HEAD 145aba2 · 2026-12-29"
 }
 ```
 
@@ -172,7 +185,13 @@ Or replace `series` with `modes` (never both):
   so in the subtitle. `yTicks` (integer 2–8, default 4) sets the number of
   y-axis intervals. `height` is 120–420 px (default 220).
 - An all-null series/mode renders `No data`. With more than one mode, tabs
-  switch datasets without reloading.
+  switch datasets without reloading (click or keyboard Enter/Space).
+- Chart tooltips compare each point to the previous one: percentage-formatted
+  charts show percentage points (`pp`), other formats show relative percent.
+  Hover inspects; click/tap pins; outside tap or scroll releases the pin.
+  Focused charts step with Left/Right/Home/End and announce the title and rows
+  in `#sr-status`; Escape hides. The SVG carries `role="img"`, `tabindex="0"`
+  and an aria-label naming the title and key controls.
 - End labels (`Series value`) are drawn at the last non-null point and
   nudged apart; under 460px width only the values are shown.
 
@@ -246,10 +265,13 @@ Column types:
   fractions, else 0; the fraction is still exposed in `data-bar-width`.
 - `spark` cells accept arrays of length >= 2 with >= 2 numeric points, or
   `null` for no data.
-- `defaultSort` must name a sortable column (any column except `spark` and the
-  blank-labelled decorative bar columns) with `dir: "asc" | "desc"`. Clicking a
-  header toggles direction; default for unknown columns is ascending text /
-  descending numeric. `null` cells sort last, ties are stable.
+- Sortable headers get `scope="col"`, `tabindex="0"`, `cursor: pointer` and
+  `aria-sort`/arrow markers. Activating one (click, or Enter/Space when
+  focused) toggles direction; focus stays on the header after re-render.
+  `defaultSort` must name a sortable column (any column except `spark` and the
+  blank-labelled decorative bar columns) with `dir: "asc" | "desc"`. Default
+  for unknown columns is ascending text / descending numeric. `null` cells
+  sort last, ties are stable.
 
 **`text`** — plain prose card; `source`/`window`/`note` are not used.
 
@@ -265,9 +287,12 @@ Column types:
 - Formats: `int` (grouped integer, `Math.round`), `dec1`, `dec2`, `pct`
   (fraction → `97.4%`), `pct0` (fraction → `97%`).
 - Palette tokens: `s1` blue, `s2` orange, `s3` green, `s4` amber, `s5` pink,
-  `s6` green-2, `s7` violet, `s8` red, `other` gray. Light and dark values are
-  defined in `:root` / dark overrides in `template.html`; data stores tokens,
-  never hex values. Raw colors in data are rejected by the validator.
+  `s6` green-2, `s7` violet, `s8` red, `other` gray, plus semantic `unknown`
+  (amber, aliases `s4`) and `skipped` (gray, aliases `other`). Use semantic
+  tokens for data states; `unknown` and `skipped` resolve to distinct colors
+  from each other in both themes. Light and dark values are defined in
+  `:root` / dark overrides in `template.html`; data stores tokens, never hex
+  values. Raw colors in data are rejected by the validator.
 - Spans: `3, 4, 5, 6, 7, 8, 12`.
 
 ### Delta rules (table cells and KPI badges)
@@ -304,34 +329,53 @@ recomputes all of them.
 5. Recomputed DOM audit:
    - Header: title, subtitle, meta chips, nav links.
    - KPIs: label, value, unit, line, delta text/class, provenance text,
-     sparkline path vs recomputed points.
+     sparkline path vs recomputed points, interactive accessibility attributes.
    - Blocks: order, title, subtitle, notes, footer/source/window attributes;
    - Shares: segment labels, widths (`data-share-width` and inline style),
      legend values and percentages.
-   - Tables: headers, sortable flags, every cell's text, raw sort value,
-     delta class, bar width, sparkline point count — compared to formulas
-     recomputed here from `data.json`.
+   - Tables: headers, `scope`/`tabindex`, sortable flags, every cell's text,
+     raw sort value, delta class, bar width, sparkline point count — compared
+     to formulas recomputed here from `data.json`.
    - Line charts: legend (empty for single-series charts), mode buttons and
-     `aria-pressed`, SVG viewBox, path `d` vs recomputed smooth-curve geometry
-     and colors, x-axis ticks in order with no overlap and contained in the
-     viewBox.
+     `aria-pressed`, SVG viewBox and interactive attributes, path `d` vs
+     recomputed smooth-curve geometry and colors, x-axis ticks in order with
+     no overlap and contained in the viewBox.
    - Text blocks: paragraphs and bullets.
-6. Interactions: theme toggle cycles auto → light → dark and checks relative
-   background colors; table header clicks for the first numeric columns of
-   every table (order, `aria-sort`, arrow, single active sort marker); line
-   mode switches; hover tooltips for line points (first/last non-null) and
-   comparisons, KPI sparklines (first/last/null), share segments; tooltip
-   hides on pointer leave.
+6. Interactions (real CDP input events):
+   - Theme toggle cycles auto → light → dark and checks background colors;
+     light/dark contrast ratios for all palette tokens, body text, muted text,
+     up/down deltas and focus color; distinct `unknown` vs `skipped` tokens;
+     share segment colors match resolved tokens.
+   - First Tab produces a visible focus-visible ring; `prefers-reduced-motion:
+     reduce` zeroes transitions/animations.
+   - Table header sorting via real Enter/Space key presses for the first
+     numeric columns of every table (order, `aria-sort`, arrow, single active
+     marker, focus retained).
+   - Line mode switches by click and keyboard Enter/Space, with stale tooltip
+     cleared on switch.
+   - Hover tooltips for line points (first/last non-null) and comparisons, KPI
+     sparklines (first/last/null), share segments; tooltip hides on pointer
+     leave.
+   - Keyboard chart inspection on every line chart and sparkline
+     (Home/ArrowRight/End/ArrowLeft) checks tooltip title/rows and live-region
+     text, then Escape hides; percentage charts show pp deltas.
+   - Touch tap on a line chart pins the tooltip, moving the pointer away keeps
+     it, and an outside tap dismisses it.
 7. Mobile emulation at 390 CSS px: no document/body horizontal overflow,
    finite chart/spark paths, regenerated x-axis ticks still contained and not
-   overlapping; table overflow scrolls inside its card.
+   overlapping; optional columns hidden while key columns stay visible; table
+   overflow scrolls inside its card.
 8. Optional PNG screenshots (desktop light, desktop dark, mobile light).
 
 Fault injection in `test/run.mjs` proves these checks can fail: tampered JSON,
 a runtime that overwrites a KPI DOM value, injected external image, leftover
-marker, broken sort toggle, changed chart stroke, overlapping axis labels, and
-broken theme toggle. The validator, stats helpers, build `--check`, offline
-scan patterns and marker rejection have their own negative cases (58 total).
+marker, broken sort toggle, changed chart stroke, overlapping axis labels,
+broken theme toggle, collapsed semantic tokens, muted-text contrast
+regression, removed focus ring, disabled keyboard sorting, silenced live
+region, pin dismissed on pointer leave, relative-percent delta on a percentage
+chart, and an optional mobile column left visible. The validator, stats
+helpers, build `--check`, offline scan patterns and marker rejection have their
+own negative cases (67 total).
 
 ## stats.mjs (for collectors)
 
@@ -390,16 +434,19 @@ Reusable agent prompt:
   by re-running the collector and build.
 - Line charts: single linear y-axis from `yMin` (default 0) to a nice max;
   monotone-cubic curves and a soft area fill for single-series charts. No log
-  scale, dual axes, stacked series or custom point annotations. One `format`
-  per chart. `height` 120–420.
+  scale, dual axes, stacked series, custom point annotations or shaded bands.
+  One `format` per chart. `height` 120–420. The collector, not the renderer,
+  writes any axis-truncation wording in `subtitle`.
 - Tables: no pagination, no nested headers, no inline links or HTML; all text
   is inserted via `textContent` (plain text only). Sorting is client-side over
   the rows present. Wide tables scroll horizontally inside their card rather
-  than reflowing.
+  than reflowing; optional (`opt: true`) columns are removed from view below
+  600px while remaining in the DOM and sortable.
 - Text blocks are plain paragraphs/bullets; no Markdown, emphasis, or links.
 - `http(s)://` anywhere in data or template fails verification (including in
-  text blocks and HTML comments). Do not put URLs in the report; cite local
-  paths or bare names.
+  text blocks and HTML comments), except the SVG namespace identifier
+  `http://www.w3.org/2000/svg`. Do not put URLs in the report; cite local paths
+  or bare names.
 - Charts and sparklines need at least 2 numeric points; a single measurement
   belongs in a KPI value or table cell, not a sparkline.
 - `int` formats round to the nearest integer; put decimals in `dec1`/`dec2`.

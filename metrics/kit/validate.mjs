@@ -2,7 +2,7 @@
 // Shared by build.mjs (before embedding) and verify.mjs (before trusting a report).
 
 export const FORMATS = ["int", "dec1", "dec2", "pct", "pct0"];
-export const COLORS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "other"];
+export const COLORS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "other", "unknown", "skipped"];
 export const SPANS = [3, 4, 5, 6, 7, 8, 12];
 export const SCHEMA_VERSION = 1;
 
