@@ -122,7 +122,11 @@ jobs:
         run: |
           AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
           APK=android/app/build/outputs/apk/debug/app-debug.apk
-          BADGING=$("$AAPT2" dump badging "$APK")
+          echo "::error title=apk-identity::start APK=$APK AAPT2=$AAPT2"
+          if ! BADGING=$("$AAPT2" dump badging "$APK" 2>&1); then
+            echo "::error title=apk-identity::aapt2_failed:${BADGING:0:500}"
+            exit 1
+          fi
           APK_CODE=$(echo "$BADGING" | grep -oP "versionCode='\K[0-9]+")
           APK_NAME=$(echo "$BADGING" | grep -oP "versionName='\K[^']+")
           BUILD=$(git rev-list --count HEAD)
