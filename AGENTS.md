@@ -3,9 +3,24 @@
 Quran recitation-teaching Android app. It judges each word the user recites by
 aligning a phoneme recogniser's output against expected phonemes.
 
-**Read `.opencode/skill/iqra-recognition/SKILL.md` first.** It routes to ~3,700
-lines of project documentation, records where everything lives, and states the
-tajweed limits of the engine. Do not work in this repo without it.
+**Read `.opencode/skill/iqra-recognition/SKILL.md` first.** It routes to the
+project documentation (index: `docs/README.md`), records where everything lives,
+and states the tajweed limits of the engine. Do not work in this repo without
+it.
+
+## Context discipline
+
+- Read `docs/README.md` before any `docs/` file. `docs/STATUS.md` (3,516 lines)
+  is a chronological log, not an entry point — search it with `rg -n` and read
+  only the matching slice.
+- Never bulk-read `docs/`, large logs, or screenshot sets. Delegate multi-file
+  audits to `explore`/`researcher`; require conclusions + `file:line`, not file
+  contents.
+- Trust `verify.mjs`, `build --check`, and tests for what they prove; inspect at
+  most one desktop and one mobile screenshot plus crops of changed sections per
+  UI change.
+- Prefer targeted `edit` patches over full-file rewrites; print counts and
+  mismatches, not raw dumps.
 
 ## Standing rules
 
@@ -66,6 +81,14 @@ style, and do not add comments unless asked — this codebase earns its
 comments, so if you are adding one it must explain something a reader could
 not infer.
 
+13. **Periodically step back and challenge assumptions against the user's real
+    identity.** At major milestones or when hitting a wall, pause to reason
+    from first principles about how a Muslim reciter and memoriser actually
+    uses the app (*Tilawah* vs *Hifz* — *tikrar* repetition, self-correction,
+    *haḍr* pace, lawful *tajweed* pluralism, and self-listening), rather than
+    treating Quran recitation as generic linear speech-to-text or patching
+    symptoms inside old assumptions.
+
 ## The user's standing priorities
 
 - **Core function first.** The recitation engine, before UI. They have said so
@@ -95,4 +118,7 @@ skill as thinking, not code to copy into Compose.
 
 Prefer delegating research and audit to them over doing it inline: it keeps the
 main context for decisions, and their output contract forces the gaps to be
-visible.
+visible. When running on a high-tier model, always pin read-heavy or mechanical
+subagents to a lightweight model (e.g. `Model: "flash"`) rather than defaulting
+to `"inherit"`, so high-tier quota stays reserved for synthesis, architectural
+judgement, and surgical edits.

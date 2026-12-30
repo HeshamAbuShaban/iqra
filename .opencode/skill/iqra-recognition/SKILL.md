@@ -29,7 +29,7 @@ a user saw.
 
 | Read | When |
 |---|---|
-| `docs/STATUS.md` | Always, first. What is fixed, what is open, ranked by what hurts. |
+| `docs/README.md` | First. Map of every doc, its status and when to read it; pick one entry, then read a slice. |
 | `docs/CORE_LOGIC.md` | Before touching recognition code. The six pipeline steps in plain English, plus the achieved / not-achieved table. |
 | `docs/LESSONS.md` | Before changing any threshold, metric or gate. 15 lessons, each earned. |
 | `engine/replay/optional_final.py` | The whole-corpus false-accusation sweep, against the word-aligned table the app ships (it refuses the stale phrase-cut one). 566 WRONG verdicts on the reference reciter over 6,135 ayat judged of 6,236; the optional-final guard removes 28 (5%) (whole corpus, 2026-10-18). |
@@ -52,10 +52,9 @@ a user saw.
 | `docs/WORD_ALIGNMENT_4116.md` | Historical. Resolved; kept because the reasoning error is instructive. |
 | `docs/TODO.md` | The live backlog. What is next, and what was parked. |
 | `docs/MAINTAINING.md` | How to change the app, prove it, swap the model, add a tajweed rule. |
-| `docs/CORE_LOGIC.md` | **Before touching recognition code.** The pipeline in plain English, built toward ASD-STE100: detect, decode, judge, move, paint, record. Update it in the same commit as any change to those six steps. |
-| `docs/MAINTAINING.md` | **How to change the app and prove it.** The gate, how to write a check, how to swap the model, how to add a tajweed rule, what the open defects are. |
+| `docs/STATUS.md` | **Search-only chronological log (3,516 lines).** Never read whole; use `rg -n` for a specific fix/date and read the matching slice. |
 
-`docs/` is ~3,700 lines. Do not read it all. Route by symptom.
+`docs/` is ~9,800 lines (18 files). Do not read it all. Start at `docs/README.md` and read only the relevant slice.
 
 ## The gate contract
 
@@ -243,7 +242,7 @@ android/app/src/main/java/com/iqra/quran/
   assets/word_aligned_phonemes.json   expected phonemes, per Mushaf word
 engine/replay/               the harness + run_checks.py
 engine/corpus/               token dumps, session records, corpus reports
-docs/                        the 3,700 lines above
+docs/                        the ~9,900 lines in the map above
 ```
 
 **Ownership.** With another agent working in the same tree: this project's
