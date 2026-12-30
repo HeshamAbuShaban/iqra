@@ -39,7 +39,7 @@ The marks are one instrument's reading of one microphone's audio - nothing more.
 
 ## How it works
 
-<img src="docs/img/pipeline.svg" alt="From voice to verdict: microphone and VAD gate feed a streaming acoustic model; its phoneme stream and the mushaf word table meet in DP alignment; per-word correct, wrong and unheard verdicts are kept in a session record on device">
+<img src="docs/img/pipeline.svg" alt="Recognition pipeline: microphone and VAD gate feed a streaming Zipformer acoustic model; its phoneme stream is aligned word by word against expected phoneme units from the mushaf word table by DP alignment, producing per-word correct, wrong and unheard verdicts in an on-device session record">
 
 The model emits **phoneme units**; the mushaf table holds **word strings**. Comparing them directly can never match - every candidate's coverage is identically `0.00` - and roughly ten rounds of threshold tuning were spent on that constant before the cause was found ([docs/RECOGNITION_ROOT_CAUSE.md](docs/RECOGNITION_ROOT_CAUSE.md)).
 
