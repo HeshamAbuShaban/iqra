@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "title": "Fixture \u2014 metrics kit self-test",
+  "title": "Fixture — metrics kit self-test",
   "subtitle": "Synthetic fixture for kit verification; every number is invented for testing.",
   "meta": {
     "generatedAt": "2026-01-15T10:00:00Z",
     "sourceRevision": "test-fixture",
-    "window": "2025-12-01 \u2192 2026-01-15",
-    "footer": "Fixture data \u2014 not a real project."
+    "window": "2025-12-01 → 2026-01-15",
+    "footer": "Fixture data — not a real project."
   },
   "kpis": [
     {
@@ -17,7 +17,7 @@
       "unit": "of 53",
       "prev": 41,
       "deltaDigits": 1,
-      "line": "8 skipped \u00b7 0 failed",
+      "line": "8 skipped · 0 failed",
       "sparkline": {
         "xs": [
           "2025-12-08",
@@ -257,7 +257,7 @@
           ],
           "note": "All-null series show a no-data placeholder.",
           "source": "fixture:absent",
-          "window": "2025-12-01 \u2192 2025-12-15"
+          "window": "2025-12-01 → 2025-12-15"
         },
         {
           "id": "dense_chart",
@@ -351,7 +351,7 @@
             },
             {
               "key": "delta_pct",
-              "label": "\u0394 vs prev",
+              "label": "Δ vs prev",
               "type": "delta",
               "valueKey": "words",
               "prevKey": "prev",
@@ -360,7 +360,7 @@
             },
             {
               "key": "delta_pp",
-              "label": "\u0394 rate (pp)",
+              "label": "Δ rate (pp)",
               "type": "delta",
               "valueKey": "rate",
               "prevKey": "ratePrev",
@@ -430,9 +430,54 @@
             "key": "words",
             "dir": "desc"
           },
-          "note": "Missing cells show \u2014, never 0.",
+          "note": "Missing cells show —, never 0.",
           "source": "fixture:records",
-          "window": "2026-01-01 \u2192 2026-01-15"
+          "window": "2026-01-01 → 2026-01-15"
+        },
+        {
+          "id": "status_panel",
+          "type": "status",
+          "span": 12,
+          "title": "Status checklist",
+          "subtitle": "Fixture readiness",
+          "verdict": {
+            "label": "Blocked",
+            "detail": "One item is proven and one is missing.",
+            "tone": "s8"
+          },
+          "states": [
+            {
+              "key": "proven",
+              "label": "Proven",
+              "color": "s3",
+              "blocking": false
+            },
+            {
+              "key": "missing",
+              "label": "Missing",
+              "color": "s8",
+              "blocking": true
+            }
+          ],
+          "rows": [
+            {
+              "id": "r_proven",
+              "area": "Foundation",
+              "state": "proven",
+              "evidence": "Measured gate passes.",
+              "remaining": "Keep it green."
+            },
+            {
+              "id": "r_missing",
+              "area": "Memorisation",
+              "state": "missing",
+              "evidence": "Not built yet.",
+              "remaining": "Build the loop."
+            }
+          ],
+          "note": "Blocking count is derived from states.",
+          "source": "fixture:status",
+          "window": "2026-01-15"
         }
       ]
     },
@@ -447,7 +492,7 @@
           "title": "Caveats",
           "items": [
             "Device and harness numbers are never combined.",
-            "Missing values render as \u2014, never 0.",
+            "Missing values render as —, never 0.",
             "Every numeric block names its source and window."
           ]
         }

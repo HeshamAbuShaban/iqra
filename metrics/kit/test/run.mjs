@@ -94,6 +94,14 @@ const badCases = [
   ["text block without content", (d) => { const b = d.sections[1].blocks[0]; delete b.items; }, /provide "paragraphs" and\/or "items"/],
   ["unsupported schema version", (d) => { d.schema = 2; }, /schema: must be 1/],
   ["bad generatedAt", (d) => { d.meta.generatedAt = "yesterday"; }, /generatedAt/],
+  ["status missing verdict", (d) => { delete d.sections[0].blocks[7].verdict; }, /missing required field "verdict"/],
+  ["status verdict bad tone", (d) => { d.sections[0].blocks[7].verdict.tone = "mauve"; }, /tone: color must be one of/],
+  ["status duplicate state key", (d) => { d.sections[0].blocks[7].states[1].key = "proven"; }, /duplicate state key/],
+  ["status state bad color", (d) => { d.sections[0].blocks[7].states[0].color = "red"; }, /color must be one of/],
+  ["status row unknown state", (d) => { d.sections[0].blocks[7].rows[0].state = "nope"; }, /must match a defined state key/],
+  ["status duplicate row id", (d) => { d.sections[0].blocks[7].rows[1].id = "r_proven"; }, /duplicate row id/],
+  ["status missing remaining", (d) => { delete d.sections[0].blocks[7].rows[0].remaining; }, /missing required field "remaining"/],
+  ["status blocking not boolean", (d) => { d.sections[0].blocks[7].states[0].blocking = "no"; }, /blocking: must be boolean/],
 ];
 for (const [name, fn, re] of badCases) {
   test(`validator rejects: ${name}`, () => expectError(mutate(fn), re, name));
@@ -205,7 +213,7 @@ test("build: injects data, escapes HTML-breaking characters, round-trips through
 test("build: CLI writes a valid single-file report", () => {
   const r = node("build.mjs", [dataPath, "--out", built]);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /wrote .*4 KPIs, 2 sections, 8 blocks/);
+  assert.match(r.stdout, /wrote .*4 KPIs, 2 sections, 9 blocks/);
   const html = readFileSync(built, "utf8");
   assert.deepEqual(extractStats(html), fixture);
   assert.ok(!html.includes(MARKER));
@@ -302,7 +310,7 @@ test("verify: fixture report passes browser verification with screenshots", () =
   assert.match(r.stdout, /offline scan: clean/);
   assert.match(r.stdout, /embedded JSON: matches data\.json/);
   assert.match(r.stdout, /VERIFIED/);
-  assert.match(r.stdout, /4 KPIs, 8 blocks, 24 table cells, 4 chart modes/);
+  assert.match(r.stdout, /4 KPIs, 9 blocks, 24 table cells, 4 chart modes/);
   for (const f of ["desktop-light.png", "desktop-dark.png", "mobile-light.png"]) {
     const p = join(shots, f);
     assert.ok(existsSync(p), `missing screenshot ${f}`);
@@ -358,7 +366,7 @@ runFault("semantic tokens collapsed to one color",
   (h) => h.replace("--unknown: var(--s4); --skipped: var(--other);", "--unknown: var(--other); --skipped: var(--other);"),
   /semantic tokens \[light\]: --unknown and --skipped/);
 runFault("muted text contrast regression",
-  (h) => h.replace("--page: #f6f6f4; --card: #ffffff; --ink: #111110; --ink-2: #4f4e4a; --muted: #6d6b64;", "--page: #f6f6f4; --card: #ffffff; --ink: #111110; --ink-2: #4f4e4a; --muted: #999999;"),
+  (h) => h.replace("--ink: #171612; --ink-2: #48463f; --muted: #69665c;", "--ink: #171612; --ink-2: #48463f; --muted: #999999;"),
   /contrast \[light\] --muted on (card|page)/);
 runFault("keyboard focus ring removed",
   (h) => h.replace(":where(a, button, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }", ":where(a, button, [tabindex]):focus-visible { outline: none; }"),
@@ -378,6 +386,21 @@ runFault("percentage chart tooltip delta uses relative percent",
 runFault("optional table column not hidden on mobile",
   (h) => h.replace("@media (max-width: 600px) { .opt { display: none; } }", ""),
   /is optional but visible at 390px/);
+runFault("status verdict label mutated after render",
+  (h) => h.replace("window.__reportReady = true;", "window.__reportReady = true; document.querySelector('[data-role=\"verdict-label\"]').textContent = 'Cleared';"),
+  /status_panel"\.verdict\.label: DOM "Cleared"/);
+runFault("status state count mutated after render",
+  (h) => h.replace("window.__reportReady = true;", "window.__reportReady = true; document.querySelector('[data-state-count=\"proven\"] [data-role=\"count\"]').textContent = '9';"),
+  /states\[proven\]: count "9"/);
+runFault("status row dot color changed",
+  (h) => h.replace("window.__reportReady = true;", "window.__reportReady = true; document.querySelector('[data-status-row=\"r_proven\"] [data-state-dot]').style.background = '#123456';"),
+  /status "status_panel" \[light\] row "r_proven": rendered dot/);
+runFault("status mobile header not collapsed",
+  (h) => h.replace("  .status-row.status-head { display: none; }", "  .status-row.status-head { display: grid; }"),
+  /status "status_panel" \[mobile\]: column header is visible/);
+runFault("status track contrast regression",
+  (h) => h.replace("--track: #e8e4d8;", "--track: #8a8578;"),
+  /contrast \[light\] --ink-2 on --track/);
 
 // ---------------------------------------------------------------- done
 console.log("");

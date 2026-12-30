@@ -54,7 +54,7 @@ metrics/kit/
   verify.mjs      offline scan, embedded-JSON equality, headless browser audit
   cdp.mjs         minimal zero-dependency Chromium DevTools Protocol client
   stats.mjs       statistics helpers for collectors (null-safe, no NaN)
-  test/run.mjs    self-tests + fault injection (67 checks)
+  test/run.mjs    self-tests + fault injection (80 checks)
   test/fixtures/sample.json  fixture exercising every component and null path
 ```
 
@@ -282,6 +282,43 @@ Column types:
 }
 ```
 
+**`status`** — evidence checklist with a verdict banner, state counts and
+blocking count; four fields per row.
+
+```json
+{
+  "id": "readiness", "type": "status", "span": 12,
+  "title": "Readiness checklist", "subtitle": "...",
+  "verdict": { "label": "Not ready", "detail": "...", "tone": "s8" },
+  "states": [
+    { "key": "proven", "label": "Proven", "color": "s3", "blocking": false },
+    { "key": "missing", "label": "Missing", "color": "s8", "blocking": true }
+  ],
+  "rows": [
+    { "id": "r1", "area": "Core", "state": "missing",
+      "evidence": "measured evidence", "remaining": "what remains" }
+  ],
+  "note": "...", "source": "...", "window": "..."
+}
+```
+
+- `verdict` requires non-empty `label` and `detail` and a palette-token
+  `tone`; its accent bar and the state dots use resolved palette tokens, checked
+  in both themes.
+- `states` defines the allowed row states: unique `key`s, non-empty `label`,
+  palette-token `color` and boolean `blocking`. State counts and the
+  `N blocking items` total are computed from `rows` by the renderer, not
+  supplied in the data. Every row's `state` must match a defined key; row
+  `id`s must be unique.
+- Rows carry required non-empty `id`, `area`, `state`, `evidence` and
+  `remaining`. Desktop renders a four-column grid (Area, State, Measured
+  evidence, What remains) with a visible header; under 760px the header hides
+  and each row collapses to one column with collapsed field labels.
+- `status` is a non-text block, so non-empty `source` and `window` are required
+  like `line`, `share` and `table`. Verifier checks every verdict/state/row
+  string, counts, blocking total, dot/accent colors and the desktop/mobile grid
+  layout.
+
 ### Formats, colors, spans
 
 - Formats: `int` (grouped integer, `Math.round`), `dec1`, `dec2`, `pct`
@@ -341,6 +378,13 @@ recomputes all of them.
      recomputed smooth-curve geometry and colors, x-axis ticks in order with
      no overlap and contained in the viewBox.
    - Text blocks: paragraphs and bullets.
+   - Status blocks: verdict label/detail/tone, state count pills with labels,
+     blocking flags and computed row counts, computed blocking total, every
+     row's id/state/label/area/evidence/remaining; in light and dark themes the
+     verdict accent and state dots resolve to the declared palette tokens.
+     Contrast pairs include `--ink`/`--ink-2` on `--track` and `--chip-bg`.
+     Desktop rows use four columns with a visible header; mobile rows collapse
+     to one column, hide the header and show matching `data-label` field labels.
 6. Interactions (real CDP input events):
    - Theme toggle cycles auto → light → dark and checks background colors;
      light/dark contrast ratios for all palette tokens, body text, muted text,
@@ -373,9 +417,10 @@ marker, broken sort toggle, changed chart stroke, overlapping axis labels,
 broken theme toggle, collapsed semantic tokens, muted-text contrast
 regression, removed focus ring, disabled keyboard sorting, silenced live
 region, pin dismissed on pointer leave, relative-percent delta on a percentage
-chart, and an optional mobile column left visible. The validator, stats
-helpers, build `--check`, offline scan patterns and marker rejection have their
-own negative cases (67 total).
+chart, an optional mobile column left visible, and status verdict/count/dot
+mutations, a status header left visible on mobile and status track-contrast
+regressions. The validator, stats helpers, build `--check`, offline scan
+patterns and marker rejection have their own negative cases (80 total).
 
 ## stats.mjs (for collectors)
 
@@ -443,6 +488,10 @@ Reusable agent prompt:
   than reflowing; optional (`opt: true`) columns are removed from view below
   600px while remaining in the DOM and sortable.
 - Text blocks are plain paragraphs/bullets; no Markdown, emphasis, or links.
+- Status blocks are static checklists: one verdict, a flat set of states and
+  rows with four text fields; no nested rows or interactive filtering. On
+  screens narrower than 760px each row stacks into one column with labelled
+  fields.
 - `http(s)://` anywhere in data or template fails verification (including in
   text blocks and HTML comments), except the SVG namespace identifier
   `http://www.w3.org/2000/svg`. Do not put URLs in the report; cite local paths

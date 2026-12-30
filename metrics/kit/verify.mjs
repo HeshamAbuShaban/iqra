@@ -16,8 +16,8 @@ import { launchChrome, closeChrome, evaluate, waitFor, screenshot, findChrome, s
 const MARKER = "/*__DATA__*/";
 const TOKENS = COLORS;
 const tokenColor = (t, fallback = "s1") => `var(--${TOKENS.includes(t) ? t : fallback})`;
-const LIGHT_BG = "rgb(246, 246, 244)";
-const DARK_BG = "rgb(14, 14, 13)";
+const LIGHT_BG = "rgb(241, 239, 231)";
+const DARK_BG = "rgb(13, 17, 16)";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // ---------- formatters (must stay identical to template.html) ----------
@@ -401,6 +401,31 @@ function SNAPSHOT_FN() {
     } else if (base.type === "text") {
       base.paragraphs = qa(".prose", b).map((n) => text(n));
       base.items = qa(".prose-list li", b).map((n) => text(n));
+    } else if (base.type === "status") {
+      const verdict = q('[data-role="verdict"]', b);
+      base.verdict = {
+        label: text(q('[data-role="verdict-label"]', b)),
+        detail: text(q('[data-role="verdict-detail"]', b)),
+        tone: attr(verdict, "data-tone"),
+        accent: verdict ? getComputedStyle(verdict).borderLeftColor : null,
+      };
+      base.stateCounts = qa("[data-state-count]", b).map((n) => ({
+        key: n.dataset.stateCount,
+        blocking: n.dataset.stateBlocking,
+        label: text(q('[data-role="state-label"]', n)),
+        count: text(q('[data-role="count"]', n)),
+        dot: q("[data-state-dot]", n) ? getComputedStyle(q("[data-state-dot]", n)).backgroundColor : null,
+      }));
+      base.blockingCount = text(q('[data-role="blocking-count"]', b));
+      base.statusRows = qa("[data-status-row]", b).map((r) => ({
+        id: r.dataset.statusRow,
+        state: r.dataset.state,
+        stateLabel: text(q('[data-field="state"] [data-role="state-label"]', r)),
+        stateDot: q('[data-field="state"] [data-state-dot]', r) ? getComputedStyle(q('[data-field="state"] [data-state-dot]', r)).backgroundColor : null,
+        area: text(q('[data-field="area"]', r)),
+        evidence: text(q('[data-field="evidence"]', r)),
+        remaining: text(q('[data-field="remaining"]', r)),
+      }));
     }
     return base;
   });
@@ -664,6 +689,38 @@ function checkBlockStatic(data, spec, s, fail) {
     }
     if (s.empty != null) fail(`${p}.empty: expected none, got ${JSON.stringify(s.empty)}`);
     checkLineMode(spec, mode, s, fail, p);
+  } else if (spec.type === "status") {
+    const v = s.verdict || {};
+    if (v.label !== spec.verdict.label) fail(`${p}.verdict.label: DOM ${JSON.stringify(v.label)} != expected ${JSON.stringify(spec.verdict.label)}`);
+    if (v.detail !== spec.verdict.detail) fail(`${p}.verdict.detail: DOM ${JSON.stringify(v.detail)} != expected ${JSON.stringify(spec.verdict.detail)}`);
+    if (v.tone !== spec.verdict.tone) fail(`${p}.verdict.tone: DOM ${JSON.stringify(v.tone)} != expected ${JSON.stringify(spec.verdict.tone)}`);
+    const defs = new Map(spec.states.map((st) => [st.key, st]));
+    if (s.stateCounts.length !== spec.states.length) {
+      fail(`${p}: state count pills ${s.stateCounts.length} != ${spec.states.length}`);
+    } else {
+      spec.states.forEach((st, i) => {
+        const sc = s.stateCounts[i];
+        const expectedCount = String(spec.rows.filter((r) => r.state === st.key).length);
+        if (sc.key !== st.key) fail(`${p}.states[${i}]: key ${JSON.stringify(sc.key)} != ${JSON.stringify(st.key)}`);
+        if (sc.label !== st.label) fail(`${p}.states[${st.key}].label: DOM ${JSON.stringify(sc.label)} != expected ${JSON.stringify(st.label)}`);
+        if (sc.blocking !== String(!!st.blocking)) fail(`${p}.states[${st.key}]: blocking attr ${JSON.stringify(sc.blocking)} != ${JSON.stringify(String(!!st.blocking))}`);
+        if (sc.count !== expectedCount) fail(`${p}.states[${st.key}]: count ${JSON.stringify(sc.count)} != expected ${JSON.stringify(expectedCount)}`);
+      });
+    }
+    const blocking = spec.rows.filter((r) => { const st = defs.get(r.state); return st && st.blocking; }).length;
+    const eb = `${blocking} blocking ${blocking === 1 ? "item" : "items"}`;
+    if (s.blockingCount !== eb) fail(`${p}.blocking-count: DOM ${JSON.stringify(s.blockingCount)} != expected ${JSON.stringify(eb)}`);
+    if (s.statusRows.length !== spec.rows.length) fail(`${p}: status rows ${s.statusRows.length} != ${spec.rows.length}`);
+    spec.rows.forEach((row, i) => {
+      const sr = s.statusRows[i] || {};
+      const st = defs.get(row.state) || { label: row.state };
+      if (sr.id !== row.id) fail(`${p}.rows[${i}].id: DOM ${JSON.stringify(sr.id)} != expected ${JSON.stringify(row.id)}`);
+      if (sr.state !== row.state) fail(`${p}.${row.id}.state: DOM ${JSON.stringify(sr.state)} != expected ${JSON.stringify(row.state)}`);
+      if (sr.stateLabel !== st.label) fail(`${p}.${row.id}.state-label: DOM ${JSON.stringify(sr.stateLabel)} != expected ${JSON.stringify(st.label)}`);
+      if (sr.area !== row.area) fail(`${p}.${row.id}.area: DOM ${JSON.stringify(sr.area)} != expected ${JSON.stringify(row.area)}`);
+      if (sr.evidence !== row.evidence) fail(`${p}.${row.id}.evidence: DOM ${JSON.stringify(sr.evidence)} != expected ${JSON.stringify(row.evidence)}`);
+      if (sr.remaining !== row.remaining) fail(`${p}.${row.id}.remaining: DOM ${JSON.stringify(sr.remaining)} != expected ${JSON.stringify(row.remaining)}`);
+    });
   }
 }
 
@@ -975,9 +1032,9 @@ async function resolveTokens(client) {
     const tokens = {};
     for (const t of ${JSON.stringify(COLORS)}) tokens[t] = read('--' + t);
     const extra = {};
-    for (const v of ['--ink', '--ink-2', '--muted', '--up', '--down', '--focus', '--card', '--page']) extra[v] = read(v);
+    for (const v of ['--ink', '--ink-2', '--muted', '--up', '--down', '--focus', '--card', '--page', '--track', '--chip-bg']) extra[v] = read(v);
     const pageBg = getComputedStyle(document.body).backgroundColor;
-    const card = document.querySelector('.kpi, .c');
+    const card = document.querySelector('.summary, .c');
     const cardBg = card ? getComputedStyle(card).backgroundColor : pageBg;
     probe.remove();
     return { tokens, extra, pageBg, cardBg };
@@ -995,6 +1052,10 @@ async function checkContrast(client, theme, fail, stats) {
   pairs.push(["--up on card", t.extra["--up"], t.cardBg, 4.5]);
   pairs.push(["--down on card", t.extra["--down"], t.cardBg, 4.5]);
   pairs.push(["--focus on card", t.extra["--focus"], t.cardBg, 3.0]);
+  pairs.push(["--ink on --track", t.extra["--ink"], t.extra["--track"], 4.5]);
+  pairs.push(["--ink-2 on --track", t.extra["--ink-2"], t.extra["--track"], 4.5]);
+  pairs.push(["--ink on --chip-bg", t.extra["--ink"], t.extra["--chip-bg"], 4.5]);
+  pairs.push(["--ink-2 on --chip-bg", t.extra["--ink-2"], t.extra["--chip-bg"], 4.5]);
   for (const [name, fg, bg, min] of pairs) {
     const cr = contrastRatio(fg, bg);
     if (cr == null) fail(`contrast [${theme}] ${name}: cannot parse colors ${JSON.stringify(fg)} on ${JSON.stringify(bg)}`);
@@ -1019,6 +1080,71 @@ async function checkShareColors(client, data, resolved, theme, fail, stats) {
       if (actual !== expected) fail(`share "${spec.id}" segment "${seg.label}" [${theme}]: rendered color ${JSON.stringify(actual)} != token ${tok} (${JSON.stringify(expected)})`);
       stats.colorChecks++;
     });
+  }
+}
+
+async function checkStatusColors(client, data, resolved, theme, fail, stats) {
+  const snap = await snapshot(client);
+  for (const spec of flattenBlocks(data).filter((b) => b.type === "status")) {
+    const sb = snap.blocks.find((b) => b.id === spec.id);
+    if (!sb) continue;
+    const p = `status "${spec.id}"`;
+    const v = sb.verdict || {};
+    const eacc = resolved.tokens[spec.verdict.tone] || resolved.tokens.s1;
+    if (v.accent !== eacc) fail(`${p} [${theme}]: verdict accent ${JSON.stringify(v.accent)} != token ${spec.verdict.tone} (${JSON.stringify(eacc)})`);
+    const defs = new Map(spec.states.map((st) => [st.key, st]));
+    (sb.stateCounts || []).forEach((sc, i) => {
+      const def = spec.states[i];
+      if (!def) return;
+      const edot = resolved.tokens[def.color] || resolved.tokens.other;
+      if (sc.dot !== edot) fail(`${p} [${theme}] state "${def.key}": rendered dot ${JSON.stringify(sc.dot)} != token ${def.color} (${JSON.stringify(edot)})`);
+      stats.colorChecks++;
+    });
+    (sb.statusRows || []).forEach((sr) => {
+      const def = defs.get(sr.state) || { color: "other" };
+      const edot = resolved.tokens[def.color] || resolved.tokens.other;
+      if (sr.stateDot !== edot) fail(`${p} [${theme}] row "${sr.id}": rendered dot ${JSON.stringify(sr.stateDot)} != token ${def.color} (${JSON.stringify(edot)})`);
+      stats.colorChecks++;
+    });
+  }
+}
+
+async function checkStatusResponsive(client, data, mobile, fail, stats) {
+  for (const spec of flattenBlocks(data).filter((b) => b.type === "status")) {
+    const label = `status "${spec.id}" [${mobile ? "mobile" : "desktop"}]`;
+    const info = await evaluate(client, `(() => {
+      const b = [...document.querySelectorAll('[data-block]')].find((x) => x.dataset.block === ${JSON.stringify(spec.id)});
+      if (!b) return null;
+      const head = b.querySelector('.status-row.status-head');
+      const rows = [...b.querySelectorAll('[data-status-row]')].map((r) => ({
+        id: r.dataset.statusRow,
+        cols: getComputedStyle(r).gridTemplateColumns,
+        fields: [...r.querySelectorAll('[data-field]')].map((f) => {
+          const before = getComputedStyle(f, '::before');
+          return { field: f.dataset.field, label: f.dataset.label || '', content: before.content, display: before.display };
+        }),
+      }));
+      return { headDisplay: head ? getComputedStyle(head).display : null, rows };
+    })()`);
+    if (!info) { fail(`${label}: missing from DOM`); continue; }
+    if (mobile) {
+      if (info.headDisplay !== "none") fail(`${label}: column header is visible (display=${JSON.stringify(info.headDisplay)})`);
+      for (const r of info.rows) {
+        const tracks = r.cols.trim().split(/\s+/).filter(Boolean);
+        if (tracks.length !== 1) fail(`${label}: row "${r.id}" grid has ${tracks.length} columns (${JSON.stringify(r.cols)}), expected single column`);
+        for (const f of r.fields) {
+          if (!f.content || f.content === "none" || f.content === "normal") fail(`${label}: row "${r.id}" field "${f.field}" has no collapsed label (content=${JSON.stringify(f.content)})`);
+          else if (!f.content.includes(f.label)) fail(`${label}: row "${r.id}" field "${f.field}" label ${JSON.stringify(f.content)} does not match ${JSON.stringify(f.label)}`);
+        }
+      }
+    } else {
+      if (info.headDisplay === "none") fail(`${label}: column header is hidden on desktop`);
+      for (const r of info.rows) {
+        const tracks = r.cols.trim().split(/\s+/).filter(Boolean);
+        if (tracks.length !== 4) fail(`${label}: row "${r.id}" grid has ${tracks.length} columns (${JSON.stringify(r.cols)}), expected 4`);
+      }
+    }
+    for (const r of info.rows) stats.statusChecks += r.fields.length;
   }
 }
 
@@ -1176,7 +1302,7 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
   const stats = {
     requests: 0, kpis: 0, blocks: 0, cells: 0, lineCharts: 0, tooltips: 0, sortClicks: 0,
     focusChecks: 0, contrastChecks: 0, colorChecks: 0, reducedMotion: 0, modeStaleChecks: 0, modeKeys: 0,
-    chartKeys: 0, keyboardCharts: 0, keyboardSparklines: 0, touchPins: 0, columnChecks: 0, screenshots: [],
+    chartKeys: 0, keyboardCharts: 0, keyboardSparklines: 0, touchPins: 0, columnChecks: 0, statusChecks: 0, screenshots: [],
   };
   const chrome = findChrome(opts.chrome);
   if (!chrome) throw new Error("Chromium/Chrome not found; pass --chrome <path> or set CHROME_PATH");
@@ -1221,6 +1347,7 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
       if (spec.type === "table") stats.cells += spec.rows.length * spec.columns.length;
     });
     await checkColumnVisibility(client, data, false, fail, stats);
+    await checkStatusResponsive(client, data, false, fail, stats);
 
     await checkFocusVisible(client, fail, stats);
     await checkReducedMotion(client, fail, stats);
@@ -1233,10 +1360,12 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
     if (ts.attr !== "light" || ts.btn !== "Theme: light" || ts.bg !== LIGHT_BG) fail(`theme light: ${JSON.stringify(ts)}, expected bg ${LIGHT_BG}`);
     const tokensLight = await checkContrast(client, "light", fail, stats);
     await checkShareColors(client, data, tokensLight, "light", fail, stats);
+    await checkStatusColors(client, data, tokensLight, "light", fail, stats);
     ts = await clickTheme();
     if (ts.attr !== "dark" || ts.btn !== "Theme: dark" || ts.bg !== DARK_BG) fail(`theme dark: ${JSON.stringify(ts)}, expected bg ${DARK_BG}`);
     const tokensDark = await checkContrast(client, "dark", fail, stats);
     await checkShareColors(client, data, tokensDark, "dark", fail, stats);
+    await checkStatusColors(client, data, tokensDark, "dark", fail, stats);
     ts = await clickTheme();
     if (ts.attr != null || ts.btn !== "Theme: auto" || (ts.bg !== LIGHT_BG && ts.bg !== DARK_BG)) fail(`theme auto: ${JSON.stringify(ts)}`);
 
@@ -1261,6 +1390,7 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
       if (ts.attr !== "light") fail(`theme light before mobile screenshot: ${JSON.stringify(ts)}`);
       await sleep(150);
       await checkColumnVisibility(client, data, true, fail, stats);
+      await checkStatusResponsive(client, data, true, fail, stats);
       const snapM = await snapshot(client);
       checkMobileSnap(snapM, fail, "mobile screenshot");
       const p3 = join(opts.screenshots, "mobile-light.png");
@@ -1273,6 +1403,7 @@ export async function runBrowserVerification(data, reportAbs, opts = {}) {
       await client.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await sleep(450);
       await checkColumnVisibility(client, data, true, fail, stats);
+      await checkStatusResponsive(client, data, true, fail, stats);
       checkMobileSnap(await snapshot(client), fail, "mobile emulation");
       await client.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
       await sleep(400);
@@ -1345,7 +1476,7 @@ async function main() {
       failures.push(...result.failures);
       const st = result.stats;
       console.log(`browser: loaded in headless Chromium (${st.requests} request${st.requests === 1 ? "" : "s"}, ${result.pageErrors.length} page errors)`);
-      console.log(`checks: ${st.kpis} KPIs, ${st.blocks} blocks, ${st.cells} table cells, ${st.lineCharts} chart modes, ${st.tooltips} hover tooltips, ${st.sortClicks} keyboard sorts, ${st.chartKeys} keyboard chart steps, ${st.touchPins} touch pin, ${st.contrastChecks} contrast pairs, ${st.focusChecks} focus ring, ${st.columnChecks} column visibility checks, reduced motion checked, theme toggle exercised, mobile layout checked`);
+      console.log(`checks: ${st.kpis} KPIs, ${st.blocks} blocks, ${st.cells} table cells, ${st.lineCharts} chart modes, ${st.tooltips} hover tooltips, ${st.sortClicks} keyboard sorts, ${st.chartKeys} keyboard chart steps, ${st.touchPins} touch pin, ${st.contrastChecks} contrast pairs, ${st.focusChecks} focus ring, ${st.columnChecks} column visibility checks, ${st.statusChecks} status field checks, reduced motion checked, theme toggle exercised, mobile layout checked`);
       for (const s of st.screenshots) console.log(`screenshot: ${s.path} (${s.width}x${s.height})`);
     }
   }

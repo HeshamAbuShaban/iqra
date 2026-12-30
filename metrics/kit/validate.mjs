@@ -328,6 +328,58 @@ function validateText(b, path, errs) {
   if (!any) errs.push(`${path}: provide "paragraphs" and/or "items"`);
 }
 
+function validateStatus(b, path, errs) {
+  checkKeys(b, ["id", "type", "title", "subtitle", "note", "span", "source", "window", "verdict", "states", "rows"], path, errs);
+  checkRequired(b, ["id", "title", "source", "window", "verdict", "states", "rows"], path, errs);
+  if ("verdict" in b) {
+    const v = b.verdict, p = `${path}.verdict`;
+    if (!isObj(v)) errs.push(`${p}: must be an object`);
+    else {
+      checkKeys(v, ["label", "detail", "tone"], p, errs);
+      checkRequired(v, ["label", "detail", "tone"], p, errs);
+      if (!isStr(v.label)) errs.push(`${p}.label: must be a non-empty string`);
+      if (!isStr(v.detail)) errs.push(`${p}.detail: must be a non-empty string`);
+      if (!COLORS.includes(v.tone)) errs.push(`${p}.tone: color must be one of ${COLORS.join(", ")}`);
+    }
+  }
+  const stateDefs = new Map();
+  if ("states" in b) {
+    if (!Array.isArray(b.states) || b.states.length < 1) errs.push(`${path}.states: must be a non-empty array`);
+    else b.states.forEach((st, i) => {
+      const p = `${path}.states[${i}]`;
+      if (!isObj(st)) { errs.push(`${p}: must be an object`); return; }
+      checkKeys(st, ["key", "label", "color", "blocking"], p, errs);
+      checkRequired(st, ["key", "label", "color", "blocking"], p, errs);
+      if (!isStr(st.key)) errs.push(`${p}.key: must be a non-empty string`);
+      else if (stateDefs.has(st.key)) errs.push(`${p}.key: duplicate state key "${st.key}"`);
+      else stateDefs.set(st.key, st);
+      if (!isStr(st.label)) errs.push(`${p}.label: must be a non-empty string`);
+      if (st.color !== undefined) checkColor(st.color, `${p}.color`, errs);
+      if ("blocking" in st && typeof st.blocking !== "boolean") errs.push(`${p}.blocking: must be boolean`);
+    });
+  }
+  if ("rows" in b) {
+    if (!Array.isArray(b.rows) || b.rows.length < 1) errs.push(`${path}.rows: must be a non-empty array`);
+    else {
+      const rowIds = new Set();
+      b.rows.forEach((row, ri) => {
+        const p = `${path}.rows[${ri}]`;
+        if (!isObj(row)) { errs.push(`${p}: must be an object`); return; }
+        checkKeys(row, ["id", "area", "state", "evidence", "remaining"], p, errs);
+        checkRequired(row, ["id", "area", "state", "evidence", "remaining"], p, errs);
+        if (!isStr(row.id)) errs.push(`${p}.id: must be a non-empty string`);
+        else if (rowIds.has(row.id)) errs.push(`${p}.id: duplicate row id "${row.id}"`);
+        else rowIds.add(row.id);
+        if (!isStr(row.area)) errs.push(`${p}.area: must be a non-empty string`);
+        if (!isStr(row.state)) errs.push(`${p}.state: must be a non-empty string`);
+        else if (stateDefs.size && !stateDefs.has(row.state)) errs.push(`${p}.state: "${row.state}" must match a defined state key`);
+        if (!isStr(row.evidence)) errs.push(`${p}.evidence: must be a non-empty string`);
+        if (!isStr(row.remaining)) errs.push(`${p}.remaining: must be a non-empty string`);
+      });
+    }
+  }
+}
+
 function validateBlock(b, path, errs) {
   if (!isObj(b)) { errs.push(`${path}: must be an object`); return; }
   if (!isStr(b.id)) errs.push(`${path}.id: must be a non-empty string`);
@@ -344,7 +396,8 @@ function validateBlock(b, path, errs) {
     case "share": validateShare(b, path, errs); break;
     case "table": validateTable(b, path, errs); break;
     case "text": validateText(b, path, errs); break;
-    default: errs.push(`${path}.type: must be line, share, table or text (got ${JSON.stringify(b.type)})`);
+    case "status": validateStatus(b, path, errs); break;
+    default: errs.push(`${path}.type: must be line, share, table, text or status (got ${JSON.stringify(b.type)})`);
   }
 }
 
