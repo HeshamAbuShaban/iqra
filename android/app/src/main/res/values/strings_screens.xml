@@ -74,6 +74,7 @@
 
     <!-- ===== PracticeScreen ===== -->
     <string name="practice_title">Practice</string>
+    <string name="practice_start">Start a recitation</string>
     <string name="practice_header_sub">%1$s sessions · %2$s words judged</string>
     <string name="practice_footnote">Accuracy counts words the engine judged. Words it never heard are shown separately.</string>
     <string name="practice_empty_title">Nothing practised yet</string>

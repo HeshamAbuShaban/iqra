@@ -1,58 +1,164 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="ui-monospace,Menlo,monospace">
-  <rect width="960" height="560" fill="#070B0C"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
+  <title id="title">From voice to verdict — Iqra's on-device pipeline</title>
+  <desc id="desc">Microphone audio passes a VAD gate into a streaming acoustic model. The phoneme stream it hears is compared, word by word, with expected phoneme units from the mushaf word table through dynamic programming alignment, producing per-word verdicts of correct, wrong or unheard, all kept in a session record on device.</desc>
+
   <defs>
-    <marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-      <path d="M0,0 L6,3 L0,6" fill="none" stroke="#2BB6A0" stroke-width="1.6"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#081214"/>
+      <stop offset="0.55" stop-color="#070C0D"/>
+      <stop offset="1" stop-color="#060A0B"/>
+    </linearGradient>
+    <radialGradient id="tealGlow" cx="0.12" cy="0.08" r="0.72">
+      <stop offset="0" stop-color="#2BB6A0" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#2BB6A0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="goldGlow" cx="0.9" cy="0.92" r="0.65">
+      <stop offset="0" stop-color="#D9B36B" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#D9B36B" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="arrowTeal" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M1 1 L8 4.5 L1 8" fill="none" stroke="#2BB6A0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
+    <marker id="arrowGold" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M1 1 L8 4.5 L1 8" fill="none" stroke="#D9B36B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      text { font-family: "Inter", "Segoe UI", "DejaVu Sans", system-ui, -apple-system, Arial, sans-serif; }
+      .mono { font-family: "JetBrains Mono", "SFMono-Regular", "DejaVu Sans Mono", monospace; }
+      .card { fill: #0C1516; stroke: #1E2E2F; stroke-width: 1.2; }
+      .title { fill: #EAF3EE; font-size: 18px; font-weight: 600; }
+      .sub { fill: #A7B8B3; font-size: 13px; }
+      .foot { fill: #7F938E; font-size: 12.5px; }
+      .step { fill: #2BB6A0; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+      .muted { fill: #8FA6A0; font-size: 14px; }
+      .tiny { fill: #6F827D; font-size: 12px; }
+    </style>
   </defs>
-  <g fill="none" stroke="#1E2A2A" stroke-width="1.4">
-    <rect x="40"  y="40"  width="240" height="64" rx="10"/>
-    <rect x="360" y="40"  width="240" height="64" rx="10"/>
-    <rect x="680" y="40"  width="240" height="64" rx="10"/>
-    <rect x="360" y="170" width="240" height="64" rx="10"/>
-    <rect x="360" y="300" width="240" height="64" rx="10"/>
-    <rect x="360" y="430" width="240" height="64" rx="10"/>
-  </g>
-  <g fill="#EAF3EE" font-size="15">
-    <text x="52"  y="67">microphone · 16 kHz mono</text>
-    <text x="52"  y="87" fill="#8FA6A0" font-size="12">the reciter's voice, on device</text>
-    <text x="372" y="67">VAD gate</text>
-    <text x="372" y="87" fill="#8FA6A0" font-size="12">speech passes, silence does not</text>
-    <text x="692" y="67">streaming acoustic model</text>
-    <text x="692" y="87" fill="#8FA6A0" font-size="12">zipformer2 · int8 · 72 MB</text>
-    <text x="372" y="197">phoneme symbols heard</text>
-    <text x="372" y="217" fill="#8FA6A0" font-size="12">the sounds of Arabic, not letters</text>
-    <text x="372" y="327">expected units per word</text>
-    <text x="372" y="347" fill="#8FA6A0" font-size="12">from the mushaf's phoneme table</text>
-    <text x="372" y="457">DP alignment → verdicts</text>
-    <text x="372" y="477" fill="#8FA6A0" font-size="12">correct · wrong · unheard — per word</text>
-  </g>
-  <g stroke="#2BB6A0" stroke-width="1.6" marker-end="url(#a)">
-    <line x1="280" y1="72"  x2="352" y2="72"/>
-    <line x1="600" y1="72"  x2="672" y2="72"/>
-    <line x1="800" y1="104" x2="800" y2="150"/>
-    <path d="M 800 150 Q 800 202 610 202" fill="none"/>
-    <line x1="480" y1="234" x2="480" y2="292"/>
-    <line x1="480" y1="364" x2="480" y2="422"/>
-  </g>
-  <g fill="#2BB6A0" font-size="12">
-    <text x="286" y="64">stream</text>
-    <text x="812" y="130">every 250 ms</text>
-    <text x="492" y="268">compare</text>
-    <text x="492" y="398">charge or match</text>
-  </g>
+
+  <rect width="1200" height="820" fill="url(#bg)"/>
+  <rect width="1200" height="820" fill="url(#tealGlow)"/>
+  <rect width="1200" height="820" fill="url(#goldGlow)"/>
+
+  <!-- Header -->
+  <text x="56" y="66" fill="#EAF3EE" font-size="34" font-weight="700" letter-spacing="-0.4">From voice to verdict</text>
+  <text x="56" y="99" class="muted">Qur'an recitation is heard, compared with the mushaf word by word, and judged only where the audio gives evidence.</text>
+  <text x="1144" y="64" text-anchor="end" class="tiny">Iqra · on-device pipeline</text>
+  <rect x="56" y="116" width="44" height="3" rx="1.5" fill="#2BB6A0"/>
+
+  <!-- Row 1: listen -->
   <g>
-    <rect x="680" y="300" width="240" height="194" rx="10" fill="none" stroke="#1E2A2A" stroke-width="1.4"/>
-    <text x="692" y="327" fill="#D9B36B" font-size="14">session record · on device</text>
-    <text x="692" y="351" fill="#8FA6A0" font-size="12">every verdict with its moment,</text>
-    <text x="692" y="369" fill="#8FA6A0" font-size="12">the symbol stream, and the</text>
-    <text x="692" y="387" fill="#8FA6A0" font-size="12">session's own audio — deleted</text>
-    <text x="692" y="405" fill="#8FA6A0" font-size="12">with the session, never uploaded</text>
-    <text x="692" y="433" fill="#8FA6A0" font-size="12">"hear the 2.5 s before this</text>
-    <text x="692" y="451" fill="#8FA6A0" font-size="12">verdict" in the report</text>
+    <rect x="56" y="142" width="328" height="120" rx="16" class="card"/>
+    <rect x="76" y="162" width="38" height="38" rx="11" fill="#102326"/>
+    <g fill="none" stroke="#2BB6A0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="90" y="171" width="10" height="16" rx="5"/>
+      <path d="M86 183a9 9 0 0 0 18 0M95 192v4M91 196h8"/>
+    </g>
+    <text x="128" y="177" class="title">Microphone</text>
+    <text x="128" y="197" class="sub">16 kHz mono audio</text>
+    <text x="76" y="239" class="foot">the reciter's voice, captured on the phone</text>
+
+    <line x1="384" y1="202" x2="431" y2="202" stroke="#2BB6A0" stroke-width="1.6" marker-end="url(#arrowTeal)"/>
+
+    <rect x="436" y="142" width="328" height="120" rx="16" class="card"/>
+    <rect x="456" y="162" width="38" height="38" rx="11" fill="#102326"/>
+    <g fill="none" stroke="#2BB6A0" stroke-width="1.8" stroke-linecap="round">
+      <path d="M465 181v8M470 175v20M475 178v14M480 172v26M485 179v12"/>
+    </g>
+    <text x="508" y="177" class="title">VAD gate</text>
+    <text x="508" y="197" class="sub">speech passes</text>
+    <text x="456" y="239" class="foot">silence never becomes a symbol</text>
+
+    <line x1="764" y1="202" x2="811" y2="202" stroke="#2BB6A0" stroke-width="1.6" marker-end="url(#arrowTeal)"/>
+
+    <rect x="816" y="142" width="328" height="120" rx="16" class="card"/>
+    <rect x="836" y="162" width="38" height="38" rx="11" fill="#102326"/>
+    <g fill="none" stroke="#2BB6A0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="846" y="173" width="18" height="16" rx="4"/>
+      <path d="M855 173v-3M855 189v3M843 181h3M864 181h3M848 176l2 2M860 184l2 2M862 176l-2 2M850 184l-2 2"/>
+    </g>
+    <text x="888" y="177" class="title">Streaming model</text>
+    <text x="888" y="197" class="sub">zipformer2 · int8 · 72 MB</text>
+    <text x="836" y="239" class="foot">emits a symbol every 250 ms</text>
   </g>
-  <g stroke="#D9B36B" stroke-width="1.2" stroke-dasharray="4 4">
-    <line x1="600" y1="462" x2="672" y2="420"/>
+
+  <!-- model down to phoneme stream -->
+  <line x1="954" y1="262" x2="954" y2="305" stroke="#2BB6A0" stroke-width="1.6" marker-end="url(#arrowTeal)"/>
+
+  <!-- Row 2: compare -->
+  <g>
+    <rect x="56" y="310" width="380" height="132" rx="16" class="card"/>
+    <rect x="76" y="330" width="38" height="38" rx="11" fill="#242014"/>
+    <g fill="none" stroke="#D9B36B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M84 341a3 3 0 0 1 3-3h7v22h-7a3 3 0 0 0-3 3zM97 338h8a3 3 0 0 1 3 3v16a3 3 0 0 1-3 3h-8"/>
+      <path d="M88 345h2M88 350h2M88 355h2"/>
+    </g>
+    <text x="128" y="347" class="title">Mushaf word table</text>
+    <text x="128" y="367" class="sub">expected phoneme units per word</text>
+    <text x="76" y="416" class="foot">the text every word is judged against</text>
+
+    <rect x="764" y="310" width="380" height="132" rx="16" class="card"/>
+    <rect x="784" y="330" width="38" height="38" rx="11" fill="#102326"/>
+    <g fill="none" stroke="#2BB6A0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M792 350c3-7 6-7 9 0s6 7 9 0 6-7 9 0"/>
+      <circle cx="803" cy="340" r="1.6" fill="#2BB6A0" stroke="none"/>
+    </g>
+    <text x="836" y="347" class="title">Phoneme stream heard</text>
+    <text x="836" y="367" class="sub">the model's symbols, in order</text>
+    <text x="784" y="416" class="foot">250 ms windows, decoded on the phone</text>
+
+    <line x1="436" y1="376" x2="473" y2="376" stroke="#D9B36B" stroke-width="1.6" marker-end="url(#arrowGold)"/>
+    <line x1="764" y1="376" x2="727" y2="376" stroke="#2BB6A0" stroke-width="1.6" marker-end="url(#arrowTeal)"/>
+
+    <rect x="478" y="298" width="244" height="156" rx="18" fill="#0C1819" stroke="#2BB6A0" stroke-opacity="0.55" stroke-width="1.5"/>
+    <text x="600" y="329" text-anchor="middle" class="step">COMPARE</text>
+    <text x="600" y="357" text-anchor="middle" fill="#EAF3EE" font-size="21" font-weight="700">DP alignment</text>
+    <line x1="512" y1="372" x2="688" y2="372" stroke="#1E3435" stroke-width="1.2"/>
+    <text x="600" y="396" text-anchor="middle" class="sub">compares the heard stream</text>
+    <text x="600" y="416" text-anchor="middle" class="sub">against expected units</text>
+    <text x="600" y="437" text-anchor="middle" class="tiny">word by word</text>
   </g>
-  <text x="40" y="540" fill="#5E6E69" font-size="12">nothing in this diagram touches a network. a charge is only ever laid on evidence the window actually heard.</text>
+
+  <!-- alignment down to verdicts -->
+  <line x1="600" y1="454" x2="600" y2="500" stroke="#2BB6A0" stroke-width="1.6" marker-end="url(#arrowTeal)"/>
+  <text x="614" y="484" class="tiny">per-word verdict</text>
+
+  <!-- Verdicts band -->
+  <rect x="56" y="506" width="1088" height="124" rx="16" class="card"/>
+  <text x="80" y="538" fill="#EAF3EE" font-size="17" font-weight="600">Per-word verdicts</text>
+  <text x="1120" y="538" text-anchor="end" class="tiny">frozen for the session · never a guess</text>
+
+  <rect x="80" y="552" width="336" height="60" rx="11" fill="#0E2421" stroke="#2BB6A0" stroke-opacity="0.38"/>
+  <circle cx="101" cy="582" r="5" fill="#5FD3BE"/>
+  <text x="116" y="574" fill="#7EE0CC" font-size="14.5" font-weight="600">Correct</text>
+  <text x="116" y="594" class="sub">heard and matched</text>
+
+  <rect x="432" y="552" width="336" height="60" rx="11" fill="#281715" stroke="#E8746B" stroke-opacity="0.38"/>
+  <circle cx="453" cy="582" r="5" fill="#F08A80"/>
+  <text x="468" y="574" fill="#F3A097" font-size="14.5" font-weight="600">Wrong</text>
+  <text x="468" y="594" class="sub">contradicted by evidence, with audio</text>
+
+  <rect x="784" y="552" width="336" height="60" rx="11" fill="#121B1B" stroke="#5E6E69" stroke-opacity="0.65"/>
+  <circle cx="805" cy="582" r="5" fill="#9FB0AB"/>
+  <text x="820" y="574" fill="#C4D0CC" font-size="14.5" font-weight="600">Unheard</text>
+  <text x="820" y="594" class="sub">not enough evidence — never a mistake</text>
+
+  <!-- Verdicts to record -->
+  <line x1="600" y1="630" x2="600" y2="650" stroke="#D9B36B" stroke-width="1.6" marker-end="url(#arrowGold)"/>
+  <text x="614" y="647" class="tiny">recorded on device</text>
+
+  <!-- Session record -->
+  <rect x="56" y="656" width="1088" height="92" rx="16" fill="#0D1414" stroke="#D9B36B" stroke-opacity="0.34" stroke-width="1.2"/>
+  <rect x="76" y="676" width="38" height="38" rx="11" fill="#242014"/>
+  <g fill="none" stroke="#D9B36B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M86 701l7-7 7 7M89 699v9h8v-9"/>
+    <path d="M91 706h4"/>
+  </g>
+  <text x="128" y="688" fill="#D9B36B" font-size="17" font-weight="600">Session record · on device</text>
+  <text x="128" y="710" class="sub">Every verdict with its moment, the symbol stream, and the session's own audio.</text>
+  <text x="128" y="729" class="foot">Hear the 2.5 s before a verdict in the report. Deleted with the session — never uploaded.</text>
+  <rect x="990" y="680" width="130" height="34" rx="17" fill="#102224" stroke="#2BB6A0" stroke-opacity="0.35"/>
+  <text x="1055" y="702" text-anchor="middle" fill="#7EE0CC" font-size="12.5" font-weight="600">no network</text>
+
+  <!-- Footer -->
+  <text x="600" y="788" text-anchor="middle" fill="#5E6E69" font-size="13">No account. No network. A red word is only ever drawn from evidence the window actually heard.</text>
 </svg>

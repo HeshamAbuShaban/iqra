@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -386,6 +387,7 @@ fun HomeTabRow(
                         role = Role.Tab,
                         onClick = { onSelect(t) },
                     )
+                    .heightIn(min = 48.dp)
                     // The selected tab is a raised tab, not an underlined text:
                     // on the paper ground a 2dp line was the only difference
                     // between three otherwise identical words.
@@ -410,7 +412,7 @@ fun HomeTabRow(
         // to the Surahs tab, where it changes something.
         if (selected == HomeTab.Surahs) {
             Box(
-                Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onViewChange),
+                Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onViewChange),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -442,20 +444,23 @@ fun SurahIndex(
     // composable usable on its own without forcing every caller to remember it.
     // Filtering is driven by the single search field on HomeScreen; this
     // composable used to carry a second one and home rendered two boxes.
-    val filtered = surahs
-    val meccan = remember(filtered) { filtered.filter { it.revelationType == "Meccan" } }
-    val madani = remember(filtered) { filtered.filter { it.revelationType == "Madani" } }
-    val gridRows = remember(filtered) { filtered.chunked(3) }
+    val meccan = remember(surahs) { surahs.filter { it.revelationType == "Meccan" } }
+    val madani = remember(surahs) { surahs.filter { it.revelationType == "Madani" } }
+    val gridRows = remember(surahs) { surahs.chunked(3) }
     // Where a recitation test should start on this page: the first ayah of this
     // surah that the page actually contains. Derived from the mushaf rather
     // than from `lastRead`, which only remembers a surah and a page - testing
     // from ayah 1 of a surah whose page 50 you were on would be a different
     // exercise from the one the card is offering.
     val mushafPages = vm.mushaf.collectAsStateWithLifecycle().value
-    fun anchorOn(surah: Int, page: Int): Int =
+    val resumeCtx = LocalContext.current
+    val resumeTick by ReaderPrefs.tick.collectAsStateWithLifecycle()
+    val resume = rememberHomeResume(resumeCtx, resumeTick)
+    val anchorOn: (Int, Int) -> Int = { surah, page ->
         mushafPages?.getOrNull(page - 1)?.lines
             ?.flatMap { it.words ?: emptyList() }
             ?.firstOrNull { it.surah == surah }?.verse ?: 1
+    }
     val continueInfo = remember(lastRead, surahs) {
         lastRead?.let { (num, page) -> surahs.firstOrNull { it.number == num }?.let { it to page } }
     }
@@ -466,18 +471,19 @@ fun SurahIndex(
                     Modifier.fillMaxSize().padding(horizontal = 12.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    item {
-                        val target = continueInfo?.first?.number ?: 1
-                        val targetPage = continueInfo?.second ?: 1
-                        TestHeroCard(
-                            surah = target,
-                            surahName = continueInfo?.first?.name,
-                            onTest = { onTest(target, anchorOn(target, targetPage)) },
-                        )
-                    }
-
-                    item { ResumeDoorsRow(vm, surahs, continueInfo, onOpen, onRecite, onListen) }
-                    item { RecentMiniCard(surahs, onOpenLog = onProgress) }
+                    homeOverview(
+                        vm = vm,
+                        surahs = surahs,
+                        continueInfo = continueInfo,
+                        onOpen = onOpen,
+                        onRecite = onRecite,
+                        onListen = onListen,
+                        onProgress = onProgress,
+                        onTest = onTest,
+                        recent = resume.recent,
+                        lastListen = resume.lastListen,
+                        anchorOn = anchorOn,
+                    )
                     if (meccan.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.home_section_meccan), meccan.size, false) }
                         items(meccan, key = { it.number }) { SurahRow(it, lastRead, onOpen) }
@@ -486,7 +492,7 @@ fun SurahIndex(
                         item { SectionHeader(stringResource(R.string.home_section_madani), madani.size, true) }
                         items(madani, key = { it.number }) { SurahRow(it, lastRead, onOpen) }
                     }
-                    if (filtered.isEmpty()) {
+                    if (surahs.isEmpty()) {
                         item { EmptyHint(stringResource(R.string.home_empty_surah_match)) }
                     }
                 }
@@ -495,18 +501,19 @@ fun SurahIndex(
                     Modifier.fillMaxSize().padding(horizontal = 12.dp),
                     contentPadding = PaddingValues(bottom = 24.dp, top = 4.dp),
                 ) {
-                    item {
-                        val target = continueInfo?.first?.number ?: 1
-                        val targetPage = continueInfo?.second ?: 1
-                        TestHeroCard(
-                            surah = target,
-                            surahName = continueInfo?.first?.name,
-                            onTest = { onTest(target, anchorOn(target, targetPage)) },
-                        )
-                    }
-
-                    item { ResumeDoorsRow(vm, surahs, continueInfo, onOpen, onRecite, onListen) }
-                    item { RecentMiniCard(surahs, onOpenLog = onProgress) }
+                    homeOverview(
+                        vm = vm,
+                        surahs = surahs,
+                        continueInfo = continueInfo,
+                        onOpen = onOpen,
+                        onRecite = onRecite,
+                        onListen = onListen,
+                        onProgress = onProgress,
+                        onTest = onTest,
+                        recent = resume.recent,
+                        lastListen = resume.lastListen,
+                        anchorOn = anchorOn,
+                    )
                     items(gridRows, key = { it.first().number }) { row ->
                         Row(
                             Modifier.fillMaxWidth(),
@@ -525,20 +532,79 @@ fun SurahIndex(
 }
 
 /**
+ * The opening items shared by the surah list and grid. Keeping them as lazy
+ * items, rather than one composed block, preserves independent scrolling and
+ * avoids maintaining two copies of the same Home content.
+ */
+private fun LazyListScope.homeOverview(
+    vm: PracticeViewModel,
+    surahs: List<SurahInfo>,
+    continueInfo: Pair<SurahInfo, Int>?,
+    onOpen: (Int, Int) -> Unit,
+    onRecite: (Int, Int, Int) -> Unit,
+    onListen: (Int, Int) -> Unit,
+    onProgress: () -> Unit,
+    onTest: (Int, Int) -> Unit,
+    recent: List<PracticeLog.Record>,
+    lastListen: Int,
+    anchorOn: (Int, Int) -> Int,
+) {
+    item {
+        val target = continueInfo?.first?.number ?: 1
+        val targetPage = continueInfo?.second ?: 1
+        TestHeroCard(
+            surah = target,
+            surahName = continueInfo?.first?.name,
+            onTest = { onTest(target, anchorOn(target, targetPage)) },
+        )
+    }
+    item {
+        ResumeDoorsRow(
+            vm = vm,
+            surahs = surahs,
+            continueInfo = continueInfo,
+            onOpen = onOpen,
+            onRecite = onRecite,
+            onListen = onListen,
+            recent = recent,
+            lastListen = lastListen,
+        )
+    }
+    item { RecentMiniCard(surahs, recent.take(2), onOpenLog = onProgress) }
+}
+
+/**
  * The three resume doors in one row - reading, reciting, listening are three
  * acts that end in different places, and the old layout stacked one icon and
  * two full-width cards in two different places. Compact, equal, quiet: the
  * act is named, the place is named, nothing else. A door with nothing behind
  * it dims rather than disappears, so the row holds its shape.
  */
-/** The last few sessions, read off the main thread. Empty until they are. */
+/**
+ * The small amount of Home's resume state, loaded once per preference/session
+ * change. The resume row and the recent-session card used to each parse the
+ * session directory; they now share this snapshot. Both reads are IO work,
+ * including the playback preference, and a failed read leaves the previous
+ * usable snapshot in place rather than crashing Home.
+ */
+private data class HomeResumeSnapshot(
+    val recent: List<PracticeLog.Record> = emptyList(),
+    val lastListen: Int = 0,
+)
+
 @Composable
-private fun rememberLatest(ctx: android.content.Context, tick: Int): List<PracticeLog.Record> {
-    var latest by remember { mutableStateOf(emptyList<PracticeLog.Record>()) }
+private fun rememberHomeResume(ctx: android.content.Context, tick: Int): HomeResumeSnapshot {
+    var snapshot by remember { mutableStateOf(HomeResumeSnapshot()) }
     LaunchedEffect(ctx, tick) {
-        latest = withContext(Dispatchers.IO) { PracticeLog.latest(ctx, 5) }
+        val previous = snapshot
+        snapshot = withContext(Dispatchers.IO) {
+            HomeResumeSnapshot(
+                recent = runCatching { PracticeLog.latest(ctx, 5) }.getOrElse { previous.recent },
+                lastListen = runCatching { AudioPrefs.lastPlayedSurah(ctx) }.getOrElse { previous.lastListen },
+            )
+        }
     }
-    return latest
+    return snapshot
 }
 
 @Composable
@@ -549,13 +615,11 @@ private fun ResumeDoorsRow(
     onOpen: (Int, Int) -> Unit,
     onRecite: (Int, Int, Int) -> Unit,
     onListen: (Int, Int) -> Unit,
+    recent: List<PracticeLog.Record>,
+    lastListen: Int,
 ) {
-    val ctx = LocalContext.current
-    val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
     val c = LocalIqraColors.current
-    val lastRecite = rememberLatest(ctx, tick)
-        .firstOrNull { it.safePosition != null }?.safePosition
-    val lastListen = remember(tick) { AudioPrefs.lastPlayedSurah(ctx) }
+    val lastRecite = recent.firstOrNull { it.safePosition != null }?.safePosition
     val reciteInfo = lastRecite?.let { (sn, ay) ->
         surahs.firstOrNull { it.number == sn }?.let { info ->
             Triple(info, ay, vm.pageOfVerse(sn, ay) ?: info.startPage)
@@ -666,12 +730,10 @@ private fun DoorTile(
 @Composable
 private fun RecentMiniCard(
     surahs: List<com.iqra.quran.data.SurahInfo>,
+    recent: List<PracticeLog.Record>,
     onOpenLog: () -> Unit,
 ) {
-    val ctx = LocalContext.current
-    val tick by ReaderPrefs.tick.collectAsStateWithLifecycle()
     val c = LocalIqraColors.current
-    val recent = rememberLatest(ctx, tick).take(2)
     if (recent.isEmpty()) return
     val lang = uiLanguage(LocalConfiguration.current)
     Column(Modifier.fillMaxWidth()) {
@@ -1275,7 +1337,7 @@ private fun AyahBookmarkRow(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Filled.Delete,
                     stringResource(R.string.home_cd_remove_ayah_bookmark),
@@ -1331,7 +1393,7 @@ private fun PageBookmarkRow(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Filled.Delete,
                     stringResource(R.string.home_cd_remove_bookmark),

@@ -204,7 +204,7 @@ fun ActivityHeatmap(
     onPick: ((Long) -> Unit)? = null,
 ) {
     val measurer = rememberTextMeasurer()
-    val monthStyle = TextStyle(fontSize = 9.sp, color = frame)
+    val monthStyle = TextStyle(fontSize = 10.sp, color = frame)
     // The configuration's locale, not Locale.getDefault(): below API 33 the
     // app locale is applied by a configuration-context wrap and the process
     // default still says the system language.

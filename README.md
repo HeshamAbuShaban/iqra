@@ -2,13 +2,7 @@
 
 **On-device Qur'an recitation practice.** Iqra follows your recitation through the 604-page Madinah mushaf and shows you what it heard, word by word, so you can see where you drifted while practising alone.
 
-<p>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2BB6A0?style=flat-square" alt="MIT licence"></a>
-  <img src="https://img.shields.io/badge/platform-Android_8.0%2B-0F1A1A?style=flat-square" alt="Android 8.0+">
-  <img src="https://img.shields.io/badge/mushaf-Madinah_604_pages-D9B36B?style=flat-square" alt="604-page Madinah mushaf">
-  <a href="https://github.com/HeshamAbuShaban/iqra/actions/workflows/build.yml"><img src="https://github.com/HeshamAbuShaban/iqra/actions/workflows/build.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/gate-48_checks-2BB6A0?style=flat-square" alt="48-check recognition gate">
-</p>
+Android 8.0+ · 604-page Madinah mushaf · MIT licence · [CI](https://github.com/HeshamAbuShaban/iqra/actions/workflows/build.yml) · [53-check measurement gate](#quality-the-measurement-gate)
 
 > A verdict is an accusation. Painting a word red tells someone they recited the Book of Allah wrongly. Never let a false accusation ship, and never let a non-verdict be drawn as one.
 
@@ -45,9 +39,7 @@ The marks are one instrument's reading of one microphone's audio - nothing more.
 
 ## How it works
 
-<p>
-  <img src="docs/img/pipeline.svg" width="720" alt="The pipeline: microphone, VAD gate, streaming acoustic model, heard phoneme symbols compared against per-word expected units, DP alignment, per-word verdicts, and the on-device session record">
-</p>
+<img src="docs/img/pipeline.svg" alt="From voice to verdict: microphone and VAD gate feed a streaming acoustic model; its phoneme stream and the mushaf word table meet in DP alignment; per-word correct, wrong and unheard verdicts are kept in a session record on device">
 
 The model emits **phoneme units**; the mushaf table holds **word strings**. Comparing them directly can never match - every candidate's coverage is identically `0.00` - and roughly ten rounds of threshold tuning were spent on that constant before the cause was found ([docs/RECOGNITION_ROOT_CAUSE.md](docs/RECOGNITION_ROOT_CAUSE.md)).
 
@@ -138,11 +130,11 @@ The [`CI`](.github/workflows/build.yml) workflow runs on every push to `main`, o
 2. run the model-free measurement gate;
 3. run the alignment kernel's JVM tests;
 4. build the debug APK;
-5. verify the APK identity (versionCode = commit count, versionName = Gradle's);
+5. verify the APK identity (versionCode = commit count with a shipped floor, versionName = Gradle's);
 6. upload the APK as a workflow artifact;
 7. on `main` only: publish a GitHub Release with generated release notes, then prune every older release.
 
-The build number is the commit count: `versionCode`, the release tag (`v<versionName>-build<N>`), and the build tag inside a session record are the same number, so an APK on a phone can always be traced back to a commit. Only the current release is kept on the Releases page; every older build remains in git history. A re-run for the same commit updates the existing release instead of failing.
+The build number is the commit count, floored at the highest build already shipped: `versionCode`, the release tag (`v<versionName>-build<N>`), and the build tag inside a session record are the same number, so an APK on a phone can always be traced back to a commit. The floor exists because rewriting history (a squash or rebase) makes the raw count go *down* while the APK on a phone stays where it was, and Android refuses an install that is older — the 430 → 425 downgrade. Above the floor the count is the identity; below it, the install is never older than what is already on any device. Only the current release is kept on the Releases page; every older build remains in git history. A re-run for the same commit updates the existing release instead of failing.
 
 ## Documentation
 

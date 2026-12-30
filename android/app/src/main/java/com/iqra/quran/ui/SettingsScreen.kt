@@ -172,7 +172,10 @@ fun SettingsScreen(
                             .clickable {
                                 scope.launch { scroll.animateScrollTo(offsets[key] ?: 0) }
                             }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            // The index is navigation, not decoration: make
+                            // the whole strip at least 48dp high.
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
             }
@@ -1063,6 +1066,7 @@ private fun ChoiceRow(
                             role = Role.RadioButton,
                             onClick = { onSelect(opt) },
                         )
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 ) {
                     Text(
@@ -1118,6 +1122,7 @@ private fun LanguageRow(tick: Int) {
                             val owesRecreate = AppLocales.apply(ctx, tag)
                             if (owesRecreate) (ctx as? android.app.Activity)?.recreate()
                         }
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 ) {
                     Text(
@@ -1163,7 +1168,9 @@ private fun SettingsSection(
                 .padding(top = 18.dp, bottom = 6.dp)
                 .clip(IqraShape.row)
                 .clickable { expanded = !expanded }
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                // A fold control is a button; 4dp of vertical padding left it
+                // a 28dp target. 14dp makes the whole header row tappable.
+                .padding(horizontal = 4.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // A gold lozenge, not a tracked uppercase label: Arabic has no

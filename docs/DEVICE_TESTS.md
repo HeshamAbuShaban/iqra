@@ -8,9 +8,9 @@ test below says what to do, what to watch, and what the record must show
 afterwards — pull the record (`adb shell run-as com.iqra.quran cat
 files/sessions/<file>.json`) and the tools name the rest.
 
-Run them on the newest build (versionCode = the commit count; confirm with
-`dumpsys package com.iqra.quran`). One recitation can cover several tests if
-it follows the shape.
+Run them on the newest build (versionCode = the commit count, floored at the
+last shipped build; confirm with `dumpsys package com.iqra.quran`). One
+recitation can cover several tests if it follows the shape.
 
 ## 1. The reader bounce (page publish reversing direction)
 

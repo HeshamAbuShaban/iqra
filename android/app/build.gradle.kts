@@ -7,11 +7,19 @@ plugins {
 // The record's build tag is "#<versionCode>" and the APK's identity is
 // versionCode alone. A hardcoded 1 made every local install indistinguishable:
 // no record on the device could say which build produced it, and the About
-// screen's "0.1.0" was a literal that never changed. versionCode is the commit
-// count everywhere - CI checks out the full history (fetch-depth: 0) and its
-// workflow asserts the APK's versionCode equals `git rev-list --count HEAD` -
-// so every committed change is a new installable identity and an uncommitted
-// tree reuses its parent's (honest: same tag, same installable name).
+// screen's "0.1.0" was a literal that never changed.
+//
+// The commit count is a FLOOR, not the value. History rewriting - a squash, a
+// rebase, or a fresh clone whose shallow boundary lands mid-history - makes
+// `git rev-list --count HEAD` go DOWN while the APK already on a phone stays
+// where it was, and Android then refuses the install with
+// INSTALL_FAILED_VERSION_DOWNGRADE. That is exactly what happened when the
+// count fell 430 -> 425. So the shipped value is `max(count, FLOOR)`, and the
+// floor is the highest build known to have shipped: a normal commit above the
+// floor is still its own count (the commit-count identity survives), and below
+// the floor the install is simply never older than what is already installed.
+val VERSION_CODE_FLOOR = 431
+
 fun gitCommitCount(): Int = try {
     val proc = ProcessBuilder("git", "rev-list", "--count", "HEAD")
         .directory(rootProject.projectDir)
@@ -41,7 +49,7 @@ android {
             val emulatorAbi = providers.gradleProperty("emulatorAbi").orNull == "true"
             abiFilters += if (emulatorAbi) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a")
         }
-        versionCode = gitCommitCount()
+        versionCode = maxOf(gitCommitCount(), VERSION_CODE_FLOOR)
         versionName = "0.2.0"
     }
     signingConfigs {

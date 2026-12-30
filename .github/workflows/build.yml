@@ -27,10 +27,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          # versionCode is the commit count (android/app/build.gradle.kts), and
-          # the release tag prints the same number. A shallow clone counts one
-          # commit and stamps every CI build versionCode 1 - the exact
-          # indistinguishability the commit-count scheme exists to end.
+          # versionCode is the commit count with a shipped floor
+          # (android/app/build.gradle.kts), and the release tag prints the same
+          # number. A shallow clone counts one commit; the floor keeps the APK
+          # from ever being stamped below a build already on a phone, which is
+          # the install-blocking downgrade the count alone allowed.
           fetch-depth: 0
 
       - name: Set up JDK 17
@@ -110,9 +111,11 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
-      # The APK must carry the number the workflow names it by. If checkout
-      # ever goes shallow again, CI says so here instead of shipping an APK
-      # stamped 1.
+      # The APK must carry the number the workflow names it by. The expected
+      # value is the commit count with the shipped floor applied - the same
+      # expression android/app/build.gradle.kts uses - so a shallow clone or a
+      # rewritten history fails here rather than shipping an install-blocking
+      # downgrade.
       - name: Verify APK identity
         run: |
           AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
@@ -122,8 +125,11 @@ jobs:
           APK_NAME=$(echo "$BADGING" | grep -oP "versionName='\K[^']+")
           BUILD=$(git rev-list --count HEAD)
           VERSION=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
-          [ "$APK_CODE" = "$BUILD" ] || { echo "versionCode $APK_CODE != commit count $BUILD (shallow clone?)"; exit 1; }
+          FLOOR=$(grep -oP 'VERSION_CODE_FLOOR = \K[0-9]+' android/app/build.gradle.kts)
+          EXPECTED=$(( BUILD > FLOOR ? BUILD : FLOOR ))
+          [ "$APK_CODE" = "$EXPECTED" ] || { echo "versionCode $APK_CODE != expected $EXPECTED (commit count $BUILD, floor $FLOOR)"; exit 1; }
           [ "$APK_NAME" = "$VERSION" ] || { echo "versionName $APK_NAME != gradle $VERSION"; exit 1; }
+          echo "APK_CODE=$APK_CODE" >> "$GITHUB_ENV"
           echo "APK identity: $APK_NAME build #$APK_CODE"
 
       - name: Upload APK artifact
@@ -133,16 +139,16 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
 
       # One release per commit, named by the same number the APK carries:
-      # versionName from the gradle file, build = commit count = versionCode.
-      # Re-running the job for the same commit updates the release instead of
-      # failing on the existing tag.
+      # versionName from the gradle file, build = versionCode (commit count
+      # with the shipped floor). Re-running the job for the same commit
+      # updates the release instead of failing on the existing tag.
       - name: Publish to GitHub Release
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
-          BUILD=$(git rev-list --count HEAD)
+          BUILD=$APK_CODE
           TAG="v$VERSION-build$BUILD"
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           # The changelog since the previous release tag. Tags are pruned to the
@@ -156,7 +162,7 @@ jobs:
             SINCE="recent history"
             CHANGES=$(git log --no-merges --pretty='- %s' -10 HEAD)
           fi
-          NOTES=$(printf '## Iqra %s · build %s\n\nDebug APK. `versionCode` = %s (the commit count); the session record'\''s build tag is `#%s`.\n\n### Changes (%s)\n\n%s\n\n### Install\n\n```bash\nadb install -r app-debug.apk\n```\n\nThe app downloads page data on first launch. The acoustic model is gated upstream and has to be copied in once.\n' \
+          NOTES=$(printf '## Iqra %s · build %s\n\nDebug APK. `versionCode` = %s (the commit count, floored at the last shipped build); the session record'\''s build tag is `#%s`.\n\n### Changes (%s)\n\n%s\n\n### Install\n\n```bash\nadb install -r app-debug.apk\n```\n\nThe app downloads page data on first launch. The acoustic model is gated upstream and has to be copied in once.\n' \
             "$VERSION" "$BUILD" "$BUILD" "$BUILD" "$SINCE" "$CHANGES")
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
@@ -189,7 +195,7 @@ jobs:
         if: success()
         run: |
           VERSION=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
-          BUILD=$(git rev-list --count HEAD)
+          BUILD=$APK_CODE
           {
             echo "## Iqra $VERSION · build $BUILD"
             echo ""

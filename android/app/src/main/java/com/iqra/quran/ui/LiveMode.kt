@@ -45,7 +45,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.sin
-import com.iqra.quran.ui.theme.LiveColors
 import com.iqra.quran.ui.theme.LocalIqraColors
 import com.iqra.quran.ui.theme.LocalLiveColors
 import androidx.compose.animation.core.Animatable
@@ -186,15 +185,6 @@ private fun LiveModeContent(
     // watches the map as a whole because a per-word effect would fire again on
     // every recomposition of that word. See Haptics.kt.
     WrongVerdictBuzz(vm)
-
-    // The lattice breathes on a period coprime with the horizon's, so the two never
-    // visibly lock into a shared rhythm.
-    val latticeFlow = rememberInfiniteTransition(label = "lattice")
-    val driftPhase by latticeFlow.animateFloat(
-        0f, 6.2831855f,
-        infiniteRepeatable(tween(19000, easing = LinearEasing)),
-        label = "latticePhase",
-    )
 
     var started by remember { mutableStateOf(false) }
     // Listening is live from the moment the tray appears - see the tray note.
@@ -508,8 +498,9 @@ private fun LiveModeContent(
             // why the gesture lives on the wave and nowhere else.
             GirihLattice(
                 colour = lc.lattice,
-                phase = if (animOn) driftPhase else 0.6f,
-                brighten = (voice.floatValue + onset.floatValue * 0.6f).coerceIn(0f, 1f),
+                animate = animOn,
+                amplitude = voice,
+                onset = onset,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
@@ -519,7 +510,6 @@ private fun LiveModeContent(
                     .clipToBounds(),
             )
             HorizonWave(
-                lc = lc,
                 colours = lcG,
                 history = history,
                 head = headState,
@@ -583,7 +573,7 @@ private fun LiveModeContent(
                 // retry cannot fix.
                 if (state == LiveState.Failed) {
                     val needsModel = problem == PracticeViewModel.EngineHint.FILES_MISSING
-                    TextButton(onClick = {
+                    TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
                         when {
                             needsModel -> onOpenSetup()
                             recording -> vm.stopRecite("decoder stopped")
@@ -798,14 +788,14 @@ private fun LiveModeContent(
             title = { Text(ltr(stringResource(R.string.live_exit_title))) },
             text = { Text(ltr(stringResource(R.string.live_exit_body))) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     showExit = false
                     vm.stopRecite("live exit")
                     onExit()
                 }) { Text(ltr(stringResource(R.string.live_leave))) }
             },
             dismissButton = {
-                TextButton(onClick = { showExit = false }) { Text(ltr(stringResource(R.string.live_stay))) }
+                TextButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showExit = false }) { Text(ltr(stringResource(R.string.live_stay))) }
             },
         )
     }
@@ -926,7 +916,6 @@ private enum class LiveState { Idle, Preparing, Failed, Quiet, Hearing, Thinking
  */
 @Composable
 private fun HorizonWave(
-    lc: LiveColors,
     colours: IqraColors,
     history: FloatArray,
     head: androidx.compose.runtime.MutableIntState,
@@ -939,17 +928,23 @@ private fun HorizonWave(
     modifier: Modifier = Modifier,
 ) {
     val band = remember { Path() }
-    val flow = rememberInfiniteTransition(label = "flow")
-    val drift by flow.animateFloat(
-        0f, 6.2831855f,
-        infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "drift")
-    val bloom by flow.animateFloat(
-        0f, 6.2831855f,
-        infiniteRepeatable(tween(15000, easing = LinearEasing)), label = "bloom")
-    val phD = if (animate) drift else 1.1f
-    val phB = if (animate) bloom else 2.2f
+    // Keep animation state out of composition. The canvas reads these values
+    // while drawing, so a frame invalidates the wave rather than the passage.
+    val animations = if (animate) {
+        val flow = rememberInfiniteTransition(label = "flow")
+        Pair(
+            flow.animateFloat(
+                0f, 6.2831855f,
+                infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "drift"),
+            flow.animateFloat(
+                0f, 6.2831855f,
+                infiniteRepeatable(tween(15000, easing = LinearEasing)), label = "bloom"),
+        )
+    } else null
 
     Canvas(modifier) {
+        val phD = animations?.first?.value ?: 1.1f
+        val phB = animations?.second?.value ?: 2.2f
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
@@ -1143,7 +1138,7 @@ private fun LiveWord(text: String, status: WordStatus?, isCurrent: Boolean, hide
 internal fun LensCount(c: IqraColors, label: String, value: String, tint: Color, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = tint)
-        Text(label, fontSize = 8.sp, color = c.inkFaint, maxLines = 1)
+        Text(label, fontSize = 10.sp, color = c.inkFaint, maxLines = 1)
     }
 }
 
@@ -1165,12 +1160,23 @@ internal fun LensCount(c: IqraColors, label: String, value: String, tint: Color,
 @Composable
 private fun GirihLattice(
     colour: Color,
-    phase: Float,
-    brighten: Float,
+    animate: Boolean,
+    amplitude: androidx.compose.runtime.MutableFloatState,
+    onset: androidx.compose.runtime.MutableFloatState,
     modifier: Modifier = Modifier,
 ) {
     val p = remember { Path() }
+    val phase = if (animate) {
+        val flow = rememberInfiniteTransition(label = "lattice")
+        flow.animateFloat(
+            0f, 6.2831855f,
+            infiniteRepeatable(tween(19000, easing = LinearEasing)),
+            label = "latticePhase",
+        )
+    } else null
     Canvas(modifier) {
+        val phaseValue = phase?.value ?: 0.6f
+        val brighten = (amplitude.floatValue + onset.floatValue * 0.6f).coerceIn(0f, 1f)
         val cell = size.minDimension / 8.5f
         if (cell <= 2f) return@Canvas
         val step = cell * 1.10f
@@ -1211,7 +1217,7 @@ private fun GirihLattice(
                 p.close()
                 // Square two, turned 45 degrees, which with the first makes the star.
                 val q = rad * 0.7071f
-                val wob = 1f + 0.02f * kotlin.math.sin(phase + (cc + r) * 0.7f)
+                val wob = 1f + 0.02f * kotlin.math.sin(phaseValue + (cc + r) * 0.7f)
                 p.moveTo(cxp, cyp - q * wob)
                 p.lineTo(cxp + q * wob, cyp)
                 p.lineTo(cxp, cyp + q * wob)

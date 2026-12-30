@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -168,6 +169,7 @@ fun AudioLibraryScreen(
                                     role = Role.RadioButton,
                                     onClick = { sort = s },
                                 )
+                                .heightIn(min = 48.dp)
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                         )
                     }
@@ -187,6 +189,7 @@ fun AudioLibraryScreen(
                         modifier = Modifier
                             .clip(IqraShape.chip)
                             .clickable { confirmDeleteAll = true }
+                            .heightIn(min = 48.dp)
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                     if (byReciter.size > 1) {
@@ -200,6 +203,7 @@ fun AudioLibraryScreen(
                                 modifier = Modifier
                                     .clip(IqraShape.chip)
                                     .clickable { confirmKeepReciter = currentReciter }
+                                    .heightIn(min = 48.dp)
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
                             )
                         }

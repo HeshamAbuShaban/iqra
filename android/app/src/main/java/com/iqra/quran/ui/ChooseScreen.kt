@@ -230,6 +230,7 @@ private fun ChooseContent(
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(c.accent.copy(alpha = 0.13f))
                                         .clickable { openPassage(lastRead.first) }
+                                        .heightIn(min = 48.dp)
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
                                 )
                             }
@@ -303,6 +304,7 @@ private fun ChooseContent(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(c.accent.copy(alpha = 0.12f))
                                 .clickable { stage = 0 }
+                                .heightIn(min = 48.dp)
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                         )
                     }
@@ -325,7 +327,7 @@ private fun ChooseContent(
                         ) {
                             Text(
                                 ltr(stringResource(R.string.choose_all_ayat, ayahCount)),
-                                fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp,
+                                fontSize = 11.sp, color = c.inkMuted,
                             )
                             Spacer(Modifier.height(10.dp))
                             Text(
@@ -344,8 +346,7 @@ private fun ChooseContent(
                             Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))
                                 .background(c.surface).padding(16.dp)
                         ) {
-                            Text(ltr(stringResource(R.string.choose_range_label)), fontSize = 11.sp, color = c.inkMuted,
-                                letterSpacing = 1.1.sp)
+                            Text(ltr(stringResource(R.string.choose_range_label)), fontSize = 11.sp, color = c.inkMuted)
                             Spacer(Modifier.height(6.dp))
                             AyahStepper(stringResource(R.string.choose_from_ayah), startAyah, ayahCount, c) {
                                 startAyah = it.coerceAtMost(endAyah)

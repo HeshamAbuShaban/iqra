@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -139,6 +141,7 @@ fun PracticeScreen(
     onOpen: (Int, Int) -> Unit,
     onPractise: (surah: Int, from: Int, count: Int) -> Unit,
     onOpenSession: (String) -> Unit,
+    onStart: () -> Unit,
     onBack: () -> Unit,
 ) {
     val c = LocalIqraColors.current
@@ -205,7 +208,7 @@ fun PracticeScreen(
                 CircularProgressIndicator(color = c.accent)
             }
 
-            summary.isEmpty -> EmptyPractice(c)
+            summary.isEmpty -> EmptyPractice(c, onStart)
 
             else -> {
                 val s = summary
@@ -358,13 +361,13 @@ private fun rememberSummary(ctx: android.content.Context, data: QuranData, tick:
 private fun rememberMushafPages(ctx: android.content.Context): List<MushafPage>? {
     var pages: List<MushafPage>? by remember { mutableStateOf(null) }
     LaunchedEffect(ctx) {
-        pages = Mushaf.load(ctx)
+        pages = withContext(Dispatchers.IO) { Mushaf.load(ctx) }
     }
     return pages
 }
 
 @Composable
-private fun EmptyPractice(c: IqraColors) {
+private fun EmptyPractice(c: IqraColors, onStart: () -> Unit) {
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         Column(
             Modifier.padding(36.dp),
@@ -389,6 +392,16 @@ private fun EmptyPractice(c: IqraColors) {
                 fontSize = 13.sp, lineHeight = 19.sp, color = c.inkMuted,
                 textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(18.dp))
+            Button(
+                onClick = onStart,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = c.accent,
+                    contentColor = c.ground,
+                ),
+            ) {
+                Text(stringResource(R.string.practice_start))
+            }
         }
     }
 }
@@ -526,7 +539,7 @@ private fun StudioKpis(s: PracticeLog.Summary, c: IqraColors) {
             Column(Modifier.weight(1f)) {
                 Text(
                     stringResource(R.string.studio_clarity),
-                    fontSize = 11.sp, letterSpacing = 0.4.sp, color = c.inkMuted,
+                    fontSize = 11.sp, color = c.inkMuted,
                 )
                 // One text run, with the sign at its own size. Two Texts in a
                 // Row put the sign on the baseline of the smaller one, which
@@ -630,7 +643,7 @@ private fun StatCell(
             modifier = Modifier.padding(top = 3.dp),
         )
         if (hint != null) Text(
-            hint, fontSize = 9.5.sp, lineHeight = 13.sp, color = c.inkFaint, maxLines = 2,
+            hint, fontSize = 10.sp, lineHeight = 13.sp, color = c.inkFaint, maxLines = 2,
         )
     }
 }
@@ -943,7 +956,7 @@ private fun EngineLabCard(
     val judged = s.recent.sumOf { it.judged }
     Panel(c) {
         Row(
-            Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 2.dp),
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -1138,7 +1151,7 @@ private fun PracticeCalendarCard(s: PracticeLog.Summary, c: IqraColors) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.studio_less),
-                        fontSize = 9.5.sp, color = c.inkFaint,
+                        fontSize = 10.sp, color = c.inkFaint,
                     )
                     Spacer(Modifier.width(5.dp))
                     listOf(0.20f, 0.45f, 0.7f, 1f).forEach { a ->
@@ -1150,12 +1163,12 @@ private fun PracticeCalendarCard(s: PracticeLog.Summary, c: IqraColors) {
                     }
                     Text(
                         stringResource(R.string.studio_more),
-                        fontSize = 9.5.sp, color = c.inkFaint,
+                        fontSize = 10.sp, color = c.inkFaint,
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
                         stringResource(R.string.studio_tap_day),
-                        fontSize = 9.5.sp, color = c.inkFaint,
+                        fontSize = 10.sp, color = c.inkFaint,
                     )
                 }
             }
@@ -1227,7 +1240,7 @@ private fun SurahCoverageCard(
             ) {
                 val cs = cell.toPx()
                 val gp = gap.toPx()
-                val numStyle = TextStyle(fontSize = 8.sp)
+                val numStyle = TextStyle(fontSize = 10.sp)
                 for (n in 1..114) {
                     val row = (n - 1) / cols
                     // The mushaf is read right to left. A canvas does not
@@ -1286,7 +1299,7 @@ private fun SurahCoverageCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.studio_less),
-                fontSize = 9.5.sp, color = c.inkFaint,
+                fontSize = 10.sp, color = c.inkFaint,
             )
             Spacer(Modifier.width(5.dp))
             listOf(0.18f, 0.42f, 0.68f, 0.92f).forEach { a ->
@@ -1298,12 +1311,12 @@ private fun SurahCoverageCard(
             }
             Text(
                 stringResource(R.string.studio_more),
-                fontSize = 9.5.sp, color = c.inkFaint,
+                fontSize = 10.sp, color = c.inkFaint,
             )
             Spacer(Modifier.weight(1f))
             Text(
                 stringResource(R.string.studio_tap_surah),
-                fontSize = 9.5.sp, color = c.inkFaint,
+                fontSize = 10.sp, color = c.inkFaint,
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -1472,7 +1485,7 @@ private fun RevisionPlanCard(
         }
         Text(
             stringResource(R.string.plan_hint),
-            fontSize = 9.5.sp, lineHeight = 13.sp, color = c.inkFaint,
+            fontSize = 10.sp, lineHeight = 13.sp, color = c.inkFaint,
         )
     }
 }
@@ -1762,7 +1775,7 @@ private fun RecentSessionsCard(
                             fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
                         )
                     }
-                    IconButton(onClick = { onManage(r.name) }, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = { onManage(r.name) }, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Filled.MoreVert, stringResource(R.string.practice_manage_report),
                             tint = c.inkFaint, modifier = Modifier.size(20.dp),

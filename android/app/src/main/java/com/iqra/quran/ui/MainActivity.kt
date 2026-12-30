@@ -633,7 +633,6 @@ private fun SearchSheet(
                             Text(
                                 "Try",
                                 fontSize = 11.sp,
-                                letterSpacing = 1.sp,
                                 color = c.inkFaint,
                             )
                             Spacer(Modifier.height(6.dp))
@@ -729,6 +728,7 @@ private fun FindChip(label: String, onClick: () -> Unit) {
         color = c.surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, c.hairline),
         onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
     ) {
         Text(
             label,
@@ -744,7 +744,6 @@ private fun FindSection(label: String) {
     Text(
         label,
         fontSize = 11.sp,
-        letterSpacing = 1.sp,
         fontWeight = FontWeight.SemiBold,
         color = LocalIqraColors.current.inkFaint,
         modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
@@ -897,13 +896,19 @@ private fun ExpectedWordsLine(
 }
 
 @Composable
-internal fun PulseDot(color: Color = wrongColor, label: String? = null) {
-    val t = rememberInfiniteTransition(label = "pulse")
-    val a by t.animateFloat(
-        0.35f, 1f,
-        infiniteRepeatable(tween(750), RepeatMode.Reverse),
-        label = "a",
-    )
+internal fun PulseDot(
+    color: Color = wrongColor,
+    label: String? = null,
+    animate: Boolean = true,
+) {
+    val a = if (animate) {
+        val t = rememberInfiniteTransition(label = "pulse")
+        t.animateFloat(
+            0.35f, 1f,
+            infiniteRepeatable(tween(750), RepeatMode.Reverse),
+            label = "a",
+        ).value
+    } else 1f
     Box(
         Modifier
             .size(10.dp)
@@ -977,6 +982,10 @@ fun App(
     var screenPage by rememberSaveable { mutableStateOf(-1) }
     var screenAnchor by rememberSaveable { mutableStateOf(-1) }
     var screenCount by rememberSaveable { mutableStateOf(7) }
+    // Keep the task that opened a chooser or live session so Back returns to
+    // that task instead of unexpectedly discarding it.
+    var chooseFrom by rememberSaveable { mutableStateOf("picker") }
+    var liveReturn by rememberSaveable { mutableStateOf("picker") }
     // Session record file name for the single-session report route.
     var screenReport by rememberSaveable { mutableStateOf("") }
     // Where the report was opened from, so its back button returns there. It
@@ -984,6 +993,17 @@ fun App(
     // straight from Live) and pressing back dumped the reciter into the
     // history list, two contexts away from where they stood.
     var reportFrom by rememberSaveable { mutableStateOf("progress") }
+    // The same return contract for every other screen that can be opened from
+    // more than one place. Each used to hard-code one origin, so a reader
+    // opened from Practice dropped the reader back to Home, and Settings' own
+    // Data / Diagnostics / Library / Practice doors all came back to Home.
+    // The origin is captured at the moment of opening, which is the only
+    // moment that knows it.
+    var readerReturn by rememberSaveable { mutableStateOf("picker") }
+    var dataReturn by rememberSaveable { mutableStateOf("picker") }
+    var diagReturn by rememberSaveable { mutableStateOf("picker") }
+    var progressReturn by rememberSaveable { mutableStateOf("picker") }
+    var libraryReturn by rememberSaveable { mutableStateOf("settings") }
     // Captured once, because the screen-dispatch lambdas below are plain lambdas
     // and cannot read a composition local.
     val appCtx = LocalContext.current
@@ -1013,8 +1033,14 @@ fun App(
         "console" -> Screen.Console
         else -> Screen.Picker
     }
-    val goReader: (Int, Int?, Int?) -> Unit = { s, p, a ->
+    // [from] is the task the reader was opened from, captured so Back and the
+    // reader's own back affordance return there. The reader is the one screen
+    // reachable from three tasks - Home, Practice and the audio library - and
+    // answering all three with "picker" is how a reader opened from Practice
+    // lost the practice screen behind it.
+    val goReader: (Int, Int?, Int?, String) -> Unit = { s, p, a, from ->
         screenSurah = s; screenPage = p ?: -1; screenAnchor = a ?: -1
+        readerReturn = from
         screenName = "reader"
     }
 
@@ -1026,15 +1052,19 @@ fun App(
         when (screenName) {
             "reader" -> {
                 if (vm.recording.value) vm.stopRecite("back out of reader")
-                screenName = "picker"
+                screenName = readerReturn
             }
             "live" -> {
                 if (vm.recording.value) vm.stopRecite("live exit")
-                screenName = "picker"
+                screenName = liveReturn
             }
+            "choose" -> screenName = chooseFrom
             "report" -> screenName = reportFrom
             "observer" -> screenName = "report"
-            "library" -> screenName = "settings"
+            "data" -> screenName = dataReturn
+            "diag" -> screenName = diagReturn
+            "progress" -> screenName = progressReturn
+            "library" -> screenName = libraryReturn
             "console" -> screenName = when {
                 vm.recording.value -> "live"
                 screenReport.isNotEmpty() -> "report"
@@ -1046,23 +1076,23 @@ fun App(
     }
 
     when (screen) {
-        Screen.Data -> DataSetupScreen { screenName = "picker" }
+        Screen.Data -> DataSetupScreen { screenName = dataReturn }
         Screen.Settings -> SettingsScreen(
             onBack = { screenName = "picker" },
-            onOpenData = { screenName = "data" },
-            onOpenProgress = { screenName = "progress" },
-            onOpenLibrary = { screenName = "library" },
-            onOpenDiag = { screenName = "diag" },
+            onOpenData = { dataReturn = "settings"; screenName = "data" },
+            onOpenProgress = { progressReturn = "settings"; screenName = "progress" },
+            onOpenLibrary = { libraryReturn = "settings"; screenName = "library" },
+            onOpenDiag = { diagReturn = "settings"; screenName = "diag" },
         )
         Screen.Library -> AudioLibraryScreen(
-            onBack = { screenName = "settings" },
+            onBack = { screenName = libraryReturn },
             onPlay = { surah, reciterId ->
                 // The row's file and the row's reciter are one choice: seat
                 // the reciter first so playback resolves to the file that was
                 // tapped, then open its mushaf page with the transport up.
                 AudioPrefs.setReciter(appCtx, reciterId)
                 AudioPrefs.setLastPlayedSurah(appCtx, surah)
-                goReader(surah, null, null)
+                goReader(surah, null, null, "library")
                 vm.togglePlaySurah(surah)
             },
         )
@@ -1071,13 +1101,23 @@ fun App(
         is Screen.Progress -> data?.let { d ->
             PracticeScreen(
                 data = d,
-                onOpen = { s, p -> goReader(s, p, null) },
+                onOpen = { s, p -> goReader(s, p, null, "progress") },
                 onPractise = { s, from, count ->
                     screenSurah = s; screenPage = from; screenCount = count
+                    liveReturn = "progress"
+                    reportFrom = "progress"
                     screenName = "live"
                 },
-                onOpenSession = { name -> screenReport = name; reportFrom = "progress"; screenName = "report" },
-            ) { reportFrom = "progress"; screenName = "picker" }
+                onOpenSession = { name ->
+                    screenReport = name
+                    reportFrom = "progress"
+                    screenName = "report"
+                },
+                onStart = {
+                    chooseFrom = "progress"
+                    screenName = "choose"
+                },
+            ) { screenName = progressReturn }
         }
         is Screen.Choose -> data?.let { d ->
             ChooseScreen(
@@ -1085,9 +1125,11 @@ fun App(
                 lastRead = lastRead,
                 onBegin = { s, a, n ->
                     screenSurah = s; screenPage = a; screenCount = n
+                    liveReturn = chooseFrom
+                    reportFrom = chooseFrom
                     screenName = "live"
                 },
-                onBack = { screenName = "picker" },
+                onBack = { screenName = chooseFrom },
             )
         }
         is Screen.Report -> data?.let { d ->
@@ -1102,20 +1144,23 @@ fun App(
             SessionObserverScreen(d, screenReport) { screenName = "report" }
         }
         Screen.Picker -> HomeScreen(vm, lastRead,
-            onOpen = { surah, page -> goReader(surah, page, null) },
-            onOpenAyah = { surah, page, ayah -> goReader(surah, page, ayah) },
+            onOpen = { surah, page -> goReader(surah, page, null, "picker") },
+            onOpenAyah = { surah, page, ayah -> goReader(surah, page, ayah, "picker") },
             onSettings = { screenName = "settings" },
-            onProgress = { screenName = "progress" },
-            onRecite = { s, p, a -> goReader(s, p, a) },
-            onListen = { s, p -> goReader(s, p, null) },
+            onProgress = { progressReturn = "picker"; screenName = "progress" },
+            onRecite = { s, p, a -> goReader(s, p, a, "picker") },
+            onListen = { s, p -> goReader(s, p, null, "picker") },
             // Opens the door, not the session. Choosing what to train on is a
             // question this card should not answer on the reader's behalf.
-            onTest = { _, _ -> screenName = "choose" },
+            onTest = { _, _ ->
+                chooseFrom = "picker"
+                screenName = "choose"
+            },
             onResume = {
                 // goReader carries the page; resumeLastRead would jump the
                 // engine first and the reader entry would jump again - two
                 // session boundaries for one tap.
-                lastRead?.let { (s, p) -> goReader(s, p, null) }
+                lastRead?.let { (s, p) -> goReader(s, p, null, "picker") }
             },
         )
         is Screen.Live -> data?.let { d ->
@@ -1135,9 +1180,9 @@ fun App(
                         ?: d.surahInfo(screen.surah)?.startPage ?: 1
                     onRequestMic { vm.startRecite(pg, screen.surah to screen.startAyah) }
                 },
-                onExit = { screenName = "picker" },
+                onExit = { screenName = liveReturn },
                 onOpenEngine = { screenName = "console" },
-                onOpenSetup = { screenName = "data" },
+                onOpenSetup = { dataReturn = "live"; screenName = "data" },
                 // Finishing a session goes straight to its report. `stopRecite`
                 // flushes the record synchronously before tearing the session down,
                 // so the file is on disk by the time this runs. Landing on a list
@@ -1145,15 +1190,17 @@ fun App(
                 onFinished = {
                     val name = PracticeLog.latestRecordName(appCtx)
                     if (name != null) {
-                        // Opened from a session that just ended, so back goes
-                        // home - returning "live" would re-enter a dead screen.
-                        screenReport = name; reportFrom = "picker"; screenName = "report"
+                        // Returning to Live would re-enter a dead screen. The
+                        // report goes back to the task that started it instead.
+                        screenReport = name
+                        reportFrom = liveReturn
+                        screenName = "report"
                     }
-                    else screenName = "progress"
+                    else screenName = liveReturn
                 },
             )
         }
-        is Screen.Diag -> DiagScreen(vm) { screenName = "picker" }
+        is Screen.Diag -> DiagScreen(vm) { screenName = diagReturn }
         Screen.Console -> EngineConsoleScreen(
             vm,
             // From the report, the console replays that record; from the
@@ -1185,7 +1232,7 @@ fun App(
                     // report follow), but no exit may leave the mic hot.
                     onBack = {
                         if (vm.recording.value) vm.stopRecite("back out of reader")
-                        screenName = "picker"
+                        screenName = readerReturn
                     },
                     onRequestMic = onRequestMic,
                     onBarMode = onReaderBar,
@@ -2055,6 +2102,7 @@ fun ReaderScreen(
     // so tuning brightness adjusted the panel's own preview and left the page
     // unchanged until something unrelated recomposed it.
     val prefTick by ReaderPrefs.tick.collectAsStateWithLifecycle()
+    val animateLive = remember(prefTick) { ReaderPrefs.liveAnimation(ctx) }
     val mat = remember(night, prefTick) { pageMat(ctx, night) }
     val pageInk = remember(night, prefTick) { NightPalette.pageInk(ctx) }
     val chromeInk = remember(night, prefTick) { NightPalette.chrome(ctx) }
@@ -2160,6 +2208,7 @@ fun ReaderScreen(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.96f),
                     shadowElevation = 8.dp,
                     modifier = Modifier.align(Alignment.BottomCenter)
+                        .heightIn(min = 48.dp)
                         .navigationBarsPadding()
                         .padding(bottom = 84.dp, start = 24.dp, end = 24.dp)
                         .clickable {
@@ -2257,9 +2306,14 @@ fun ReaderScreen(
                         // because "Listening" through a pause is the same lie
                         // the recording kept working through.
                         if (paused) {
-                            PulseDot(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), label = "")
+                            PulseDot(
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                label = "",
+                                animate = false,
+                            )
                         } else {
                             PulseDot(
+                                animate = animateLive,
                                 // REC says the session's audio is being KEPT (on
                                 // this device only) - not just heard. The engine
                                 // label stays diagnostic; the dot row is the one
@@ -2380,7 +2434,7 @@ fun ReaderScreen(
                         Spacer(Modifier.width(6.dp))
                         IconButton(
                             onClick = { vm.cancelRepeat() },
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(Icons.Filled.Close, "Cancel repeat", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
                         }
@@ -2523,7 +2577,7 @@ fun ReaderScreen(
 @Composable
 private fun SheetAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 9.dp),
+        Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = LocalIqraColors.current.accent)
@@ -2538,7 +2592,6 @@ private fun SheetSectionHeader(label: String) {
     Text(
         label,
         fontSize = 10.sp,
-        letterSpacing = 1.2.sp,
         color = LocalIqraColors.current.inkFaint,
         modifier = Modifier.padding(top = 8.dp, bottom = 1.dp),
     )
@@ -2566,7 +2619,7 @@ private fun BookmarkRow(
 ) {
     val c = LocalIqraColors.current
     Row(
-        Modifier.fillMaxWidth().clickable { onToggle() }.padding(vertical = 9.dp),
+        Modifier.fillMaxWidth().clickable { onToggle() }.padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -2710,6 +2763,7 @@ private fun ReferencePlaySheet(
                                 else c.surface
                             )
                             .clickable { speed = pct }
+                            .heightIn(min = 48.dp)
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
@@ -2901,7 +2955,10 @@ fun Mushaf_firstPage(pages: List<MushafPage>, surah: Int): Int =
     com.iqra.quran.data.Mushaf.firstPageOfSurah(pages, surah)
 
 private object PageImageCache {
-    private const val MAX = 4
+    // Four full-page ARGB bitmaps are about 27 MB at the shipped 1024x1656
+    // resolution. Six keeps the current page and its immediate neighbours
+    // warm during an ordinary turn without retaining the whole mushaf.
+    private const val MAX = 6
     private val map = LinkedHashMap<Int, ImageBitmap>(MAX, 0.75f, true)
 
     @Synchronized
@@ -3295,6 +3352,77 @@ private fun pageOrphanInk(image: ImageBitmap, rows: List<RectF>): List<RectF> {
     return out
 }
 
+/** Page-only word/box join. No verdict or audio state belongs in this map. */
+private typealias AyahWordsAndMasks = Map<String, Pair<List<MushafWord>, List<WordMask?>>>
+
+/**
+ * Build the geometry of one printed page on an IO dispatcher.
+ *
+ * The DB and layout are independent inputs, but their pairing is deterministic:
+ * tokens and ornaments come from the layout, bodies and marks from the DB. Keep
+ * that work out of `draws`, which is rebuilt whenever a verdict arrives.
+ */
+private fun buildWordsAndMasks(
+    allWords: List<MushafWord>,
+    lineGroups: Map<String, List<RectF>>,
+): AyahWordsAndMasks {
+    val slotsByAyah = allWords.groupBy { "${it.surah}:${it.verse}" }
+        .mapValues { (_, ws) -> pageSlots(ws.sortedBy { it.wordInVerse }.map { it.text }) }
+    val byAyah = LinkedHashMap<String, MutableList<Pair<Int, RectF>>>()
+    val orderedKeys = lineGroups.keys.mapNotNull { k ->
+        val pp = k.split(":")
+        if (pp.size != 3) return@mapNotNull null
+        val surah = pp[0].toIntOrNull() ?: return@mapNotNull null
+        val ayah = pp[1].toIntOrNull() ?: return@mapNotNull null
+        val line = pp[2].toIntOrNull() ?: return@mapNotNull null
+        Triple(surah, ayah, line) to k
+    }.sortedWith(compareBy({ it.first.first }, { it.first.second }, { it.first.third }))
+    for ((_, gk) in orderedKeys) {
+        val ak = gk.substringBeforeLast(":")
+        val line = gk.substringAfterLast(":").toInt()
+        byAyah.getOrPut(ak) { mutableListOf() }
+            .addAll((lineGroups[gk] ?: emptyList()).map { line to it })
+    }
+    val wordsByAyah = allWords.groupBy { "${it.surah}:${it.verse}" }
+        .mapValues { (_, ws) -> ws.sortedBy { it.wordInVerse } }
+    return buildMap {
+        for ((ak, rectsAll) in byAyah) {
+            val words = wordsByAyah[ak] ?: continue
+            // One box per printed token, zipped against the layout's own token
+            // list. A count mismatch leaves this ayah unboxed rather than
+            // guessing and erasing the wrong word in hide mode.
+            val masks = pairAyahBoxes(rectsAll, slotsByAyah[ak] ?: emptyList(), words.size)
+                ?: continue
+            put(ak, words to masks)
+        }
+    }
+}
+
+/** Attach only the orphan ink near each word; never hide a revealed word. */
+private fun buildOrphansByWord(
+    hide: Boolean,
+    orphanInk: List<RectF>,
+    wordsAndMasksByAyah: AyahWordsAndMasks,
+): Map<String, List<RectF>> {
+    if (!hide || orphanInk.isEmpty()) return emptyMap()
+    return buildMap {
+        for ((ak, pair) in wordsAndMasksByAyah) {
+            val (words, masks) = pair
+            for (i in words.indices) {
+                val wm = masks[i] ?: continue
+                val b = wm.body
+                val near = orphanInk.filter { o ->
+                    !(o.left > b.right + ORPHAN_NEAR_PX || o.right < b.left - ORPHAN_NEAR_PX ||
+                        o.top > b.bottom + ORPHAN_NEAR_PX || o.bottom < b.top - ORPHAN_NEAR_PX)
+                }
+                if (near.isNotEmpty()) {
+                    put("${words[i].surah}:${words[i].verse}:${words[i].wordInVerse}", near)
+                }
+            }
+        }
+    }
+}
+
 private data class WordStyle(
     val fg: Color,
     val bg: Color,
@@ -3604,7 +3732,7 @@ fun ReferencePlayerBar(
     val shownPos = scrub?.toInt() ?: posMs
     Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPrev, enabled = !loading, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onPrev, enabled = !loading, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.SkipPrevious, "Previous surah", tint = MaterialTheme.colorScheme.onSurface)
             }
             if (loading) {
@@ -3614,7 +3742,7 @@ fun ReferencePlayerBar(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             } else {
-                IconButton(onClick = onPlayPause, modifier = Modifier.size(38.dp)) {
+                IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
                     Icon(
                         if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                         if (paused) "Resume" else "Pause",
@@ -3622,7 +3750,7 @@ fun ReferencePlayerBar(
                     )
                 }
             }
-            IconButton(onClick = onNext, enabled = !loading, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onNext, enabled = !loading, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Filled.SkipNext, "Next surah", tint = MaterialTheme.colorScheme.onSurface)
             }
             Text(
@@ -3646,7 +3774,7 @@ fun ReferencePlayerBar(
             Surface(
                 shape = Pill,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                modifier = Modifier.clickable(onClick = onCycleSpeed),
+                modifier = Modifier.clickable(onClick = onCycleSpeed).heightIn(min = 48.dp),
             ) {
                 Text(
                     speedLabel(speedPercent),
@@ -3725,10 +3853,18 @@ fun MushafPageView(
 ) {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val lineGroups = remember(page.page) {
-        GlyphCoords.ensure(ctx)
-        GlyphCoords.lineGroups(page.page)
+    // Database file IO and SQLite queries belong on IO, never in composition.
+    // A failed load is an empty geometry result: the printed page remains
+    // readable and hide mode must not guess at word positions.
+    val lineGroupsState by produceState<Map<String, List<RectF>>?>(initialValue = null, page.page) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                GlyphCoords.ensure(ctx)
+                GlyphCoords.lineGroups(page.page)
+            }.getOrElse { emptyMap<String, List<RectF>>() }
+        }
     }
+    val lineGroups = lineGroupsState ?: emptyMap()
     var loadFailed by remember(page.page) { mutableStateOf(false) }
     val bmpState by produceState<ImageBitmap?>(initialValue = PageImageCache.get(page.page), page.page) {
         if (value == null && !loadFailed) {
@@ -3774,81 +3910,46 @@ fun MushafPageView(
     }
 
     val allWords = remember(page.page) { page.lines.flatMap { it.words ?: emptyList() } }
-    // Printed tokens per ayah, from the layout text. Keyed on the page alone:
-    // the token list only changes when the page does, so it must not be rebuilt
-    // on every status tick like `draws` below.
-    val slotsByAyah = remember(page.page, allWords) {
-        allWords.groupBy { "${it.surah}:${it.verse}" }
-            .mapValues { (_, ws) -> pageSlots(ws.sortedBy { it.wordInVerse }.map { it.text }) }
-    }
     val cs = MaterialTheme.colorScheme
     // Colour a masked word has to be filled with, sampled from the page itself
     // so it is right for all 604 pages and both themes.
     val paper = remember(page.page, bmp, night, cs.background) {
         pagePaper(bmp, cs.background, night, ctx)
     }
-    // The ink no glyph row describes, per page: the last of the specks a
-    // hidden word showed. Computed only in hide mode, and only once a page.
-    val orphanInk = remember(page.page, hide, bmp) {
-        if (hide) pageOrphanInk(bmp, lineGroups.values.flatten()) else emptyList()
-    }
-    // Page-only geometry, cached per page: the ayah→boxes join and the
-    // word→box pairing are functions of the page's own data (DB rects, layout
-    // tokens, word list) and of no verdict. They used to sit inside the
-    // verdict-keyed `draws` remember, so live recitation re-paired every box
-    // on the page and re-grouped every word list several times a second -
-    // the hide-mode lag the user felt.
-    val wordsAndMasksByAyah = remember(page.page, allWords, lineGroups, slotsByAyah) {
-        val byAyah = LinkedHashMap<String, MutableList<Pair<Int, RectF>>>()
-        val orderedKeys = lineGroups.keys.mapNotNull { k ->
-            val pp = k.split(":")
-            if (pp.size != 3) null
-            else Triple(pp[0].toInt(), pp[1].toInt(), pp[2].toInt()) to k
-        }.sortedWith(compareBy({ it.first.first }, { it.first.second }, { it.first.third }))
-        for ((_, gk) in orderedKeys) {
-            val ak = gk.substringBeforeLast(":")
-            val line = gk.substringAfterLast(":").toIntOrNull() ?: 0
-            byAyah.getOrPut(ak) { mutableListOf() }
-                .addAll((lineGroups[gk] ?: emptyList()).map { line to it })
+
+    // Page-only geometry is deterministic and verdict-independent. Build it on
+    // IO once per page, rather than re-pairing every box on each engine tick.
+    val wordsAndMasksState by produceState<AyahWordsAndMasks?>(initialValue = null, lineGroupsState, allWords) {
+        value = withContext(Dispatchers.IO) {
+            val groups = lineGroupsState
+            if (groups == null) emptyMap()
+            else runCatching { buildWordsAndMasks(allWords, groups) }
+                .getOrElse { emptyMap<String, Pair<List<MushafWord>, List<WordMask?>>>() }
         }
-        val wordsByAyah = allWords.groupBy { "${it.surah}:${it.verse}" }
-            .mapValues { (_, ws) -> ws.sortedBy { it.wordInVerse } }
-        buildMap {
-            for ((ak, rectsAll) in byAyah) {
-                val words = wordsByAyah[ak] ?: continue
-                // One box per printed token, zipped against the layout's own
-                // token list: the roundel, the ۞ and the ۩ are then excluded
-                // because the layout says they are not words, never because
-                // they looked small. Returns exactly words.size rects, or null
-                // when the counts cannot be reconciled - see pairAyahBoxes.
-                val masks = pairAyahBoxes(rectsAll, slotsByAyah[ak] ?: emptyList(), words.size)
-                    ?: continue
-                put(ak, words to masks)
+    }
+    val wordsAndMasksByAyah = wordsAndMasksState ?: emptyMap()
+
+    // Orphan ink is the most expensive hide-mode analysis: it walks the full
+    // page bitmap. Keep it off the UI thread and recompute only when the page,
+    // bitmap, hide setting, or glyph geometry actually changes.
+    val orphanInk by produceState<List<RectF>>(emptyList(), page.page, hide, bmp, lineGroupsState) {
+        value = withContext(Dispatchers.IO) {
+            val bitmap = bmp
+            val groups = lineGroupsState
+            if (hide && bitmap != null && groups != null) {
+                runCatching { pageOrphanInk(bitmap, groups.values.flatten()) }
+                    .getOrElse { emptyList<RectF>() }
+            } else {
+                emptyList()
             }
         }
     }
-    // Each word's own orphan ink, chosen once per page by the very near-test
-    // maskRectOf applies. maskRectOf used to scan the page-wide orphan list
-    // for every word on every verdict tick; the per-word list is a handful of
-    // rects. The revealed-word guard still runs LIVE against the current
-    // revealed set inside maskRectOf, so the output is byte-identical.
-    val orphansByWord = remember(page.page, hide, orphanInk, wordsAndMasksByAyah) {
-        if (!hide || orphanInk.isEmpty()) emptyMap()
-        else buildMap {
-            for ((ak, pair) in wordsAndMasksByAyah) {
-                val (words, masks) = pair
-                for (i in words.indices) {
-                    val wm = masks[i] ?: continue
-                    val b = wm.body
-                    val near = orphanInk.filter { o ->
-                        !(o.left > b.right + ORPHAN_NEAR_PX || o.right < b.left - ORPHAN_NEAR_PX ||
-                            o.top > b.bottom + ORPHAN_NEAR_PX || o.bottom < b.top - ORPHAN_NEAR_PX)
-                    }
-                    if (near.isNotEmpty()) {
-                        put("${words[i].surah}:${words[i].verse}:${words[i].wordInVerse}", near)
-                    }
-                }
-            }
+    val orphansByWord by produceState<Map<String, List<RectF>>>(
+        emptyMap(), page.page, hide, orphanInk, wordsAndMasksState,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { buildOrphansByWord(hide, orphanInk, wordsAndMasksState ?: emptyMap()) }
+                .getOrElse { emptyMap<String, List<RectF>>() }
         }
     }
     val draws = remember(

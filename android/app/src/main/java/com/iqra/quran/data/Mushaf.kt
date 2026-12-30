@@ -13,7 +13,7 @@ import org.json.JSONArray
  * map recognition results onto display words.
  */
 object Mushaf {
-    private var cache: List<MushafPage>? = null
+    @Volatile private var cache: List<MushafPage>? = null
 
     suspend fun load(context: Context): List<MushafPage> = withContext(Dispatchers.IO) {
         cache ?: run {
@@ -74,7 +74,15 @@ object Mushaf {
                 pages.add(MushafPage(pageNum, outLines))
             }
             Log.i("Mushaf", "loaded ${pages.size} pages")
-            pages.also { cache = it }
+            // Build the surah/page indexes while still on the IO dispatcher.
+            // `ayahWords`, `wordsForSurah` and `firstPageOfSurah` are called
+            // from composition; without this warm-up their first call scans
+            // all 77,429 words on the main thread. Publish the cache only
+            // after the indexes are ready, so another caller cannot observe a
+            // half-built cache.
+            buildIndex(pages)
+            cache = pages
+            pages
         }
     }
 
@@ -99,7 +107,7 @@ object Mushaf {
     // the handoff page is latched; each call was O(mushaf). The index is built
     // once per loaded pages list - identity is a safe key because load() is a
     // singleton cache and hands back the same list.
-    private var indexSource: List<MushafPage>? = null
+    @Volatile private var indexSource: List<MushafPage>? = null
     private var firstPage: Map<Int, Int> = emptyMap()
     private var wordsBySurah: Map<Int, List<MushafWord>> = emptyMap()
 

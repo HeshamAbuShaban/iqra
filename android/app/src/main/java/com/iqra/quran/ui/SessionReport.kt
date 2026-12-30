@@ -122,7 +122,9 @@ fun SessionReportScreen(
     val ctx = LocalContext.current
     val clip = LocalClipboardManager.current
     var rec by remember { mutableStateOf<PracticeLog.Record?>(null) }
-    var loaded by remember { mutableStateOf(false) }
+    // The route name is part of the loading identity. A Boolean alone lets the
+    // previous record's header remain visible while another record is read.
+    var loadedName by remember { mutableStateOf<String?>(null) }
     // ayah -> consecutive clean sessions across the durable history, read
     // beside the record so the report can name the ayat that have consolidated
     // and those still counting. See PracticeShares.cleanPasses.
@@ -132,17 +134,6 @@ fun SessionReportScreen(
     // silent no-op, and the report is the promised place for it.
     var showDetail by remember { mutableStateOf(ReaderPrefs.diagnostics(ctx)) }
     var copied by remember { mutableStateOf(false) }
-
-    LaunchedEffect(recordName) {
-        val pair = withContext(Dispatchers.IO) {
-            // The words are named from the mushaf's own index; see ayahWords.
-            com.iqra.quran.data.Mushaf.load(ctx)
-            PracticeLog.record(ctx, recordName) to PracticeLog.cleanPasses(ctx)
-        }
-        rec = pair.first
-        streaks = pair.second
-        loaded = true
-    }
 
     // The session's own audio, when the record names it and the WAV is still
     // on this device. One player for the whole screen - two rows sounding at
@@ -213,6 +204,33 @@ fun SessionReportScreen(
     // Separate full-page session sound dashboard, not a small card inside the
     // long report. `remember`, not `rememberSaveable`.
     var showAudio by remember { mutableStateOf(false) }
+
+    LaunchedEffect(recordName) {
+        // A route change is a new report, not a continuation of the old
+        // report's audio dashboard. Do not carry its open page, clip selection
+        // or transport position into the new record. On process recreation
+        // loadedName is null and the non-saveable audio state is fresh anyway.
+        if (loadedName != null && loadedName != recordName) {
+            showAudio = false
+            playingKey = null
+            sessionPaused = false
+            sessionPosMs = 0
+            copied = false
+        }
+        rec = null
+        streaks = emptyMap()
+        loadedName = null
+        val pair = withContext(Dispatchers.IO) {
+            // The words are named from the mushaf's own index; see ayahWords.
+            com.iqra.quran.data.Mushaf.load(ctx)
+            PracticeLog.record(ctx, recordName) to PracticeLog.cleanPasses(ctx)
+        }
+        rec = pair.first
+        streaks = pair.second
+        loadedName = recordName
+    }
+    val loaded = loadedName == recordName
+
     // Scrub from the dashboard: seek the running transport, or start one from
     // the chosen moment - a control that does nothing when stopped is a lie.
     val seekSession: (Int) -> Unit = { ms ->
@@ -281,7 +299,7 @@ fun SessionReportScreen(
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.report_title), fontSize = 17.sp, color = c.ink,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    val r0 = rec
+                    val r0 = if (loaded) rec else null
                     if (r0 != null) {
                         val pos = r0.safePosition
                         Text(
@@ -297,7 +315,7 @@ fun SessionReportScreen(
             }
         },
     ) { pad ->
-        val r = rec
+        val r = if (loaded) rec else null
         if (showAudio && r != null && r.audioFile != null) {
             SessionAudioDashboardScreen(
                 r = r,
@@ -396,7 +414,6 @@ fun SessionReportScreen(
                             Text(
                                 stringResource(R.string.report_engine_detail),
                                 fontSize = 11.sp, color = c.inkMuted,
-                                letterSpacing = 1.1.sp,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
@@ -637,7 +654,7 @@ private fun VerdictCard(r: PracticeLog.Record, c: IqraColors) {
                 // fraction the ring already shows the number and the column only
                 // names it; without one the pair moves down here.
                 if (headlineFraction != null) {
-                    Text(headlineLabel, fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp)
+                    Text(headlineLabel, fontSize = 11.sp, color = c.inkMuted)
                 } else {
                     Stat(c.ink, headlineValue, headlineLabel)
                 }
@@ -806,7 +823,7 @@ private fun AyahCard(r: PracticeLog.Record, c: IqraColors, streaks: Map<String, 
         }
     }
     Panel(c) {
-        Text(stringResource(R.string.report_ayah_by_ayah), fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp)
+        Text(stringResource(R.string.report_ayah_by_ayah), fontSize = 11.sp, color = c.inkMuted)
         Spacer(Modifier.height(12.dp))
         AyahStrip(
             outcomes = outcomes,
@@ -838,7 +855,7 @@ private fun AyahCard(r: PracticeLog.Record, c: IqraColors, streaks: Map<String, 
                 Text(
                     if (p.lastClean) stringResource(R.string.report_pass_clean, p.visits)
                     else stringResource(R.string.report_pass_dirty, p.visits),
-                    fontSize = 9.sp, color = c.inkFaint,
+                    fontSize = 10.sp, color = c.inkFaint,
                     modifier = Modifier.padding(start = 64.dp, top = 1.dp),
                 )
             }
@@ -853,7 +870,7 @@ private fun AyahCard(r: PracticeLog.Record, c: IqraColors, streaks: Map<String, 
                 Text(
                     if (held) stringResource(R.string.report_consolidated, streak)
                     else stringResource(R.string.report_clean_streak, streak),
-                    fontSize = 9.sp, color = if (held) c.gold else c.inkFaint,
+                    fontSize = 10.sp, color = if (held) c.gold else c.inkFaint,
                     modifier = Modifier.padding(start = 64.dp, top = 1.dp),
                 )
             }
@@ -895,7 +912,7 @@ private fun BreakdownCard(r: PracticeLog.Record, c: IqraColors) {
     val full = r.accuracyWithUnknown
     val accF = acc
     Panel(c) {
-        Text(stringResource(R.string.report_verdicts), fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp)
+        Text(stringResource(R.string.report_verdicts), fontSize = 11.sp, color = c.inkMuted)
         Spacer(Modifier.height(10.dp))
         if (acc != null) {
             CompareBars(
@@ -952,7 +969,7 @@ private fun MissesCard(r: PracticeLog.Record, data: QuranData, c: IqraColors) {
                 // most misleading kind of report, because it reads as success.
                 if (r.judged > 0) stringResource(R.string.report_misses_none_wrong)
                 else stringResource(R.string.report_misses_none),
-                fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp,
+                fontSize = 11.sp, color = c.inkMuted,
             )
             Spacer(Modifier.height(8.dp))
             Text(
@@ -964,7 +981,7 @@ private fun MissesCard(r: PracticeLog.Record, data: QuranData, c: IqraColors) {
         return
     }
     Panel(c) {
-        Text(stringResource(R.string.report_misses_title), fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp)
+        Text(stringResource(R.string.report_misses_title), fontSize = 11.sp, color = c.inkMuted)
         Spacer(Modifier.height(10.dp))
         misses.forEach { key ->
             val surah = key.substringBefore(':').toIntOrNull() ?: 0
@@ -1264,13 +1281,13 @@ private fun SessionAudioCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            IconButton(onClick = onRestart, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onRestart, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Filled.Replay, stringResource(R.string.report_restart),
                     tint = c.inkMuted, modifier = Modifier.size(24.dp),
                 )
             }
-            IconButton(onClick = onSeekBack, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onSeekBack, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Filled.FastRewind, stringResource(R.string.report_back10),
                     tint = c.inkMuted, modifier = Modifier.size(24.dp),
@@ -1285,13 +1302,13 @@ private fun SessionAudioCard(
                     modifier = Modifier.size(32.dp),
                 )
             }
-            IconButton(onClick = onSeekForward, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onSeekForward, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Filled.FastForward, stringResource(R.string.report_forward10),
                     tint = c.inkMuted, modifier = Modifier.size(24.dp),
                 )
             }
-            IconButton(onClick = onStop, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = onStop, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Filled.Stop, stringResource(R.string.report_stop),
                     tint = c.inkMuted, modifier = Modifier.size(24.dp),
@@ -1313,13 +1330,13 @@ private fun SessionAudioCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                IconButton(onClick = onPreviousMistake, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = onPreviousMistake, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.SkipPrevious, stringResource(R.string.report_skip_prev_mistake), tint = c.inkMuted, modifier = Modifier.size(24.dp))
                 }
                 TextButton(onClick = onFirstMistake) {
                     Text(stringResource(R.string.report_first_mistake), color = c.accent, fontSize = 12.sp)
                 }
-                IconButton(onClick = onNextMistake, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = onNextMistake, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.SkipNext, stringResource(R.string.report_skip_next_mistake), tint = c.inkMuted, modifier = Modifier.size(24.dp))
                 }
             }
@@ -1804,7 +1821,7 @@ private fun WordEvidence(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 7.dp),
             ) {
-                IconButton(onClick = { hear(key, into, 2600) }, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = { hear(key, into, 2600) }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         if (playingKey == key) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         if (playingKey == key) stringResource(R.string.report_stop_clip)
@@ -1871,7 +1888,7 @@ private fun BlameBandsCard(r: PracticeLog.Record, c: IqraColors) {
     ).filter { it.second > 0 }
     if (bands.isEmpty()) return
     Panel(c) {
-        Text(stringResource(R.string.report_blame_title), fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp)
+        Text(stringResource(R.string.report_blame_title), fontSize = 11.sp, color = c.inkMuted)
         Spacer(Modifier.height(6.dp))
         Row(
             Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
@@ -1969,7 +1986,7 @@ private fun RecitationLogCard(
     Panel(c) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.report_log_title), fontSize = 11.sp, color = c.inkMuted, letterSpacing = 1.1.sp)
+                Text(stringResource(R.string.report_log_title), fontSize = 11.sp, color = c.inkMuted)
                 Text(
                     stringResource(R.string.report_log_subtitle, n(deduped.size)),
                     fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
@@ -2069,7 +2086,7 @@ private fun RecitationLogCard(
                         .clip(RoundedCornerShape(14.dp))
                         .background(c.ground)
                         .clickable { openKey = if (isOpen) null else row.key }
-                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                        .padding(horizontal = 11.dp, vertical = 12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("✕", fontSize = 13.sp, color = c.wordBad, modifier = Modifier.padding(end = 8.dp))
@@ -2086,7 +2103,7 @@ private fun RecitationLogCard(
                                     if (miss > 0) R.string.report_chip_both
                                     else R.string.report_chip_swap,
                                 ),
-                                fontSize = 9.5.sp, color = c.gold,
+                                fontSize = 10.sp, color = c.gold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .border(1.dp, c.gold.copy(alpha = 0.35f), RoundedCornerShape(8.dp))

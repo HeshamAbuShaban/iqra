@@ -661,7 +661,7 @@ fun EngineConsoleScreen(
                     NightCanvas(lcG, night, viewT, Modifier.fillMaxWidth().height(150.dp))
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { playing = !playing }, Modifier.size(34.dp)) {
+                        IconButton(onClick = { playing = !playing }, Modifier.size(48.dp)) {
                             Icon(
                                 if (playing) Icons.Filled.Close else Icons.Filled.PlayArrow,
                                 stringResource(R.string.live_resume),
@@ -979,16 +979,23 @@ private fun JudgementHeroRecord(
 @Composable
 private fun vmTextOf(vm: PracticeViewModel, key: String, st: WordStatus, wordsByAyahForRec: Map<Int, List<com.iqra.quran.data.MushafWord>>? = null): String {
     val p = key.split(":")
-    val surah = p.getOrNull(0)?.toIntOrNull() ?: return "…"
-    val ayah = p.getOrNull(1)?.toIntOrNull() ?: return "…"
-    val wiv = p.getOrNull(2)?.toIntOrNull() ?: return "…"
+    val surah = p.getOrNull(0)?.toIntOrNull() ?: 0
+    val ayah = p.getOrNull(1)?.toIntOrNull() ?: 0
+    val wiv = p.getOrNull(2)?.toIntOrNull() ?: 0
     // Record mode supplies the already-grouped mushaf words (wordsByAyah); the
-    // fallback loads the engine's list for the ayah, remembered per key.
-    val text = if (wordsByAyahForRec != null) {
-        wordsByAyahForRec[ayah]?.firstOrNull { it.wordInVerse == wiv && it.surah == surah }?.text
-    } else {
-        val w = remember(key) { runCatching { vm.standWordsFor(ayah) }.getOrNull() }
-        w?.firstOrNull { it.wordInVerse == wiv && it.surah == surah }?.text
+    // fallback loads the engine's list for the ayah, remembered per key. Keep
+    // the remember call unconditional: this helper is @Composable, and a
+    // branch around it would forget the value when the mode changes.
+    val engineWords = remember(key, ayah, wordsByAyahForRec == null) {
+        if (surah > 0 && ayah > 0 && wordsByAyahForRec == null)
+            runCatching { vm.standWordsFor(ayah) }.getOrNull()
+        else null
+    }
+    val text = when {
+        surah <= 0 || ayah <= 0 || wiv <= 0 -> null
+        wordsByAyahForRec != null -> wordsByAyahForRec[ayah]
+            ?.firstOrNull { it.wordInVerse == wiv && it.surah == surah }?.text
+        else -> engineWords?.firstOrNull { it.wordInVerse == wiv && it.surah == surah }?.text
     }
     return text ?: st.let { "…" }
 }

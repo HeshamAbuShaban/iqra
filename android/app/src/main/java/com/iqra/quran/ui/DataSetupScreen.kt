@@ -106,7 +106,9 @@ fun DataSetupScreen(onDone: () -> Unit) {
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { showFiles = !showFiles }
-                .padding(vertical = 6.dp),
+                // The row is a disclosure, so its whole height is the touch
+                // target; 6dp left it under 30dp tall.
+                .padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

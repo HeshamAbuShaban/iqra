@@ -1720,6 +1720,17 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * Start a stream and establish its audio origin in the same operation.
+     * A failed start must not rebase the witness clock: there is no new stream
+     * whose timestamps could be interpreted against the old one.
+     */
+    private fun startStreamAndMark(): Boolean {
+        val started = ear.startStream()
+        if (started) streamBegins()
+        return started
+    }
+
+    /**
      * Give the recogniser a new stream. What the old one had not decoded stays, and
      * everything else is in the log.
      *
@@ -1758,8 +1769,7 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
                 _decoderState.value = "failed"
                 _engineHint.value = EngineHint.DECODER_STOPPED
             }
-            if (!ear.startStream()) diag("the stream did not start again")
-            streamBegins()
+            if (!startStreamAndMark()) diag("the stream did not start again")
         }
         unanswered = 0
     }
@@ -3000,15 +3010,16 @@ private fun computeWindow(): List<Int> {
     // pass and a screen of rows cost one pass each. The index is built once per
     // loaded mushaf (the loader is a singleton, so identity is a safe key) and
     // both functions read it.
-    private var verseIndexSource: List<MushafPage>? = null
-    private var verseIndex: Map<Long, List<MushafWord>> = emptyMap()
+    // @Volatile because the index is warmed on the IO dispatcher (see init) and
+    // read from the main thread by `pageOfVerse`/`ayahText` during composition.
+    @Volatile private var verseIndexSource: List<MushafPage>? = null
+    @Volatile private var verseIndex: Map<Long, List<MushafWord>> = emptyMap()
 
     private fun verseKey(surah: Int, ayah: Int): Long =
         (surah.toLong() shl 32) or (ayah.toLong() and 0xffffffffL)
 
-    private fun verseWords(): Map<Long, List<MushafWord>> {
-        val pages = _mushaf.value ?: return emptyMap()
-        if (verseIndexSource === pages) return verseIndex
+    /** The whole-mushaf ayah index, built once from a loaded page list. */
+    private fun buildVerseIndex(pages: List<MushafPage>): Map<Long, List<MushafWord>> {
         val index = HashMap<Long, MutableList<MushafWord>>()
         for (pg in pages) {
             for (ln in pg.lines) {
@@ -3017,7 +3028,13 @@ private fun computeWindow(): List<Int> {
                 }
             }
         }
-        val out = index.mapValues { (_, ws) -> ws.sortedBy { it.wordInVerse } }
+        return index.mapValues { (_, ws) -> ws.sortedBy { it.wordInVerse } }
+    }
+
+    private fun verseWords(): Map<Long, List<MushafWord>> {
+        val pages = _mushaf.value ?: return emptyMap()
+        if (verseIndexSource === pages) return verseIndex
+        val out = buildVerseIndex(pages)
         verseIndex = out
         verseIndexSource = pages
         return out
@@ -3115,6 +3132,15 @@ private fun computeWindow(): List<Int> {
             // Reader pages + glyph copy finish in background after first
             // frame. Home is already up. No recognition index anymore.
             val m = Mushaf.load(getApplication())
+            // Warm the whole-mushaf verse index on this IO coroutine, before
+            // the main thread can ask for it. Home's first composition calls
+            // `pageOfVerse` for the hero's resume anchor and `ayahText` for
+            // every bookmark row; letting the first of those build the index
+            // put a 77,429-word scan on the main thread of the very first
+            // frame the home screen drew. The cache is keyed by list identity,
+            // so this is the same object `verseWords()` would otherwise build.
+            verseIndex = buildVerseIndex(m)
+            verseIndexSource = m
             // The glyph DB is heavy data the user may not have copied yet. It
             // used to be loaded unguarded, so a fresh install with nothing
             // staged died with an unhandled FileNotFoundException on an IO
@@ -3325,8 +3351,7 @@ private fun computeWindow(): List<Int> {
             // second read of the preference. A replacement recogniser carries the
             // same contract, so the lock and verdict code need no model-specific branch.
             val textReady = PhonemeMapper.use(ear.text) { app.assets.open(it) }
-            val ok = textReady && ear.ensure(app) && ear.startStream()
-            streamBegins()
+            val ok = textReady && ear.ensure(app) && startStreamAndMark()
             if (ok && !sessionEngineReady(sessionModelId, ear.id, ear.hasStream())) {
                 diag("engine identity or stream changed during start: record=$sessionModelId ear=${ear.id}")
                 return EngineHint.START_FAILED

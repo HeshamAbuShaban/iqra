@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iqra.quran.R
+import com.iqra.quran.data.Mushaf
 import com.iqra.quran.data.PracticeLog
 import com.iqra.quran.data.QuranData
 import com.iqra.quran.ui.theme.AyahStrip
@@ -55,8 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-
-private val OBS_WORD_SPLIT = Regex("\\s+")
 
 /**
  * The observer seat, on the phone.
@@ -91,15 +90,37 @@ fun SessionObserverScreen(
     val c = LocalIqraColors.current
     val ctx = LocalContext.current
     var obs by remember { mutableStateOf<ObsRecord?>(null) }
-    var loaded by remember { mutableStateOf(false) }
+    // The route name, not just a Boolean, is the loading identity. Otherwise
+    // opening another record reuses the previous record for the first frame;
+    // `loaded` alone cannot distinguish those two states.
+    var loadedName by remember { mutableStateOf<String?>(null) }
     var t by rememberSaveable { mutableLongStateOf(0L) }
     var playing by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(recordName) {
-        val raw = withContext(Dispatchers.IO) { PracticeLog.rawRecord(ctx, recordName) }
-        obs = raw?.let { parseObsRecord(it) }
-        loaded = true
+        // A route change starts a new playback at its beginning. A process
+        // recreation has no previous loadedName, so it keeps the saveable
+        // playhead instead of resetting it on every rotation.
+        if (loadedName != null && loadedName != recordName) {
+            t = 0L
+            playing = false
+        }
+        obs = null
+        loadedName = null
+        val parsed = withContext(Dispatchers.IO) {
+            // The observer names words by their record key (surah:ayah:word).
+            // Load the same mushaf index used by the report before reading it
+            // on the main thread; a whitespace split of textClean is a
+            // different population in 327 ayat. Parsing and building the
+            // replay indexes belong on this dispatcher too, not in the first
+            // frame after the file arrives.
+            Mushaf.load(ctx)
+            PracticeLog.rawRecord(ctx, recordName)?.let { parseObsRecord(it) }
+        }
+        obs = parsed
+        loadedName = recordName
     }
+    val loaded = loadedName == recordName
 
     // The transport. Real time, 60 ms a tick: a session plays back at the pace
     // it happened. Scrubbing pauses, because holding a slider while it fights
@@ -177,55 +198,39 @@ private fun ObserverBody(
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
 ) {
-    val cur = remember(d, t) { d.frameAt(t) }
+    val snapshot = remember(d, t) { d.snapshotAt(t) }
+    val cur = snapshot.frame
     val ayatIndex = remember(d) { d.ayat.withIndex().associate { (i, a) -> a.key to i } }
     val currentIndex = cur?.let { ayatIndex["${it.surah}:${it.lock}"] } ?: -1
     // Word text is looked up once per record, not once per tick: during
-    // playback this composition runs every 60 ms. One split per ayah, not one
-    // per word row (and the pattern is compiled once, at file scope).
+    // playback this composition runs every 60 ms. The record's third key
+    // component is the mushaf word index, not a whitespace token index. A
+    // multi-word token such as 'بَعْدَ مَا' makes those indexes diverge, so the
+    // report and observer must both read `Mushaf.ayahWords`.
     val wordText = remember(d, data) {
-        val partsByAyah = d.words
-            .distinctBy { "${it.surah}:${it.ayah}" }
-            .associate { w ->
-                "${w.surah}:${w.ayah}" to data.getVerse(w.surah, w.ayah)?.textClean
-                    ?.split(OBS_WORD_SPLIT)?.filter { it.isNotEmpty() }
+        val wordsByAyah = d.words
+            .map { it.surah to it.ayah }
+            .distinct()
+            .associate { (surah, ayah) ->
+                val words = if (data.getVerse(surah, ayah) != null)
+                    Mushaf.ayahWords(surah, ayah) else emptyList()
+                (surah to ayah) to words
             }
         d.words.associate { w ->
-            w.key to partsByAyah["${w.surah}:${w.ayah}"]?.getOrNull(w.idx - 1)
+            w.key to wordsByAyah[w.surah to w.ayah]?.getOrNull(w.idx - 1)
         }
     }
-    // The heard count up to t, by binary search over the arrival times: the
-    // emission times are appended in poll order, hence non-decreasing, so a
-    // filter over the whole stream per 60 ms tick is needless allocation.
-    val heardCount = remember(d, t) {
-        var lo = 0
-        var hi = d.units.size
-        while (lo < hi) {
-            val mid = (lo + hi) ushr 1
-            if (d.units[mid].second <= t) lo = mid + 1 else hi = mid
-        }
-        lo
-    }
-    // Every event the record carries, built once; per tick is a filter, not a
-    // rebuild + sort.
-    val allEvents = remember(d) { d.feedAt(Long.MAX_VALUE) }
-    val events = remember(d, t, allEvents) { allEvents.filter { it.t <= t } }
-    var decisions = 0
-    var movesSoFar = 0
-    events.forEach { if (it.kind == "word") decisions++ else if (it.kind == "move") movesSoFar++ }
-    // Per-ayah as-of-t outcomes in one grouping pass (was a full word scan per
-    // ayah per tick), and their counts in the same pass over the result.
-    val outcomes = remember(d, t) {
-        val byAyah = d.words.filter { it.wt <= t }
-            .groupBy { "${it.surah}:${it.ayah}" }
-        d.ayat.map { a ->
-            val ws = byAyah["${a.surah}:${a.ayah}"].orEmpty()
-            when {
-                ws.any { it.st == "WRONG" } -> 1
-                ws.any { it.st == "CORRECT" } -> 0
-                else -> 2
-            }
-        }
+    // The transport snapshot uses the record's sorted indexes. No word or
+    // event list is scanned again on each 60 ms playback tick.
+    val heardCount = snapshot.heardCount
+    val events = snapshot.events
+    val decisions = snapshot.decisions
+    val movesSoFar = snapshot.moves
+    // An ayah changes only when its first CORRECT or WRONG time is crossed.
+    // Rebuilding the strip for every playback tick is unnecessary; the epoch
+    // changes only on one of those actual transitions.
+    val outcomes = remember(d, snapshot.outcomeEpoch) {
+        d.outcomesAtEpoch(snapshot.outcomeEpoch)
     }
     val outcomeCounts = remember(outcomes) {
         val counts = IntArray(3)
@@ -279,8 +284,7 @@ private fun ObserverBody(
 
         item {
             Panel(c) {
-                Text(stringResource(R.string.obs_lock_title), fontSize = 11.sp, color = c.inkMuted,
-                    letterSpacing = 1.1.sp)
+                Text(stringResource(R.string.obs_lock_title), fontSize = 11.sp, color = c.inkMuted)
                 Spacer(Modifier.height(8.dp))
                 if (cur != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -330,8 +334,7 @@ private fun ObserverBody(
 
         item {
             Panel(c) {
-                Text(stringResource(R.string.obs_decisions_title), fontSize = 11.sp, color = c.inkMuted,
-                    letterSpacing = 1.1.sp)
+                Text(stringResource(R.string.obs_decisions_title), fontSize = 11.sp, color = c.inkMuted)
                 Text(
                     stringResource(R.string.obs_decisions_sub),
                     fontSize = 10.sp, lineHeight = 14.sp, color = c.inkFaint,
@@ -347,7 +350,7 @@ private fun ObserverBody(
                     // the 320dp inner list and never reached the rest of the
                     // screen. The outer list scrolls; the feed is just rows.
                     Column(Modifier.fillMaxWidth()) {
-                        events.take(200).forEach { e ->
+                        events.subList(0, minOf(200, events.size)).forEach { e ->
                             if (e.kind == "move") {
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                     Text("→", fontSize = 12.sp, color = c.accent,
@@ -403,8 +406,7 @@ private fun ObserverBody(
 
         item {
             Panel(c) {
-                Text(stringResource(R.string.obs_heard_title), fontSize = 11.sp, color = c.inkMuted,
-                    letterSpacing = 1.1.sp)
+                Text(stringResource(R.string.obs_heard_title), fontSize = 11.sp, color = c.inkMuted)
                 Spacer(Modifier.height(8.dp))
                 if (!d.hasEmTimes) {
                     Text(
@@ -431,8 +433,7 @@ private fun ObserverBody(
 
         item {
             Panel(c) {
-                Text(stringResource(R.string.obs_limits_title), fontSize = 11.sp, color = c.inkMuted,
-                    letterSpacing = 1.1.sp)
+                Text(stringResource(R.string.obs_limits_title), fontSize = 11.sp, color = c.inkMuted)
                 Spacer(Modifier.height(8.dp))
                 // stringResource only resolves in composable context, so the three
                 // sentences are resolved before the (non-composable) buildString.
@@ -497,6 +498,15 @@ private class ObsEvent(
     val key: String = "", val st: String = "", val meta: String = "",
 )
 
+private class ObsSnapshot(
+    val frame: ObsFrame?,
+    val events: List<ObsEvent>,
+    val decisions: Int,
+    val moves: Int,
+    val heardCount: Int,
+    val outcomeEpoch: Int,
+)
+
 private class ObsRecord(
     val durationMs: Long,
     val frames: List<ObsFrame>,
@@ -507,10 +517,38 @@ private class ObsRecord(
     val movesCounter: Int,
     val advisoryCount: Int,
 ) {
+    // Built while the record is parsed on IO. Playback only searches these
+    // indexes; it never rebuilds or sorts the session on the main thread.
+    private val timeline: List<ObsEvent> = feedAt(Long.MAX_VALUE)
+    private val decisionPrefix = IntArray(timeline.size + 1)
+    private val movePrefix = IntArray(timeline.size + 1)
+    private val firstCorrect: Map<String, Long>
+    private val firstWrong: Map<String, Long>
+    private val outcomeTimes: LongArray
+
+    init {
+        timeline.forEachIndexed { i, event ->
+            decisionPrefix[i + 1] = decisionPrefix[i] + if (event.kind == "word") 1 else 0
+            movePrefix[i + 1] = movePrefix[i] + if (event.kind == "move") 1 else 0
+        }
+        val knownAyahs = ayat.map { "${it.surah}:${it.ayah}" }.toHashSet()
+        val correct = HashMap<String, Long>()
+        val wrong = HashMap<String, Long>()
+        words.forEach { w ->
+            val key = "${w.surah}:${w.ayah}"
+            if (key !in knownAyahs) return@forEach
+            when (w.st) {
+                "CORRECT" -> correct[key] = minOf(correct[key] ?: Long.MAX_VALUE, w.wt)
+                "WRONG" -> wrong[key] = minOf(wrong[key] ?: Long.MAX_VALUE, w.wt)
+            }
+        }
+        firstCorrect = correct
+        firstWrong = wrong
+        outcomeTimes = (correct.values + wrong.values).distinct().sorted().toLongArray()
+    }
+
     /** The last frame at or before [t]; null before the first frame. */
-    fun frameAt(t: Long): ObsFrame? {
-        // Frames are appended in poll order, hence time-ordered: binary search
-        // for the last frame at or before t instead of a scan per tick.
+    private fun frameAt(t: Long): ObsFrame? {
         var lo = 0
         var hi = frames.size
         while (lo < hi) {
@@ -524,7 +562,7 @@ private class ObsRecord(
      * Everything with a time at or before [t], newest first: word verdicts
      * (wt) and lock moves (frames where the lock or surah changed).
      */
-    fun feedAt(t: Long): List<ObsEvent> {
+    private fun feedAt(t: Long): List<ObsEvent> {
         val out = ArrayList<ObsEvent>(words.size / 4 + 64)
         words.forEach { w ->
             if (w.wt in 0..t) {
@@ -546,6 +584,64 @@ private class ObsRecord(
         }
         out.sortByDescending { it.t }
         return out
+    }
+
+    private fun firstEventAtOrBefore(t: Long): Int {
+        // timeline is newest first, so the eligible suffix starts at the first
+        // event whose time is no later than t.
+        var lo = 0
+        var hi = timeline.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (timeline[mid].t > t) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
+    private fun heardCountAt(t: Long): Int {
+        var lo = 0
+        var hi = units.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (units[mid].second <= t) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
+    private fun outcomeEpoch(t: Long): Int {
+        var lo = 0
+        var hi = outcomeTimes.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (outcomeTimes[mid] <= t) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
+    fun outcomesAtEpoch(epoch: Int): List<Int> {
+        val index = epoch.coerceIn(0, outcomeTimes.size)
+        val cutoff = if (index == 0) Long.MIN_VALUE else outcomeTimes[index - 1]
+        return ayat.map { a ->
+            val key = "${a.surah}:${a.ayah}"
+            when {
+                firstWrong[key]?.let { it <= cutoff } == true -> 1
+                firstCorrect[key]?.let { it <= cutoff } == true -> 0
+                else -> 2
+            }
+        }
+    }
+
+    fun snapshotAt(t: Long): ObsSnapshot {
+        val start = firstEventAtOrBefore(t)
+        val size = timeline.size
+        return ObsSnapshot(
+            frame = frameAt(t),
+            events = timeline.subList(start, size),
+            decisions = decisionPrefix[size] - decisionPrefix[start],
+            moves = movePrefix[size] - movePrefix[start],
+            heardCount = heardCountAt(t),
+            outcomeEpoch = outcomeEpoch(t),
+        )
     }
 }
 
