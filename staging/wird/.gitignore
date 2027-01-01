@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Audio and personal recordings never enter Git (see docs/LIMITS.md).
+recordings/
+*.wav
+*.flac
+*.mp3
+*.opus

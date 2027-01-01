@@ -1,0 +1,42 @@
+{
+  "id": "adhkar-morning-sample",
+  "title": "أذكار الصباح — عيّنة للاختبار (ليست الكتاب كاملًا)",
+  "notice": "SYNTHETIC TEST SAMPLE. Five adhkar, chosen only to exercise the engine. Not a published adhkar compilation. Every reference must be verified against a printed, canonical edition before any app ships this file.",
+  "segments": [
+    {
+      "id": "ayat-al-kursi",
+      "kind": "quran",
+      "arabic": "اللَّهُ لَا إِلَهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ",
+      "repeat": 1,
+      "source": {"kind": "quran", "collection": "القرآن الكريم", "reference": "البقرة ٢٥٥", "note": "العيّنة تقتطع أوّل الآية للاختبار فقط؛ التطبيق يحملها كاملة"}
+    },
+    {
+      "id": "al-ikhlas",
+      "kind": "quran",
+      "arabic": "قُلْ هُوَ اللَّهُ أَحَدٌ",
+      "repeat": 3,
+      "source": {"kind": "quran", "collection": "القرآن الكريم", "reference": "الإخلاص ١"}
+    },
+    {
+      "id": "aoodhu-bikalimat",
+      "kind": "hadith",
+      "arabic": "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ",
+      "repeat": 3,
+      "source": {"kind": "hadith", "collection": "صحيح مسلم", "reference": "كتاب الذكر والدعاء", "note": "يُثبَّت رقم الحديث من طبعة معتمدة قبل النشر"}
+    },
+    {
+      "id": "subhanallah-wabihamdih",
+      "kind": "dhikr",
+      "arabic": "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+      "repeat": 100,
+      "source": {"kind": "hadith", "collection": "صحيح مسلم", "reference": "كتاب الذكر والدعاء", "note": "مئة مرة في اليوم؛ الرقم يُثبَّت من طبعة معتمدة"}
+    },
+    {
+      "id": "sayyid-al-istighfar",
+      "kind": "hadith",
+      "arabic": "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ خَلَقْتَنِي وَأَنَا عَبْدُكَ",
+      "repeat": 1,
+      "source": {"kind": "hadith", "collection": "صحيح البخاري", "reference": "كتاب الدعوات", "note": "سيّد الاستغفار؛ العيّنة تقتطع أوّله"}
+    }
+  ]
+}

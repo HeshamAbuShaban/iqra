@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+
+# Recordings and session data never enter Git (privacy, size, consent).
+recordings/
+sessions/
+*.wav
+*.flac
+*.mp3
+*.opus
+
+# Corpus files stay out until their licence allows redistribution.
+corpus/*.json
+!corpus/README.md

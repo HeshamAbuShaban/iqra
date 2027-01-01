@@ -1,0 +1,53 @@
+# Roadmap — with exit criteria, not dates
+
+## Phase 0 — the kernel (done)
+
+- [x] alignment kernel, contiguous span, heard/correct split
+- [x] lock with consecutive windows, cooldown, minimum span
+- [x] tracker with watermark, repetition, bounded band, jump-as-a-claim
+- [x] corpus loader that refuses text without a citation
+- [x] 36 executable checks; 4 gaps declared as SKIP
+
+**Exit met:** `run_checks.py` exits 0 and a five-dhikr synthetic session plays through
+(`python3 -m engine.replay.demo`).
+
+## Phase 1 — a real alphabet (blocks everything else)
+
+- [ ] choose model (Iqra's phoneme Zipformer; a general Arabic CTC model; a small fine-tune)
+- [ ] dump the model's unit inventory → `data/alphabets/<model>-<version>.json`
+- [ ] build `SpokenText` for the sample from that inventory
+- [ ] record **one** correct recitation of each, measure `best_span().recall` against its own text
+
+**Exit:** correct recitation scores ≥ 0.90 recall. If not, the table is wrong — do not tune thresholds.
+
+## Phase 2 — real recordings, real numbers
+
+- [ ] 10+ speakers × 5 adhkar × 3 conditions (quiet, street, mosque), plus whispered
+- [ ] ground truth per window; audio never in Git
+- [ ] sweep `advance_score × consecutive × cooldown`; plot false advance vs latch delay
+- [ ] publish the numbers in `docs/MEASUREMENTS.md`, including the bad ones
+
+**Exit:** false advance < 2%, latch delay < 1.5 s p95, repeat-count error < 1/100. If no point in the
+sweep achieves it, write that down and change the product claim.
+
+## Phase 3 — the corpus
+
+- [ ] resolve licensing (can start immediately, in parallel)
+- [ ] morning / evening / sleep corpora with verified references
+- [ ] reviewer name and date per entry
+
+## Phase 4 — the app (thin, and late on purpose)
+
+- [ ] one screen: current dhikr, count, quiet progress bar
+- [ ] no Next button; an explicit "skip" exists only as a recorded user action in settings
+- [ ] local session record: what advanced, when, with what score (no network)
+- [ ] battery/thermal: 20 minutes of recognition on a mid-range phone
+
+**Exit:** a person says the morning adhkar with the phone in a pocket and finds the session recorded
+correctly afterwards, on a mid-range device, without touching it.
+
+## Explicitly not planned
+
+- Grading tajweed, or telling a person a dhikr was wrong.
+- Accounts, sync, social features.
+- A "streak" that shames a missed day.

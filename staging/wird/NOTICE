@@ -1,0 +1,16 @@
+wird — adhkar tracking kernel
+Copyright (c) 2027 HeshamAbuShaban
+
+A separate project that reuses the discipline of Iqra
+(https://github.com/HeshamAbuShaban/iqra, MIT, same author):
+
+  * engine/aligner.py ports the alignment kernel of Iqra's
+    android/app/src/main/java/com/iqra/quran/ml/UnitAligner.kt
+    (edit-distance DP, tie-break substitution > deletion > insertion).
+  * engine/replay/run_checks.py follows the gate design of Iqra's
+    engine/replay/run_checks.py: executable claims, loud SKIPs, no faked data.
+  * engine/spoken.py encodes the lesson of Iqra's
+    docs/RECOGNITION_ROOT_CAUSE.md: text and recogniser must share one
+    alphabet, derived from the model's own units.
+
+No Iqra file was modified to produce this repository. Iqra is MIT; so is this.
