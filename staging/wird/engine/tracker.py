@@ -29,14 +29,13 @@ Design, and why (Iqra's lessons applied)
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from enum import Enum
 
 from .aligner import BestSpan, best_span
 from .corpus import Corpus, Segment
 from .lock import Decision, LockKernel, LockPolicy
-from collections import Counter
-
 from .retrieval import Index
 from .spoken import SpokenText
 

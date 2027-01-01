@@ -11,6 +11,21 @@
 **Exit met:** `run_checks.py` exits 0 and a five-dhikr synthetic session plays through
 (`python3 -m engine.replay.demo`).
 
+## Phase 0b — noise tolerance (the open engine problem, 2027-01-01)
+
+Measured, not suspected: at 10% unit error a whole session reaches 5 of 27 adhkar, because a
+per-window 0.85 bar is missed by *correct* recitation 15-20% of the time and a session needs every
+dhikr to latch (`docs/CALIBRATION-NOISE.md`).
+
+- [ ] ordered, one-to-one, budgeted **coverage**: a monotone frontier over the expected units, spent
+      audio bounded by the dhikr's own length. Not the rejected unordered union — see `LIMITS.md` §1b
+- [ ] its own checks first: 30% noise must still hold, ambient sound must still never complete,
+      identical neighbours must still not double-count
+- [ ] only then compare false-advance vs latch rate against the per-window bar on the same corpus
+
+**Exit:** a 27-dhikr session at 10% unit error reaching 24+ adhkar with zero false advances, measured
+by `tools/measure_adhkar.py`. Until then the honest claim is: clean sessions work, noisy ones do not.
+
 ## Phase 1 — a real alphabet (blocks everything else)
 
 - [ ] choose model (Iqra's phoneme Zipformer; a general Arabic CTC model; a small fine-tune)

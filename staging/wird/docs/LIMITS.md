@@ -12,6 +12,28 @@ counting, cooldown and watermark behaviour. It proves nothing about recognising 
 
 The honest sentence: *the logic is tested; the system is unmeasured.*
 
+## 1b. The engine does not survive its own noise model for a whole session
+
+Measured on the real morning corpus (27 short adhkar, `docs/MEASUREMENTS-ADHKAR.md`): a clean session
+reaches 27/27 with 16/16 repeat counts correct. At **10% of units misheard it reaches 5/27**, at 20%
+it reaches none.
+
+`docs/CALIBRATION-NOISE.md` says why, and it is not a threshold that was set carelessly. At 10% unit
+error a *correct* recitation still misses the 0.85 advance bar in 15-20% of windows. A session needs
+all 27 latching, so even a zero false-advance design stalls: 0.85^27 ≈ 1%.
+
+So the current design is honest but weak, and the fix is structural, not a nudge:
+
+* a **coverage** rule (the pass has rendered 85% of the dhikr's units, whatever any one window scored)
+  was implemented and **rejected**: on the gate's fixtures it advanced at 30% noise and let 200 units
+  of ambient sound complete a short dhikr, because a union of matched positions ignores order and
+  lets one heard repeated phrase cover every occurrence of it.
+* the shape that can work: ordered, one-to-one, budgeted coverage — a monotone frontier over the ref,
+  with the audio spent on it bounded by the dhikr's own length. That is the next engine change, and it
+  needs its own checks before it may replace the per-window bar.
+* the other half is unambiguous: this design needs the recogniser's unit error on adhkar at or below
+  ~10%. If a real model does worse, the product claim changes, not the threshold.
+
 ## 2. The alphabet is a placeholder
 
 `demo-ipa-lite-v0` maps Arabic letters to loose IPA-ish symbols. No idgham, no ikhfa, no qalqalah, no
