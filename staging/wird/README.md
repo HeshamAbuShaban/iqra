@@ -2,7 +2,7 @@
 
 **محرّك تتبّع لفظي للأذكار والأوراد: يعرف من أين تقرأ، ويتقدّم بك تلقائيًا، بلا زر «التالي» وبلا أن تحدّق في الشاشة.**
 
-> الحالة: **نواة المحرّك تعمل ومُختبرة آليًا** — ٣٦ فحصًا تمرّ، و٤ فجوات معلنة.
+> الحالة: **نواة المحرّك تعمل ومُختبرة آليًا** — ٤٢ فحصًا تمرّ، و٤ فجوات معلنة.
 > لا نموذج صوت ولا تسجيلات حقيقية بعد، وهذا مذكور صراحةً لا مخفيًا: [docs/LIMITS.md](docs/LIMITS.md).
 
 ---
@@ -29,7 +29,7 @@
 ## ما يعمل الآن
 
 ```bash
-python3 engine/replay/run_checks.py    # البوابة: ٣٦ فحصًا + ٤ فجوات معلنة
+python3 engine/replay/run_checks.py    # البوابة: ٤٢ فحصًا + ٤ فجوات معلنة
 python3 -m engine.replay.demo          # جلسة أذكار كاملة على بيانات اصطناعية
 ```
 
@@ -40,6 +40,7 @@ python3 -m engine.replay.demo          # جلسة أذكار كاملة على �
 | `engine/spoken.py` | نص الذكر ← وحدات صوتية، مع **وسم الأبجدية** |
 | `engine/corpus.py` | قائمة مرتّبة، كل ذكر **بمرجعه**، ورفض النص بلا مصدر |
 | `engine/tracker.py` | الموضع + العدّ + **علامة مائية** تمنع عدّ الصدى |
+| `engine/retrieval.py` | بحث تقريبي بالوحدات (يُستعمل في مجموعات كبيرة، وفي «أي متن هذا؟») |
 | `engine/replay/run_checks.py` | ما لا يُقاس لا يُدّعى |
 | `data/morning_sample.json` | **عيّنة اختبار اصطناعية** لخمسة أذكار، ليست كتابًا منشورًا |
 
@@ -63,7 +64,8 @@ python3 -m engine.replay.demo          # جلسة أذكار كاملة على �
 
 ## English
 
-A hands-free tracking **kernel** for adhkar and awrad, extracted from the recognition discipline of
+A hands-free tracking **kernel** for adhkar and awrad — plus a unit n-gram retrieval index for
+collections too large for a forward band, extracted from the recognition discipline of
 Iqra (MIT). No Next button, no tapping the dhikr: the engine follows where the person actually is and
 advances on sustained evidence.
 
@@ -83,7 +85,7 @@ Works: kernel, policy, tracker, gate. Does not exist: calibrated alphabet, real 
 accuracy number — printed as debt, never as green.
 
 ```bash
-python3 engine/replay/run_checks.py   # 36 checks pass, 4 gaps declared
+python3 engine/replay/run_checks.py   # 42 checks pass, 4 gaps declared
 python3 -m engine.replay.demo         # a five-dhikr session, synthetic input
 ```
 

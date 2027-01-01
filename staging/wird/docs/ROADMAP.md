@@ -36,6 +36,16 @@ sweep achieves it, write that down and change the product claim.
 - [ ] morning / evening / sleep corpora with verified references
 - [ ] reviewer name and date per entry
 
+## Phase 2b — retrieval (done, 2027-01-01)
+
+- [x] `engine/retrieval.py`: unit 3-gram inverted index, IDF scoring, common-gram pruning
+- [x] deterministic ties, empty-query safety, 5 gate checks
+- [x] measured elsewhere: top-5 99.2% clean / 92.1% at 25% unit error over 8,984 matn
+  (see the sibling study `matn/docs/measurements/E2-RETRIEVAL.md`)
+
+**Exit met:** the module is in the gate, and its behaviour is measured on a corpus 400× larger than an
+adhkar session.
+
 ## Phase 4 — the app (thin, and late on purpose)
 
 - [ ] one screen: current dhikr, count, quiet progress bar

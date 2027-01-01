@@ -7,7 +7,11 @@ Assumes one experienced Android/ML engineer, part-time scholar review, no cloud 
 Deliverable: this repository. Exit: the four experiments are specified well enough that someone else can
 run them and get the same answer.
 
-## Phase 1 — evidence (5–6 weeks)
+## Phase 1 — evidence (**mostly done on 2027-01-01, text domain**)
+
+E1, E2, E3 and E3b are built and run (`tools/`, results in `docs/measurements/`). What remains from
+this phase is the part that needs humans and microphones: **E4**, which decides whether grading ever
+ships. Estimated remaining: 3 weeks, dominated by recruiting 5+ speakers and a reviewing teacher.
 
 - E1 corpus pipeline (Nawawi 42 + 100 from عمدة)
 - E2 retrieval baseline + first acoustic numbers
@@ -48,7 +52,7 @@ without touching the device.
 
 | Phase | Engineer-weeks | Non-engineering |
 |---|---|---|
-| 1 evidence | 5–6 | teacher review ~10 h; 5–10 speakers |
+| 1 evidence | 5–6 (3 done) | teacher review ~10 h; 5–10 speakers |
 | 2 engine | 6–8 | – |
 | 3 app | 6–8 | design ~2 weeks |
 | 4 content | 2 per collection | verification is the real cost |

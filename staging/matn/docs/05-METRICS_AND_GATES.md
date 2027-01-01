@@ -47,6 +47,20 @@ accuracy must be a measurement we can re-run.
 | variant false-positive rate | flagging an authentic variant as a difference | < 2% |
 | wording of statements | all phrased as engine uncertainty, with audio evidence | 100% by review |
 
+## Measured baselines (2027-01-01, text domain)
+
+Read these as the floor a future audio run must beat, not as product numbers.
+
+| metric | baseline | source |
+|---|---|---|
+| matn/sanad separation | 93.3–97.8% per collection | `E1-CORPUS.md` |
+| diacritic coverage | 78–79% (Bukhārī, Bulūgh) · **1.2%** (Riyāḍ) | `E1-CORPUS.md` |
+| citation completeness (our gate) | **0%** — no edition, no verifier in the dataset | `E1-CORPUS.md` |
+| retrieval top-5 | 99.2% clean · 92.1% at 25% unit error | `E2-RETRIEVAL.md` |
+| retrieval top-1 by occurrence | 85.3% clean (duplicates cap it) | `E2-RETRIEVAL.md` |
+| tracking, matn locked | 12/12 clean · 9/12 at 20% · 2/12 at 30% (structured noise) | `E3-TRACKING-structured.md` |
+| wrong-target locks | 0 / 418 windows | `E3-TRACKING-*.md` |
+
 ## Rules that make the numbers honest
 
 1. **Name the condition.** Every metric carries its acoustic condition (quiet / street / mosque /

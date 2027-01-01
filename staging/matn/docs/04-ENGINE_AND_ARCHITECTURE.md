@@ -46,10 +46,18 @@ collection → book → chapter → occurrence (matn) → phrase index
 A session belongs to a chapter (usually), so the band applies at chapter level and the global position
 is derived. Chapter jumps are explicit user choices, never inferred.
 
-### 2. Phrase-level alignment inside a matn
-Split each matn into phrases at natural boundaries (وقال، ثم، punctuation, the edition's waqf marks),
-3–12 units each, and let the lock advance phrase by phrase as Iqra advances word by word. The verdict
-surface becomes `heard phrase / current phrase / not yet heard`.
+### 2. ~~Phrase-level alignment inside a matn~~ — **built, measured, rejected**
+The plan said: split each matn into 3–12 unit phrases and advance phrase by phrase, as Iqra advances
+word by word. It was built (`prototype/phrase_tracker.py`) and run against the coarse lock on identical
+sessions: **it is worse at every noise level** (7/12 vs 9/12 matn locked at 20% unit error).
+
+Why: arbitrary 12-unit cuts, a per-phrase recall bar, and a switch rule on the first phrase add three
+independent ways to stall, while the coarse lock accumulates one score over the whole matn. A coarse,
+accumulating decision is more forgiving than a chain of small ones.
+
+What replaces it is open, and each option needs its own experiment before it becomes a recommendation:
+semantic boundaries at breath pauses (needs audio), a tail-aware score that credits reaching the end of
+the matn, or the second listener from Iqra. Do not resurrect the phrase plan without a number.
 
 ### 3. Variant sets
 Each occurrence carries `accepted_variants[]` (edition + the teacher's assignment). The tracker aligns

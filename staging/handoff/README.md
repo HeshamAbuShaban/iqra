@@ -9,7 +9,8 @@ later on your machine; this is that arrangement, made explicit.
 |---|---|---|
 | `staging/wird/` | **وِرد** — hands-free tracking kernel for adhkar and awrad | working code + gate |
 | `staging/matn/` | **متن** — feasibility study and prototype for hadith-matn memorisation | study + experiments |
-| `staging/experiments/` | the measurement harness that produced every number in `matn/docs/measurements/` | scripts |
+| `staging/matn/tools/` | the measurement harness that produced every number in `matn/docs/measurements/` | scripts |
+| `staging/matn/prototype/` | two trackers built for E3/E3b: whole-matn lock, and the phrase-level variant that lost | prototype |
 
 ## Separating them
 
@@ -21,6 +22,15 @@ later on your machine; this is that arrangement, made explicit.
 Each output directory is a fresh repository with a single root commit: **no Iqra history, no Iqra
 files**. After it succeeds you can delete `staging/` from your working copy, and the branch that carried
 it can be discarded.
+
+## What was actually done in here
+
+- `wird`: 42 executable checks (up from 36): a unit n-gram retrieval index with five checks of its own,
+  and an alphabet fix that came from running the demo table over 10,982 real hadith records
+  (invisible Unicode marks, punctuation and numerals are editorial; foreign letters still raise).
+- `matn`: four experiments built and run against an open dataset — E1 corpus separation and diacritics,
+  E2 retrieval over 8,984 matn, E3 a full simulated session, E3b the phrase-level tracker that was
+  recommended in the plan and **measured worse**. Numbers in `matn/docs/measurements/`.
 
 ## What must not happen
 

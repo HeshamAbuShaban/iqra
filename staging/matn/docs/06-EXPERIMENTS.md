@@ -1,5 +1,9 @@
 # Four experiments, 3–4 weeks, before any app
 
+> **Status, 2027-01-01:** E1, E2 and E3 were built and run (plus a fourth, E3b, that killed one of
+> this plan's own recommendations). E4 needs speakers and a teacher and has not started. Numbers:
+> [measurements/SUMMARY](measurements/SUMMARY.md). Tools: `tools/`.
+
 Each is designed to be able to **fail**, and to fail cheaply. Order matters: each narrows the next.
 
 ## E1 — Can the corpus be made clean and citable? (2–3 days)
@@ -16,6 +20,11 @@ a named verifier, the corpus pipeline *is* the project — stop and budget accor
 
 **Deliverable:** `corpus/nawawi42.json` + `docs/measurements/E1.md`. Data **not** committed if the source
 licence forbids it.
+
+**Result (run):** see [E1-CORPUS](measurements/E1-CORPUS.md). Separation works on 93–98% of records
+per collection; the real finding is **diacritic coverage** — Riyāḍ al-Ṣāliḥīn in this dataset is 1.2%
+vowelled, which makes it unusable for a unit table until another edition is used. No record carries an
+edition or a named verifier, so our own citation gate is 0% until a human does that work.
 
 ## E2 — Does voice retrieval work? (1 week)
 
@@ -40,6 +49,21 @@ in [03](03-RECOGNITION_CHALLENGES.md) is mandatory.
 
 **Deliverable:** score histogram + a first pass at `advance_score`/`consecutive` for phrase-level locks.
 
+**Result (run):** see [E3-TRACKING-structured](measurements/E3-TRACKING-structured.md). A full chapter
+of Bulugh al-Marām tracks 12/12 matn with no unit error, 9/12 at 20%, 2/12 at 30% — and **zero** wrong
+targets in every condition. The engine fails by going quiet, which is the designed failure.
+
+### E3b — a hypothesis this plan got wrong (added after E3)
+
+E3's cliff was attributed to granularity ("lock the whole matn ⇔ lock phrase by phrase"). Both trackers
+were built and run on identical sessions: **the phrase-level tracker is worse at every noise level**
+(9/12 vs 7/12 at 20%). Arbitrary 12-unit boundaries, a per-phrase recall bar and an extra switch rule
+created three ways to stall where the coarse lock had one.
+
+The recommendation in [04](04-ENGINE_AND_ARCHITECTURE.md) is retracted accordingly. What replaces it is
+an open question: semantic boundaries at breath pauses, a tail-aware score, or the second listener —
+each needs its own measurement, not an argument.
+
 ## E4 — How precise can an accusation be? (2–3 weeks, needs 5+ speakers and a teacher)
 
 **Do:** collect sessions with deliberate wording changes (drop a word, swap a word, «قال» → «يقول») plus
@@ -55,11 +79,13 @@ retrieval + "here is what I did not hear". That is a success of the study, not a
 
 | E1 | E2 | E3 | E4 | Decision |
 |---|---|---|---|---|
-| ✓ | ✓ | ✓ | ✓ | Build the full product (12–16 weeks) |
-| ✓ | ✓ | ✓ | ✗ | Position + retrieval; grading later (8–10 weeks) |
-| ✓ | ✓ | ✗ | – | Change the model (ladder 2/3); re-run E2–E3 before UI work |
-| ✓ | ✗ | – | – | Product becomes "choose the matn, engine follows inside it"; retrieval returns later |
-| ✗ | – | – | – | It is a corpus project first: budget 2–3 months of data work |
+| E1 | E2 | E3 | E4 | Decision | measured? |
+|---|---|---|---|---|---|
+| ✓ | ✓ | ✓ | ✓ | Build the full product (12–16 weeks) | E1/E2/E3 ✓, E4 pending |
+| ✓ | ✓ | ✓ | ✗ | Position + retrieval; grading later (8–10 weeks) | **current position** |
+| ✓ | ✓ | ✗ | – | Change the model; re-run E2–E3 before UI work | not triggered |
+| ✓ | ✗ | – | – | Product becomes "choose the matn, engine follows inside it" | not triggered |
+| ✗ | – | – | – | Corpus project first: 2–3 months of data work | not triggered |
 
 ## Cost (engineer-time, no salaries)
 

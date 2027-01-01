@@ -34,6 +34,21 @@ It does **not** model idgham, ikhfa, iqlab, qalqalah, madd lengths, or a stopped
 marbuta (`ة`). `ة` is kept as `h`, so a reader who stops on it reads as a substitution — a known,
 documented gap; fixing it needs the real table, not a patch here.
 
+## What a real corpus taught the alphabet (2027-01-01)
+
+Running the table over 10,982 real hadith records broke it three times, and the fixes are now checks
+in the gate:
+
+| what the corpus contained | what happened before | rule now |
+|---|---|---|
+| U+200F / U+200E / U+061C marks (2,103 of them in 1,767 records) | `ValueError` on an invisible character | all Unicode `Cf` characters are stripped |
+| commas, brackets, dashes, `۞` ornaments | `ValueError` on punctuation | punctuation and decorative symbols are silent, and **counted** in `skipped_editorial` |
+| numerals (٣ / 3) | `ValueError` | silent and counted: they are editorial, not recited |
+| Latin letters, Greek | silently wrong words (the Iqra failure) | still a hard error — another script means the wrong corpus |
+
+The principle this preserves: *editorial* characters may be dropped, *foreign letters* may not. The
+first is the shape of real text; the second is the bug that cost Iqra months.
+
 ## Building the real table
 
 1. **Pick the recogniser and pin its output unit set.** Iqra ships a phoneme-emitting streaming

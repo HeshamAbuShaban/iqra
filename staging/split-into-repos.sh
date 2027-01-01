@@ -23,10 +23,30 @@ split_one() {
   rm -rf "$dst"
   mkdir -p "$dst"
   (cd "$src" && tar --exclude=.git --exclude=__pycache__ -cf - .) | (cd "$dst" && tar -xf -)
+  local msg="initial commit: $name"
+  if [[ "$name" == "wird" ]]; then
+    msg="wird: hands-free tracking kernel for adhkar and awrad
+
+Aligned DP kernel, compact contiguous-span scoring, sustained-evidence lock,
+watermark against echo-counting, repetition state, bounded forward band with
+jump-as-a-claim, a unit n-gram retrieval index, a cited corpus loader, and a
+42-check gate that declares its own gaps.
+
+Ported discipline from Iqra (MIT); no Iqra file was modified."
+  else
+    msg="matn: feasibility study and prototype for hadith-matn memorisation
+
+Verdict per scope, corpus/licensing findings, the retrieval stage a forward
+band cannot replace, four experiments actually run on 10,982 real records
+(E1 corpus, E2 retrieval over 8,984 matn, E3 a full session, E3b a rejected
+hypothesis), the metrics that decide go/no-go, and the ethical limits.
+
+Documentation and tooling only: no hadith text is redistributed."
+  fi
   (cd "$dst" && git init -q -b main \
     && git add -A \
     && git -c user.name="HeshamAbuShaban" -c user.email="hesham@users.noreply.github.com" \
-         commit -q -m "$(head -n 1 "$src/PUBLISH.md" >/dev/null 2>&1; echo "initial commit")" \
+         commit -q -m "$msg" \
     && git log --oneline -1)
   if [[ $PUSH -eq 1 ]]; then
     (cd "$dst" && gh repo create "HeshamAbuShaban/$name" --public --source=. --remote=origin --push --description "$desc")

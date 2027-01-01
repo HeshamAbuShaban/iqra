@@ -103,14 +103,26 @@ def _():
     expect(len(units) == 1, f"alef variants produced {len(units)} unit strings: {units}")
 
 
-@check("alphabet.unknown_character_is_a_hard_error")
+@check("alphabet.another_script_is_a_hard_error")
 def _():
-    try:
-        to_units("سبحان الله ١٢٣")
-    except ValueError as exc:
-        expect("unmapped" in str(exc), "error must say what was unmapped")
-    else:
-        raise AssertionError("an unmapped character must not be silently dropped")
+    for bad in ("سبحان الله abc", "الحمد لله Ω"):
+        try:
+            to_units(bad)
+        except ValueError as exc:
+            expect("unmapped" in str(exc), "error must say what was unmapped")
+        else:
+            raise AssertionError(f"a foreign letter was silently dropped: {bad!r}")
+
+
+@check("alphabet.punctuation_and_numerals_are_silent")
+def _():
+    # Learned from a real corpus: Bulugh al-Maram carries commas, RLM marks,
+    # brackets and numerals inside the matn. They carry no sound, so they must
+    # not raise — but they must be *counted*, not quietly disappear.
+    base = to_units("هو الطهور ماؤه")
+    decorated = to_units("هُوَ الطَّهُورُ مَاؤُهُ، (٣) ۞")
+    expect(decorated.units == base.units, f"punctuation changed the units: {decorated.units}")
+    expect(decorated.skipped_editorial >= 3, "editorial characters must be reported")
 
 
 @check("alphabet.mixing_tables_is_refused")
@@ -362,6 +374,76 @@ def _():
     events += settle(tracker, 4)
     expect(tracker.position == 1, f"first of two identical dhikr must advance, got {tracker.position}")
     expect(not [e for e in events if e.segment_id == "b"], "the second was counted from the first's audio")
+
+
+# --------------------------------------------------------------------------
+# 5b. Retrieval: coarse search before exact alignment, for corpora too large
+#     for a forward band (a matn collection has thousands of entries).
+# --------------------------------------------------------------------------
+@check("retrieval.exact_text_ranks_first")
+def _():
+    from engine.retrieval import Index
+
+    idx = Index()
+    idx.add("a", list("abcdefghij"))
+    idx.add("b", list("abcdezzzzz"))
+    idx.add("c", list("qqqqqqqqqq"))
+    hits = idx.search(list("abcdefghij"), k=2)
+    expect(hits and hits[0].doc_id == "a", f"the exact document must rank first: {hits}")
+    expect(hits[0].score > 0.99, f"an exact match must score ~1.0, got {hits[0].score:.3f}")
+
+
+@check("retrieval.common_grams_alone_do_not_win")
+def _():
+    from engine.retrieval import Index
+
+    idx = Index()
+    for i in range(20):  # twenty documents sharing a common opening
+        idx.add(f"common{i}", list("ab " * 6 + f"x{i}"))
+    idx.add("target", list("ab cdefg hij"))
+    hits = idx.search(list("ab cdefg hij"), k=3)
+    expect(hits[0].doc_id == "target", f"shared filler must not outrank the real match: {hits}")
+
+
+@check("retrieval.is_deterministic")
+def _():
+    from engine.retrieval import Index
+
+    idx = Index()
+    idx.add("b", list("abcdef"))
+    idx.add("a", list("abcdef"))  # identical content: only the id can break the tie
+    first = idx.search(list("abcdef"), k=2)
+    second = idx.search(list("abcdef"), k=2)
+    expect([h.doc_id for h in first] == [h.doc_id for h in second], "same query, same order")
+    expect([h.doc_id for h in first] == ["a", "b"], f"ties must break by id: {first}")
+
+
+@check("retrieval.survives_misheard_units")
+def _():
+    from engine.retrieval import Index
+
+    idx = Index()
+    docs = {
+        "one": list("abcdefghijklmnop"),
+        "two": list("qrstuvwxzy123456"),
+        "three": list("AAAABBBBCCCCDDDD"),
+    }
+    for doc_id, units in docs.items():
+        idx.add(doc_id, units)
+    noisy = list("abcdefghijklmnop")
+    for i in (2, 7, 11):  # three units misheard, ~19% of a 16-unit query
+        noisy[i] = "zz"
+    hits = idx.search(noisy, k=2)
+    expect(hits and hits[0].doc_id == "one", f"the right text must survive 3 bad units: {hits}")
+
+
+@check("retrieval.empty_query_returns_nothing")
+def _():
+    from engine.retrieval import Index
+
+    idx = Index()
+    idx.add("a", list("abcdef"))
+    expect(idx.search([], k=3) == [], "an empty query must not invent results")
 
 
 # --------------------------------------------------------------------------

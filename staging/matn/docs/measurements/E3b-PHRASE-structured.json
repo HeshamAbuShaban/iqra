@@ -1,0 +1,58 @@
+{
+  "0.0": {
+    "whole": {
+      "locked": 12,
+      "missed": 0,
+      "wrong_target": 0,
+      "end_error": 0
+    },
+    "phrase": {
+      "locked": 10,
+      "missed": 2,
+      "wrong_target": 0,
+      "end_error": 1
+    }
+  },
+  "0.1": {
+    "whole": {
+      "locked": 12,
+      "missed": 0,
+      "wrong_target": 0,
+      "end_error": 0
+    },
+    "phrase": {
+      "locked": 8,
+      "missed": 4,
+      "wrong_target": 0,
+      "end_error": 1
+    }
+  },
+  "0.2": {
+    "whole": {
+      "locked": 9,
+      "missed": 3,
+      "wrong_target": 0,
+      "end_error": 1
+    },
+    "phrase": {
+      "locked": 7,
+      "missed": 5,
+      "wrong_target": 0,
+      "end_error": 1
+    }
+  },
+  "0.3": {
+    "whole": {
+      "locked": 2,
+      "missed": 10,
+      "wrong_target": 2,
+      "end_error": 6
+    },
+    "phrase": {
+      "locked": 1,
+      "missed": 11,
+      "wrong_target": 7,
+      "end_error": 4
+    }
+  }
+}

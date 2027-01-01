@@ -19,6 +19,7 @@ real recogniser's output units; the rest of the engine does not change.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 #: Marker so nobody mistakes the demo for a calibrated table.
@@ -28,8 +29,11 @@ DEMO_ALPHABET_ID = "demo-ipa-lite-v0"
 _DIACRITICS = re.compile(
     "[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E8\u06EA-\u06ED\u08D3-\u08E1\u08F0-\u08F2]"
 )
-#: Tatweel and zero-width joiners carry no sound.
-_INVISIBLE = re.compile("[\u0640\u200C\u200D\uFEFF]")
+#: Tatweel carries no sound; format characters (RLM, LRM, ZWJ, BOM, ۞ marks
+#: used as separators) are invisible. Real corpus text is full of them: the
+#: Bulugh al-Marām edition used for the E1 measurements had 2,103 U+200F in
+#: 1,767 records, and every one of them used to raise.
+_INVISIBLE = re.compile("[\u0640\u200C\u200D\uFEFF\u200E\u200F\u061C]")
 
 _LETTER_UNITS = {
     "ا": "a", "أ": "a", "إ": "i", "آ": "aa", "ء": "ʔ", "ؤ": "ʔu", "ئ": "ʔi",
@@ -48,6 +52,10 @@ class SpokenText:
 
     units: tuple[str, ...]
     alphabet: str = DEMO_ALPHABET_ID
+    #: Punctuation and numerals that were dropped because they carry no sound.
+    #: Reported rather than hidden: an importer that silently eats 10% of a text
+    #: is the kind of thing this project exists to refuse.
+    skipped_editorial: int = 0
 
     def __post_init__(self) -> None:
         if not self.units:
@@ -77,9 +85,22 @@ def normalize(text: str) -> str:
     cannot know which happened. Keeping it as ``h`` makes a stop read as a
     misread; that is a known, documented limitation, not an accident.
     """
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
     text = _INVISIBLE.sub("", text)
     text = _DIACRITICS.sub("", text)
     return re.sub("[أإآٱ]", "ا", text)
+
+
+def _is_editorial(ch: str) -> bool:
+    """Punctuation and numerals: present in every real text, silent when read.
+
+    Letters of another script are NOT editorial — they mean the wrong corpus or
+    the wrong encoding, and must raise. That distinction was learned the hard way
+    in Iqra, where an unmapped character silently produced zero coverage.
+    """
+    cat = unicodedata.category(ch)
+    # P* punctuation, Nd numerals, So/Sk decorative marks (۞ ۩ ۞ and friends).
+    return cat.startswith("P") or cat in {"Nd", "So", "Sk", "Sc"}
 
 
 def to_units(text: str, alphabet: str = DEMO_ALPHABET_ID) -> SpokenText:
@@ -97,14 +118,18 @@ def to_units(text: str, alphabet: str = DEMO_ALPHABET_ID) -> SpokenText:
             "recogniser's own output units before any text is aligned against it"
         )
     units: list[str] = []
+    skipped = 0
     for ch in normalize(text):
         unit = _LETTER_UNITS.get(ch)
         if unit is None:
             if ch.isspace():
+                continue
+            if _is_editorial(ch):
+                skipped += 1
                 continue
             raise ValueError(f"unmapped character {ch!r} in dhikr text")
         if ch in _LONG_VOWEL_SOURCES and units and units[-1] in {"a", "i", "u"}:
             units.append(unit)  # crude madd: vowel, then its lengthening
         else:
             units.append(unit)
-    return SpokenText(tuple(units), alphabet)
+    return SpokenText(tuple(units), alphabet, skipped)

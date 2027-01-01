@@ -41,6 +41,28 @@ existing alignment kernel hold on hadith prose, (d) how precise can an accusatio
 the project is worth 8–12 weeks of engineering. If E3 fails on recall, no amount of UI rescues it — and
 that is exactly the sentence we want to be able to say early.
 
+## Measured, not argued (2027-01-01)
+
+The study stopped being paper on its first day: four experiments were built and run against real
+datasets (10,982 records), and every number below is reproducible with `tools/` — see
+[measurements/SUMMARY](measurements/SUMMARY.md).
+
+| question | measured | verdict |
+|---|---|---|
+| matn/sanad separation on real data | 93.3–97.8% per collection, 10,379 records usable | **GO** |
+| retrieval over 8,984 matn | top-5 **99.2%** clean, **92.1%** at 25% unit error | **GO — strongest result in the study** |
+| full-session tracking (realistic noise) | **12/12** matn clean, **9/12** at 20% error, 2/12 at 30% | **GO to ~20%, then it fades** |
+| false locks on the wrong matn | **0** across 418 windows in every condition | the engine fails quiet, as designed |
+| phrase-level tracking (the plan's own recommendation) | **worse** than whole-matn at every noise level | **hypothesis rejected** |
+
+Three consequences for the verdicts above:
+
+- **Scope #1 and #3 are stronger than the paper version said.** Retrieval alone justifies a product.
+- **Scope #4 (grading) is unchanged: still unmeasured**, because every experiment here is text-domain.
+  Nothing about a human voice has been tested. That is E4, and it needs speakers and a teacher.
+- **The plan's phrase-level recommendation is retracted** in [06-EXPERIMENTS](06-EXPERIMENTS.md). It
+  was reasonable and it was wrong; the measurement is in `E3b`.
+
 ## What this study does *not* claim
 
 - No accuracy number: nothing recorded, no model run on hadith audio.

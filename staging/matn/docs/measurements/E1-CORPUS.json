@@ -1,0 +1,130 @@
+{
+  "provenance": "https://github.com/AhmedBaset/hadith-json.git @ 70b83d6d2199",
+  "date": "2027-01-01",
+  "books": {
+    "nawawi40": {
+      "records": 42,
+      "quoted": 41,
+      "marker": 0,
+      "none": 1,
+      "with_units": 41,
+      "chars_q": [
+        206,
+        728,
+        1463
+      ],
+      "words_q": [
+        22,
+        84,
+        164
+      ],
+      "units_q": [
+        99,
+        337,
+        681
+      ],
+      "diacritic": [
+        4786,
+        6158
+      ],
+      "residue": 0,
+      "dup_groups": 0,
+      "dup_records": 0,
+      "near_pairs": 0,
+      "chapters": 1
+    },
+    "bulugh_almaram": {
+      "records": 1767,
+      "quoted": 1541,
+      "marker": 107,
+      "none": 119,
+      "with_units": 1644,
+      "chars_q": [
+        92,
+        204,
+        2427
+      ],
+      "words_q": [
+        10,
+        24,
+        284
+      ],
+      "units_q": [
+        41,
+        92,
+        1104
+      ],
+      "diacritic": [
+        68196,
+        85944
+      ],
+      "residue": 10,
+      "dup_groups": 8,
+      "dup_records": 17,
+      "near_pairs": 11,
+      "chapters": 16
+    },
+    "riyad_assalihin": {
+      "records": 1896,
+      "quoted": 1489,
+      "marker": 365,
+      "none": 42,
+      "with_units": 1854,
+      "chars_q": [
+        69,
+        189,
+        2774
+      ],
+      "words_q": [
+        13,
+        34,
+        519
+      ],
+      "units_q": [
+        51,
+        140,
+        2023
+      ],
+      "diacritic": [
+        1577,
+        135975
+      ],
+      "residue": 23,
+      "dup_groups": 71,
+      "dup_records": 146,
+      "near_pairs": 104,
+      "chapters": 20
+    },
+    "bukhari": {
+      "records": 7277,
+      "quoted": 4701,
+      "marker": 2139,
+      "none": 437,
+      "with_units": 6840,
+      "chars_q": [
+        116,
+        338,
+        4960
+      ],
+      "words_q": [
+        14,
+        39,
+        595
+      ],
+      "units_q": [
+        53,
+        156,
+        2273
+      ],
+      "diacritic": [
+        413356,
+        528423
+      ],
+      "residue": 126,
+      "dup_groups": 478,
+      "dup_records": 1182,
+      "near_pairs": 1192,
+      "chapters": 97
+    }
+  }
+}
