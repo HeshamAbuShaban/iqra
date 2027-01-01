@@ -35,6 +35,9 @@ from enum import Enum
 from .aligner import BestSpan, best_span
 from .corpus import Corpus, Segment
 from .lock import Decision, LockKernel, LockPolicy
+from collections import Counter
+
+from .retrieval import Index
 from .spoken import SpokenText
 
 
@@ -76,7 +79,8 @@ class Tracker:
 
     corpus: Corpus
     policy: LockPolicy = field(default_factory=LockPolicy)
-    #: Units kept in the rolling buffer. None -> longest dhikr + margin.
+    #: Units kept in the rolling buffer. None -> sized per call from the dhikr
+    #: being said *and* the ones the band can still reach (see `buffer_units`).
     window: int | None = None
     #: How many dhikr ahead the engine may look for a skipped start.
     resync_band: int = 2
@@ -90,6 +94,14 @@ class Tracker:
     jump_dominance: float = 0.15
     #: Margin added to the longest dhikr to size the buffer.
     window_margin: int = 8
+    #: Search the whole corpus when the band has been quiet for a while. Without
+    #: this, one dhikr the engine fails to hear ends the session: the band only
+    #: looks two ahead, so everything after the miss is unreachable. Measured on
+    #: the real morning corpus at 10% unit error: 5 of 27 adhkar reached before,
+    #: see docs/MEASUREMENTS-ADHKAR.md for the number after.
+    reanchor: bool = True
+    #: Consecutive quiet windows before a global re-anchor is attempted.
+    reanchor_after: int = 3
 
     position: int = 0
     repeat_index: int = 1
@@ -104,6 +116,7 @@ class Tracker:
     _quiet: int = 0             # consecutive calls with no evidence on current
     _jump_streak: dict[str, int] = field(default_factory=dict, repr=False)
     _kernels: dict[str, LockKernel] = field(default_factory=dict, repr=False)
+    _index: Index | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         self.policy = self.policy.validated()
@@ -111,9 +124,15 @@ class Tracker:
             raise ValueError("resync must be at least as strict as advance")
         if not 0.0 < self.jump_dominance < 1.0:
             raise ValueError("jump dominance must be a sane margin")
-        if self.window is None:
-            self.window = max(len(s.units) for s in self.corpus.segments) + self.window_margin
+        if self.window is not None and self.window <= 0:
+            raise ValueError("window override must be positive")
         self._kernels[self.current.id] = LockKernel(self.policy)
+        if self.reanchor:
+            idx = Index()
+            for segment in self.corpus.segments:
+                idx.add(segment.id, list(segment.units))
+            idx.prune()
+            self._index = idx
 
     # ---- state ---------------------------------------------------------
     @property
@@ -147,9 +166,26 @@ class Tracker:
             self._trim()
         return self._judge()
 
+    def buffer_units(self) -> int:
+        """How much audio the buffer must keep right now.
+
+        Enough to hold the dhikr being said in full *and* whatever the band can
+        reach next, so an incoming dhikr is never seen as a truncated reference.
+        Sizing it from the longest dhikr in the whole corpus is simpler and much
+        slower: with a 344-unit adhkar in the corpus every call would align a
+        700-unit window, and a 27-dhikr session at 10% error took minutes.
+        """
+        if self.window is not None:
+            return self.window
+        ahead = self.corpus.segments[self.position : self.position + 1 + self.resync_band]
+        return (
+            len(self.current.units)
+            + max(len(s.units) for s in ahead)
+            + self.window_margin
+        )
+
     def _trim(self) -> None:
-        assert self.window is not None
-        excess = len(self._buffer) - self.window
+        excess = len(self._buffer) - self.buffer_units()
         if excess > 0:
             del self._buffer[:excess]
             self._buffer_start += excess
@@ -165,8 +201,14 @@ class Tracker:
             self._quiet += 1
             return []
 
-        current_span = best_span(region, list(self.current.units))
-        jump_to = self._best_jump(region)
+        counts = Counter(region)
+        current_ref = list(self.current.units)
+        current_span = best_span(
+            region, current_ref, need=self.policy.hold_score, qry_counts=counts
+        )
+        jump_to = self._best_jump(region, counts)
+        if jump_to is None and self.reanchor and self._quiet + 1 >= self.reanchor_after:
+            jump_to = self._reanchor(region, counts)
         dominates = jump_to is not None and (
             jump_to[1].score >= current_span.score + self.jump_dominance
         )
@@ -181,8 +223,9 @@ class Tracker:
 
         if dominates and self._quiet >= self.policy.consecutive:
             segment, span = jump_to
+            start = len(self.events)
             if self._jump(segment, span, region_start):
-                return self.events[-1:]
+                return self.events[start:]
 
         # Offer this window's evidence to the dhikr being said now.
         decision = self._kernel(self.current).observe(current_span.score, current_span.span)
@@ -190,7 +233,9 @@ class Tracker:
             return []
         return self._complete(current_span, region_start)
 
-    def _best_jump(self, region: list[str]) -> tuple[Segment, BestSpan] | None:
+    def _best_jump(
+        self, region: list[str], counts: Counter
+    ) -> tuple[Segment, BestSpan] | None:
         """A complete, compact read of a dhikr ahead — or None.
 
         Streaks are kept per candidate so a jump needs ``consecutive`` windows
@@ -202,7 +247,9 @@ class Tracker:
         last = min(len(self.corpus), self.position + 1 + self.resync_band)
         for index in range(self.position + 1, last):
             segment = self.corpus.at(index)
-            span = best_span(region, list(segment.units))
+            span = best_span(
+                region, list(segment.units), need=self.resync_score, qry_counts=counts
+            )
             qualifies = span.compact and span.recall >= self.resync_score
             if qualifies:
                 seen.add(segment.id)
@@ -214,6 +261,53 @@ class Tracker:
                 self._jump_streak[segment.id] = 0
         for key in list(self._jump_streak):
             if key not in seen:
+                self._jump_streak[key] = 0
+        return best
+
+    def _reanchor(
+        self, region: list[str], counts: Counter
+    ) -> tuple[Segment, BestSpan] | None:
+        """Find the dhikr being said anywhere ahead, after the band has gone quiet.
+
+        Retrieval first (cheap, wide), then the same exact alignment and the same
+        consecutive-window standard as a band jump, but at ``advance_score``
+        rather than ``resync_score``: a recovery bar of 0.95 is unreachable at
+        realistic noise. With 10% of units misheard, a perfectly said dhikr
+        recalls ~0.90, so a 0.95 re-anchor can never fire and one missed dhikr
+        ends the session — measured on the real morning corpus: 5 of 27 adhkar
+        reached at 10% error. What guards against a false jump here is not the
+        per-window bar but the consecutive-window confirmation plus the forward
+        rule: a re-anchor may only move forward, and it is recorded as `SKIPPED`
+        with the dhikr it passed over, so the session log stays honest.
+        """
+        if self._index is None:
+            return None
+        best: tuple[Segment, BestSpan] | None = None
+        seen: set[str] = set()
+        for hit in self._index.search(region, k=4):
+            try:
+                index = self.corpus.segments.index(self.corpus.by_id(hit.doc_id))
+            except KeyError:  # pragma: no cover - index and corpus are built together
+                continue
+            if index <= self.position:
+                continue
+            segment = self.corpus.at(index)
+            span = best_span(
+                region,
+                list(segment.units),
+                need=self.policy.advance_score,
+                qry_counts=counts,
+            )
+            qualifies = span.compact and span.recall >= self.policy.advance_score
+            key = f"global:{segment.id}"
+            self._jump_streak[key] = self._jump_streak.get(key, 0) + 1 if qualifies else 0
+            if qualifies:
+                seen.add(key)
+                if self._jump_streak[key] >= self.policy.consecutive:
+                    if best is None or span.score > best[1].score:
+                        best = (segment, span)
+        for key in list(self._jump_streak):
+            if key.startswith("global:") and key not in seen:
                 self._jump_streak[key] = 0
         return best
 
@@ -256,6 +350,7 @@ class Tracker:
             self.events.append(event)
             return [event]
 
+        start = len(self.events)
         event = Event(
             EventKind.ADVANCED,
             self._calls,
@@ -267,7 +362,11 @@ class Tracker:
         )
         self.events.append(event)
         self._advance()
-        return self.events[-2:] if len(self.events) >= 2 else self.events[-1:]
+        # Only what *this* call produced. Slicing the last two events instead
+        # re-returns the previous COUNTED whenever the advance does not finish
+        # the corpus — a session log with one extra count per dhikr, measured on
+        # the real morning corpus (7 passes reported as 8 completions).
+        return self.events[start:]
 
     def _advance(self) -> None:
         self.position += 1
@@ -289,6 +388,12 @@ class Tracker:
         # New dhikr starts with a fresh kernel: the previous one's tail is
         # still in the buffer, but the watermark already refuses it.
         self._kernels[self.current.id] = LockKernel(self.policy)
+        if self.reanchor:
+            idx = Index()
+            for segment in self.corpus.segments:
+                idx.add(segment.id, list(segment.units))
+            idx.prune()
+            self._index = idx
         self._kernels[self.current.id].reset(cooling=True)
 
     def record(self) -> list[dict]:

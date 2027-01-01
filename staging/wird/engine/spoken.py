@@ -45,6 +45,17 @@ _LETTER_UNITS = {
 }
 _LONG_VOWEL_SOURCES = {"ا", "آ", "و", "ي", "ى", "ٱ"}
 
+#: Ligatures and honorifics that are *spoken*. ﷺ is a single code point that a
+#: person reads aloud as five words; leaving it unmapped would either raise or
+#: (worse) silently delete the ṣalāh from the middle of a dhikr. Found in the
+#: MIT adhkar corpus: 3 occurrences, 0 in the hadith corpus.
+_EXPANSIONS = {
+    "\ufdfa": "صلى الله عليه وسلم",
+    "\ufdfb": "جل جلاله",
+    "\u0613": "رضي الله عنه",   "\u0611": "رحمه الله",
+    "\u0612": "رضي الله عنهما", "\u0614": "عليه السلام",
+}
+
 
 @dataclass(frozen=True)
 class SpokenText:
@@ -85,6 +96,8 @@ def normalize(text: str) -> str:
     cannot know which happened. Keeping it as ``h`` makes a stop read as a
     misread; that is a known, documented limitation, not an accident.
     """
+    for lig, expansion in _EXPANSIONS.items():
+        text = text.replace(lig, f" {expansion} ")
     text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
     text = _INVISIBLE.sub("", text)
     text = _DIACRITICS.sub("", text)

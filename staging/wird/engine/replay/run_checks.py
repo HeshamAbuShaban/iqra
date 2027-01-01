@@ -125,6 +125,18 @@ def _():
     expect(decorated.skipped_editorial >= 3, "editorial characters must be reported")
 
 
+@check("alphabet.spoken_ligatures_expand")
+def _():
+    # ﷺ is one code point and five words. In a dhikr it must be *said*, not dropped.
+    plain = to_units("صلى الله عليه وسلم")
+    ligature = to_units("رسول الله ﷺ")
+    explicit = to_units("رسول الله صلى الله عليه وسلم")
+    expect(ligature.units == explicit.units, "ﷺ must expand to the salawat, not vanish")
+    expect(len(ligature.units) > len(to_units("رسول الله").units), "the salawat must add units")
+    expect(plain.units == explicit.units[len(explicit.units) - len(plain.units):],
+           "the expanded form must be the same units as the words")
+
+
 @check("alphabet.mixing_tables_is_refused")
 def _():
     try:
@@ -219,6 +231,71 @@ def _():
 # --------------------------------------------------------------------------
 # 4. Lock: one window is never enough.
 # --------------------------------------------------------------------------
+@check("aligner.prefilter_never_hides_a_match")
+def aligner_prefilter_never_hides_a_match() -> None:
+    """The cheap recall bound may only skip windows that cannot reach `need`.
+
+    Fuzzed against the exact aligner: whenever the true best score is at or above
+    the threshold, the prefilted search must return the same span.
+    """
+    import random
+    from collections import Counter
+
+    from engine.aligner import best_span, recall_bound
+
+    rng = random.Random(11)
+    hard = 0
+    for _ in range(400):
+        ref = [rng.choice("abcde") for _ in range(rng.randint(1, 14))]
+        qry = [rng.choice("abcde") for _ in range(rng.randint(1, 40))]
+        need = rng.choice((0.5, 0.7, 0.95))
+        exact = best_span(qry, ref)
+        fast = best_span(qry, ref, need=need, qry_counts=Counter(qry))
+        if exact.score >= need:
+            hard += 1
+            expect(
+                (fast.recall, fast.span) == (exact.recall, exact.span),
+                f"prefilter dropped a reachable span: {qry} vs {ref}",
+            )
+        else:
+            # Below the threshold either answer is allowed: the bound may or may
+            # not prove it, and both are "cannot reach `need`" to the caller.
+            expect(
+                fast.score == 0.0
+                or (fast.recall, fast.span) == (exact.recall, exact.span),
+                "prefilter changed a below-threshold answer into a different span",
+            )
+        expect(recall_bound(qry, ref) >= exact.recall, "bound is not an upper bound")
+
+
+@check("tracker.every_event_is_returned_exactly_once")
+def _():
+    """A session log must not contain the same event twice.
+
+    Regression: finishing a dhikr mid-corpus returned `events[-2:]`, which
+    re-emitted the previous COUNTED. On the real morning corpus that reported a
+    7-pass dhikr as 8 completions.
+    """
+    corpus = sample()
+    tracker = Tracker(corpus)
+    seen = []
+    for segment in corpus.segments:
+        for _repeat in range(segment.repeat):
+            seen += feed_all(tracker, list(segment.units), step=6)
+            seen += settle(tracker, 2)
+    expect(
+        len(seen) == len({id(e) for e in seen}),
+        "the same event object was returned twice",
+    )
+    expect(seen == tracker.events, "returned stream and recorded stream disagree")
+    completions = [e for e in seen if e.kind in (EventKind.COUNTED, EventKind.ADVANCED)]
+    expected = sum(seg.repeat for seg in corpus.segments)
+    expect(
+        len(completions) == expected,
+        f"{len(completions)} completions for {expected} passes",
+    )
+
+
 @check("lock.single_window_never_completes")
 def _():
     kernel = LockKernel(LockPolicy(consecutive=3))
@@ -355,6 +432,48 @@ def _():
     settle(tracker, 20)
     after = [e for e in tracker.events[before:] if e.segment_id == corpus.segments[0].id]
     expect(not after, f"the first dhikr was counted again from its own echo: {after}")
+
+
+@check("tracker.repeat_count_matches_what_was_said")
+def _():
+    corpus = sample()
+    text = corpus.segments[2].arabic  # a dhikr with repeat > 1 in the sample
+    source = Source(kind="quran", collection="test", reference="test")
+    target = corpus.segments[2]
+    single = Corpus(
+        id="repeat", title="repeat",
+        segments=(Segment(id="r", kind=target.kind, arabic=text, source=source, repeat=4),),
+    )
+    tracker = Tracker(single)
+    stream = list(single.segments[0].units) * 4
+    feed_all(tracker, stream, step=6)
+    settle(tracker, 6)
+    counted = sum(1 for e in tracker.events if e.kind is EventKind.COUNTED)
+    advanced = sum(1 for e in tracker.events if e.kind is EventKind.ADVANCED)
+    expect(
+        counted + advanced == 4,
+        f"four passes must produce four events (3 counted + 1 advanced), got {counted}+{advanced}",
+    )
+    expect(advanced == 1, f"exactly one advance after the last pass, got {advanced}")
+
+
+@check("tracker.one_missed_dhikr_does_not_end_the_session")
+def _():
+    corpus = sample()
+    tracker = Tracker(corpus)
+    # say dhikr 1, then skip dhikr 2 entirely, then say 3, 4 and 5
+    feed_all(tracker, list(corpus.segments[0].units))
+    settle(tracker, 3)
+    for segment in corpus.segments[2:]:
+        feed_all(tracker, list(segment.units))
+        settle(tracker, 3)
+    expect(
+        tracker.position >= len(corpus) - 1,
+        f"after one missed dhikr the session must recover, stopped at {tracker.position + 1}/"
+        f"{len(corpus)}",
+    )
+    skipped = [e for e in tracker.events if e.kind is EventKind.SKIPPED]
+    expect(skipped, "the recovery must be recorded as a skip, not hidden")
 
 
 @check("tracker.identical_neighbours_do_not_double_count")

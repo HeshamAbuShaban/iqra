@@ -15,6 +15,7 @@ point: it runs in CI (see replay/run_checks.py) and in the app, unchanged.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 
 SUB, DEL, INS = 0, 1, 2
@@ -140,7 +141,37 @@ class BestSpan:
         return self.recall * (self.max_span / self.span)
 
 
-def best_span(qry: list[str], ref: list[str]) -> BestSpan:
+def recall_bound(qry: list[str], ref: list[str], qry_counts: Counter | None = None) -> float:
+    """Upper bound on the recall any contiguous span of ``qry`` can reach.
+
+    A span is a subsequence of ``qry``, so the units it can match are at most
+    the multiset intersection of ``qry`` and ``ref``. Cheap: one pass, no DP.
+    Used to skip alignments that provably cannot matter (see ``best_span``).
+    """
+    if not ref:
+        return 0.0
+    counts = qry_counts if qry_counts is not None else Counter(qry)
+    shared = 0
+    for unit, wanted in Counter(ref).items():
+        shared += min(wanted, counts.get(unit, 0))
+    return shared / len(ref)
+
+
+def best_span(
+    qry: list[str],
+    ref: list[str],
+    need: float = 0.0,
+    qry_counts: Counter | None = None,
+) -> BestSpan:
+    """Bound the search: with ``need`` above zero, return an empty span when
+    ``recall_bound`` proves the window cannot reach it.
+
+    ``score`` never exceeds ``recall`` (see ``BestSpan.score``), so a window whose
+    bound is below ``need`` cannot produce a span at or above it. Callers pass the
+    threshold they will compare against (``hold_score``, ``resync_score``), which
+    makes the shortcut exact where it is used — and it is what keeps a 10%-error
+    session from spending minutes aligning windows that cannot match anything.
+    """
     """Best *contiguous* run of heard units that renders ``ref``.
 
     Iqra's second root-cause lesson: coverage measured over a wide window is
@@ -157,6 +188,8 @@ def best_span(qry: list[str], ref: list[str]) -> BestSpan:
     longest dhikr).
     """
     if not ref or not qry:
+        return BestSpan(0, len(ref), 0, 0, 0)
+    if need > 0.0 and recall_bound(qry, ref, qry_counts) < need:
         return BestSpan(0, len(ref), 0, 0, 0)
 
     n, m = len(qry), len(ref)

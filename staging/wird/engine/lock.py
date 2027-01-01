@@ -50,9 +50,12 @@ class LockPolicy:
     #: How many consecutive windows must clear advance_score.
     consecutive: int = 3
 
-    #: Windows after a completion during which nothing may complete. Stops the
-    #: tail of dhikr 1 finishing dhikr 2.
-    cooldown_windows: int = 2
+    #: Windows after a completion during which nothing may complete. Kept at one
+    #: because the watermark already refuses audio that was accepted: measured on
+    #: the real morning corpus, a cooldown of two cost a whole pass of a short
+    #: dhikr (3 passes counted where 4 were said), and a lost count is the worst
+    #: failure this engine has.
+    cooldown_windows: int = 1
 
     #: A dhikr heard in fewer units than this cannot complete: the shorter the
     #: text, the easier noise matches it.

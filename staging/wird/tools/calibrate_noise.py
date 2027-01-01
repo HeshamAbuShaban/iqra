@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""What score does a *correctly said* dhikr get when the recogniser mishears?
+
+The whole tracker rests on one comparison: `best_span(...).score` against
+`LockPolicy.advance_score` (0.85 by default). If a person says the dhikr
+perfectly and the score lands at 0.83, no threshold in the tracker can save the
+session — the number is wrong, not the policy.
+
+So this measures the score directly, with no session, no lock, no corpus:
+one dhikr, one full read, a known share of misheard units, and the exact
+alignment score the tracker would have seen. Run it whenever the noise model
+changes, and read the row where the score crosses the bar.
+
+    python3 tools/calibrate_noise.py --out docs
+
+The output is a table of score against error rate for dhikr of different
+lengths, for both noise models (see `measure_adhkar.MODELS`).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
+
+from engine.aligner import best_span  # noqa: E402
+from engine.lock import LockPolicy  # noqa: E402
+
+import measure_adhkar as harness  # noqa: E402
+
+#: Rates the tracker has to survive, as a share of units misheard.
+RATES = (0.0, 0.02, 0.05, 0.10, 0.15, 0.20, 0.30)
+
+#: One dhikr per length bucket, so the table covers short and long adhkar.
+LENGTHS = {"short (~20 units)": 20, "medium (~50 units)": 50, "long (~100 units)": 100}
+
+#: Repeats per cell: the score is a random variable. `structured` damage comes in
+#: contiguous stretches, so a handful of trials hides it — 20 is where the 10th
+#: percentile stops moving by more than a point.
+TRIALS = 20
+
+
+CORPUS = ROOT / "data" / "corpus" / "morning.json"
+
+
+def make_dhikr(units: int) -> list[str]:
+    """The real adhkar unit list of the corpus entry closest to ``units`` long."""
+    corpus = corpus_units()
+    return min(corpus, key=lambda u: abs(len(u) - units))
+
+
+_CACHE: list[list[str]] = []
+
+
+def corpus_units() -> list[list[str]]:
+    if not _CACHE:
+        from engine import corpus as corpus_mod
+
+        loaded = corpus_mod.load(CORPUS)
+        _CACHE.extend(list(s.units) for s in loaded.segments)
+    return _CACHE
+
+
+def score_of(ref: list[str], rate: float, model: str, seed: int) -> float:
+    """The score the tracker would see, with the corpus-wide alphabet."""
+    rng = random.Random(seed)
+    alphabet = sorted({u for units in corpus_units() for u in units})
+    noisy = harness.MODELS[model](list(ref), rate, alphabet, rng)
+    return best_span(noisy, ref).score
+
+
+def sweep(model: str) -> dict[str, dict[str, float]]:
+    """Per length: the median score and the share of trials that miss the bar."""
+    policy = LockPolicy()
+    rows: dict[str, dict[str, float]] = {}
+    for label, units in LENGTHS.items():
+        ref = make_dhikr(units)
+        cells: dict[str, float] = {}
+        for rate in RATES:
+            scores = sorted(score_of(ref, rate, model, seed=s) for s in range(TRIALS))
+            cells[f"{rate:.0%}"] = round(scores[len(scores) // 2], 3)
+            cells[f"{rate:.0%}_fail"] = round(
+                sum(1 for v in scores if v < policy.advance_score) / len(scores), 2
+            )
+        cells["_units"] = len(ref)
+        cells["_bar"] = policy.advance_score
+        cells["_first_fail"] = next(
+            (f"{r:.0%}" for r in RATES if cells[f"{r:.0%}_fail"] > 0.0), "none"
+        )
+        rows[label] = cells
+    return rows
+
+
+def render(model: str, rows: dict[str, dict[str, float]]) -> str:
+    rates = [f"{r:.0%}" for r in RATES]
+    out = [f"### {model}", ""]
+    out.append("Median score of a correct recitation (failure share in brackets):")
+    out.append("")
+    out.append("| dhikr | units | " + " | ".join(rates) + " | first rate that fails |")
+    out.append("|---|---" + "|---" * len(rates) + "|---|")
+    for label, cells in rows.items():
+        out.append(
+            f"| {label} | {cells['_units']} | "
+            + " | ".join(
+                f"{cells[r]:.2f} ({cells[r + '_fail']:.0%})" for r in rates
+            )
+            + f" | {cells['_first_fail']} |"
+        )
+    out.append("")
+    return "\n".join(out)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="docs")
+    ap.add_argument("--model", default="structured", choices=sorted(harness.MODELS))
+    args = ap.parse_args()
+
+    rows = sweep(args.model)
+    body = "\n".join(
+        [
+            "# Noise calibration: the score a correct recitation actually gets",
+            "",
+            "`LockPolicy.advance_score` is a claim about the *score*, not about the person.",
+            "This table asks the only question that makes the claim meaningful: when the dhikr is",
+            "said perfectly and the recogniser mishears a known share of units, what score does",
+            "the aligner report?",
+            "",
+            "Generated by `tools/calibrate_noise.py`.",
+            "",
+            "## How to read it",
+            "",
+            "* A row that drops below **0.85** at a rate is a row where a correct recitation",
+            "  *cannot* advance the tracker no matter how patient the policy is.",
+            "* The number to compare against a real recogniser, when it exists, is its measured",
+            "  unit error rate on quiet adhkar — not its word accuracy on read speech.",
+            "* These are synthetic substitutions/insertions/deletions, not audio. They bound",
+            "  nothing about real audio; they only test the arithmetic of the score.",
+            "",
+            render(args.model, rows),
+            "## What follows from the table",
+            "",
+            "The score falls roughly one point per percent of misheard units, because it is a",
+            "recall ratio with a span penalty. So an 0.85 bar tolerates roughly a tenth of the",
+            "units being wrong — and the tracker's *recovery* paths have to use that same bar,",
+            "not a stricter one: measured on the real morning corpus, a 0.95 re-anchor threshold",
+            "is unreachable at 10% error, so one missed dhikr ends the session (5 of 27 adhkar",
+            "reached; see `MEASUREMENTS-ADHKAR.md`).",
+            "",
+            "That is the honest statement of the risk: this design needs the recogniser's unit",
+            "error on adhkar to stay near or below 10%, or `advance_score` has to come down and",
+            "the false-advance rate has to be measured again at the lower bar. Both are real",
+            "options; pretending 0.85 is safe under any recogniser is not.",
+            "",
+        ]
+    )
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "CALIBRATION-NOISE.md").write_text(body, encoding="utf-8")
+    (out / "CALIBRATION-NOISE.json").write_text(
+        json.dumps({"model": args.model, "rates": RATES, "rows": rows}, indent=2, ensure_ascii=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    print(body.split("## How to read it")[0])
+    print(render(args.model, rows))
+    print(f"wrote {out/'CALIBRATION-NOISE.md'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
