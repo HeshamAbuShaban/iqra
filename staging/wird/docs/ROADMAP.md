@@ -18,7 +18,10 @@ per-window 0.85 bar is missed by *correct* recitation 15-20% of the time and a s
 dhikr to latch (`docs/CALIBRATION-NOISE.md`).
 
 - [ ] ordered, one-to-one, budgeted **coverage**: a monotone frontier over the expected units, spent
-      audio bounded by the dhikr's own length. Not the rejected unordered union — see `LIMITS.md` §1b
+      audio bounded by the dhikr's own length. Not the rejected unordered union — see `LIMITS.md` §1b.
+      Note: the first frontier attempt (85% coverage, 15% gaps, 1.6× budget) already fixed the ambient
+      case but still advanced at 30% noise. The bar and the gap allowance have to be chosen *together*
+      against a false-advance number, not against a fixture's opinion of what 30% should do.
 - [ ] its own checks first: 30% noise must still hold, ambient sound must still never complete,
       identical neighbours must still not double-count
 - [ ] only then compare false-advance vs latch rate against the per-window bar on the same corpus

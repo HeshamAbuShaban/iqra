@@ -28,9 +28,16 @@ So the current design is honest but weak, and the fix is structural, not a nudge
   was implemented and **rejected**: on the gate's fixtures it advanced at 30% noise and let 200 units
   of ambient sound complete a short dhikr, because a union of matched positions ignores order and
   lets one heard repeated phrase cover every occurrence of it.
-* the shape that can work: ordered, one-to-one, budgeted coverage — a monotone frontier over the ref,
-  with the audio spent on it bounded by the dhikr's own length. That is the next engine change, and it
-  needs its own checks before it may replace the per-window bar.
+* an **ordered frontier** was implemented next: walk the expected units in order, allow at most 15%
+  of them to be skipped as gaps, bound the audio spent to 1.6× the dhikr's length, and count the dhikr
+  when 85% has been rendered. It fixed the ambient case (200 units of ambient sound no longer complete
+  a dhikr) and **still advanced at 30% noise**. Two requirements pull against each other: at 10% error
+  a correct recitation only renders ~90%, so the bar cannot go much above 0.85, and at 30% error a
+  short dhikr still renders ~70% plus insertions, which reaches 0.85 once gaps are allowed.
+* so the next attempt has to **calibrate the bar and the gap allowance together against a measured
+  false-advance rate**, not assert "must hold at 30% noise" as a fixture and then tune to it. The gate
+  checks below are the requirements; the numbers in them are placeholders until Phase 2 supplies a
+  real recogniser.
 * the other half is unambiguous: this design needs the recogniser's unit error on adhkar at or below
   ~10%. If a real model does worse, the product claim changes, not the threshold.
 
