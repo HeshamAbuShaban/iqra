@@ -99,6 +99,20 @@ class Tracker:
     #: the real morning corpus at 10% unit error: 5 of 27 adhkar reached before,
     #: see docs/MEASUREMENTS-ADHKAR.md for the number after.
     reanchor: bool = True
+    #: Search the *whole* corpus every window instead of waiting for the band to
+    #: go quiet. The band is an optimisation for when the session is going well;
+    #: this is the "search, don't only verify" mode (see
+    #: staging/asr/docs/SEARCH-NOT-VERIFY.md), kept behind a flag so the two can
+    #: be measured against each other rather than argued about.
+    search_first: bool = False
+    #: Qualifying windows needed before a *global* re-anchor may move the
+    #: session. Not `policy.consecutive`: that rule is right for the dhikr being
+    #: said, whose evidence grows continuously, and wrong for a search, which
+    #: gets one shot. Measured: at 9% word error a global search was offered 411
+    #: windows in one session and returned nothing, because a dhikr heard once
+    #: is fully inside the window for only one or two calls and the strict
+    #: streak never reached three.
+    reanchor_hits: int = 2
     #: Consecutive quiet windows before a global re-anchor is attempted.
     reanchor_after: int = 3
 
@@ -206,7 +220,9 @@ class Tracker:
             region, current_ref, need=self.policy.hold_score, qry_counts=counts
         )
         jump_to = self._best_jump(region, counts)
-        if jump_to is None and self.reanchor and self._quiet + 1 >= self.reanchor_after:
+        if jump_to is None and self.reanchor and (
+            self.search_first or self._quiet + 1 >= self.reanchor_after
+        ):
             jump_to = self._reanchor(region, counts)
         dominates = jump_to is not None and (
             jump_to[1].score >= current_span.score + self.jump_dominance
@@ -268,9 +284,15 @@ class Tracker:
     ) -> tuple[Segment, BestSpan] | None:
         """Find the dhikr being said anywhere ahead, after the band has gone quiet.
 
-        Retrieval first (cheap, wide), then the same exact alignment and the same
-        consecutive-window standard as a band jump, but at ``advance_score``
-        rather than ``resync_score``: a recovery bar of 0.95 is unreachable at
+        Retrieval first (cheap, wide), then the same exact alignment as a band
+        jump but a different confirmation rule: ``reanchor_hits`` qualifying
+        windows within the recent past, not ``consecutive`` in a row. A search
+        gets one chance at each candidate — a dhikr said once is only fully
+        inside the window for a call or two — so a strict streak can never
+        mature. A *band* jump keeps the strict rule, because there the evidence
+        is continuous.
+
+        The bar is ``advance_score`` rather than ``resync_score``: a recovery bar of 0.95 is unreachable at
         realistic noise. With 10% of units misheard, a perfectly said dhikr
         recalls ~0.90, so a 0.95 re-anchor can never fire and one missed dhikr
         ends the session — measured on the real morning corpus: 5 of 27 adhkar
@@ -299,10 +321,13 @@ class Tracker:
             )
             qualifies = span.compact and span.recall >= self.policy.advance_score
             key = f"global:{segment.id}"
-            self._jump_streak[key] = self._jump_streak.get(key, 0) + 1 if qualifies else 0
+            # Decaying evidence, not a streak: +1 when the candidate explains
+            # this window, -1 when it does not, never below zero.
+            previous = self._jump_streak.get(key, 0)
+            self._jump_streak[key] = previous + 1 if qualifies else max(0, previous - 1)
             if qualifies:
                 seen.add(key)
-                if self._jump_streak[key] >= self.policy.consecutive:
+                if self._jump_streak[key] >= self.reanchor_hits:
                     if best is None or span.score > best[1].score:
                         best = (segment, span)
         for key in list(self._jump_streak):

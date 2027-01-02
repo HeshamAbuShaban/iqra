@@ -1,0 +1,63 @@
+{
+  "seeds": 2,
+  "rows": {
+    "5%": {
+      "band": {
+        "reached_mean": 18.5,
+        "reached_min": 17,
+        "reached_max": 20,
+        "counts_mean": 6,
+        "counts_total": 16,
+        "wrong_target": 0,
+        "seconds": 47.7
+      },
+      "eager": {
+        "reached_mean": 18.5,
+        "reached_min": 17,
+        "reached_max": 20,
+        "counts_mean": 6,
+        "counts_total": 16,
+        "wrong_target": 0,
+        "seconds": 79.1
+      },
+      "search": {
+        "reached_mean": 18.5,
+        "reached_min": 17,
+        "reached_max": 20,
+        "counts_mean": 6,
+        "counts_total": 16,
+        "wrong_target": 0,
+        "seconds": 73.9
+      }
+    },
+    "9%": {
+      "band": {
+        "reached_mean": 13,
+        "reached_min": 4,
+        "reached_max": 22,
+        "counts_mean": 5.5,
+        "counts_total": 16,
+        "wrong_target": 0,
+        "seconds": 91.6
+      },
+      "eager": {
+        "reached_mean": 13,
+        "reached_min": 4,
+        "reached_max": 22,
+        "counts_mean": 5.5,
+        "counts_total": 16,
+        "wrong_target": 0,
+        "seconds": 239.8
+      },
+      "search": {
+        "reached_mean": 13,
+        "reached_min": 4,
+        "reached_max": 22,
+        "counts_mean": 5.5,
+        "counts_total": 16,
+        "wrong_target": 0,
+        "seconds": 240.6
+      }
+    }
+  }
+}

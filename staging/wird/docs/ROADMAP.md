@@ -22,6 +22,11 @@ dhikr to latch (`docs/CALIBRATION-NOISE.md`).
       Note: the first frontier attempt (85% coverage, 15% gaps, 1.6× budget) already fixed the ambient
       case but still advanced at 30% noise. The bar and the gap allowance have to be chosen *together*
       against a false-advance number, not against a fixture's opinion of what 30% should do.
+- [x] ruled out the search: global search per window, and eager re-anchor, change nothing
+      (`MEASUREMENTS-SEARCH.md`); the binding constraint is the "still the same dhikr" evidence rule
+- [ ] **the actual next change:** require a compact, sufficiently long span — not a bare score — for
+      "still the same dhikr", so shared adhkar vocabulary stops resetting the quiet counter; measure
+      `false_advance` in the same run, because the two move together
 - [ ] its own checks first: 30% noise must still hold, ambient sound must still never complete,
       identical neighbours must still not double-count
 - [ ] only then compare false-advance vs latch rate against the per-window bar on the same corpus

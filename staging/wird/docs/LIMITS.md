@@ -54,6 +54,13 @@ So the current design is honest but weak, and the fix is structural, not a nudge
   a dhikr) and **still advanced at 30% noise**. Two requirements pull against each other: at 10% error
   a correct recitation only renders ~90%, so the bar cannot go much above 0.85, and at 30% error a
   short dhikr still renders ~70% plus insertions, which reaches 0.85 once gaps are allowed.
+* **searching the whole corpus does not fix it.** Measured (`MEASUREMENTS-SEARCH.md`): band,
+  eager re-anchor and search-every-window produce *identical* outcomes at 5% and 9% word error, while
+  searching costs 1.6-2.7× the time. The mechanism, instrumented: the global search was offered 411
+  windows in one stalled session and returned a candidate zero times, because a jump needs three
+  consecutive **quiet** windows and adhkar share their vocabulary — audio from a later dhikr keeps
+  scoring 0.5-0.6 against the wrong one, so `_quiet` resets and the engine never admits it is lost.
+  The lever is the evidence rule for "still the same dhikr", not the search.
 * so the next attempt has to **calibrate the bar and the gap allowance together against a measured
   false-advance rate**, not assert "must hold at 30% noise" as a fixture and then tune to it. The gate
   checks below are the requirements; the numbers in them are placeholders until Phase 2 supplies a

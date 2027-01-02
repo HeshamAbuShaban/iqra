@@ -72,6 +72,26 @@ That is the direction this note argues for: the rules worth working on hardest
 are the ones that make the *search space* small, not the ones that make the
 acoustic model bigger.
 
+## What it measured (2027-01-01) — it did not help
+
+The experiment was run: `staging/wird/tools/measure_search.py`, 27 short adhkar,
+word-level noise at 5% and 9%, three modes (band, eager re-anchor, search every
+window). **All three produced identical outcomes**; searching cost 1.6–2.7× the
+time.
+
+The reason is worth more than the result. In a stalled session the global search
+was offered 411 windows and returned a candidate **zero** times. A jump needs
+three consecutive *quiet* windows, and on a real adhkar corpus quiet almost never
+happens: adhkar share their vocabulary, so audio from a later dhikr still scores
+0.5–0.6 against the wrong one, the quiet counter resets, and the engine never
+admits it has lost its place. Searching cannot rescue a session that refuses to
+notice it is lost.
+
+So the argument above stands as a direction — a corpus-wide search with a
+decoder biased toward known text is still the right shape for a *recogniser* —
+but it is not the next fix. The next fix is the evidence rule that decides
+"still the same dhikr", and it does not need to search anything.
+
 ## What would falsify it
 
 * Global search firing on the wrong segment more often than the band loses its
