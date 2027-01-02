@@ -1,0 +1,194 @@
+{
+  "ayat": 6236,
+  "units": 311886,
+  "build_ms": 257,
+  "trials": 120,
+  "rows": {
+    "ayah start (60 units)": {
+      "0%": {
+        "trials": 33,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 1.0,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 26.7,
+        "p95_ms": 61.1
+      },
+      "5%": {
+        "trials": 33,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 1.0,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 110.3,
+        "p95_ms": 200.2
+      },
+      "10%": {
+        "trials": 33,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 1.0,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 108.7,
+        "p95_ms": 168.6
+      },
+      "20%": {
+        "trials": 33,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 1.0,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 100.1,
+        "p95_ms": 280.9
+      },
+      "30%": {
+        "trials": 33,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 1.0,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 108.1,
+        "p95_ms": 183.0
+      },
+      "40%": {
+        "trials": 33,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 1.0,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 108.2,
+        "p95_ms": 200.1
+      }
+    },
+    "mid-ayah (40 units)": {
+      "0%": {
+        "trials": 58,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 1.0,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 45.4,
+        "p95_ms": 76.3
+      },
+      "5%": {
+        "trials": 58,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 0.948,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 42.5,
+        "p95_ms": 74.1
+      },
+      "10%": {
+        "trials": 58,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 1.0,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 44.4,
+        "p95_ms": 76.2
+      },
+      "20%": {
+        "trials": 58,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 0.948,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 48.5,
+        "p95_ms": 92.3
+      },
+      "30%": {
+        "trials": 58,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 0.948,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 41.6,
+        "p95_ms": 80.5
+      },
+      "40%": {
+        "trials": 58,
+        "top1": 1.0,
+        "top5": 1.0,
+        "place_within_8": 0.931,
+        "confident_rate": 1.0,
+        "precision_when_confident": 1.0,
+        "median_ms": 51.5,
+        "p95_ms": 96.2
+      }
+    },
+    "short (15 units)": {
+      "0%": {
+        "trials": 100,
+        "top1": 0.9,
+        "top5": 0.98,
+        "place_within_8": 0.9,
+        "confident_rate": 1.0,
+        "precision_when_confident": 0.9,
+        "median_ms": 5.8,
+        "p95_ms": 10.0
+      },
+      "5%": {
+        "trials": 100,
+        "top1": 0.89,
+        "top5": 0.98,
+        "place_within_8": 0.86,
+        "confident_rate": 0.99,
+        "precision_when_confident": 0.889,
+        "median_ms": 6.0,
+        "p95_ms": 10.2
+      },
+      "10%": {
+        "trials": 100,
+        "top1": 0.89,
+        "top5": 0.99,
+        "place_within_8": 0.88,
+        "confident_rate": 0.95,
+        "precision_when_confident": 0.884,
+        "median_ms": 6.5,
+        "p95_ms": 12.4
+      },
+      "20%": {
+        "trials": 100,
+        "top1": 0.85,
+        "top5": 0.95,
+        "place_within_8": 0.8,
+        "confident_rate": 0.78,
+        "precision_when_confident": 0.897,
+        "median_ms": 6.0,
+        "p95_ms": 12.5
+      },
+      "30%": {
+        "trials": 100,
+        "top1": 0.78,
+        "top5": 0.9,
+        "place_within_8": 0.75,
+        "confident_rate": 0.5,
+        "precision_when_confident": 0.84,
+        "median_ms": 6.0,
+        "p95_ms": 11.7
+      },
+      "40%": {
+        "trials": 100,
+        "top1": 0.67,
+        "top5": 0.79,
+        "place_within_8": 0.57,
+        "confident_rate": 0.36,
+        "precision_when_confident": 0.833,
+        "median_ms": 6.6,
+        "p95_ms": 13.6
+      }
+    }
+  }
+}

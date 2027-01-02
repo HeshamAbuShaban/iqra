@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تلاوة — أين أنا في المصحف؟</title>
+<style>
+  :root {
+    --bg: #0e1512; --panel: #16211c; --panel2: #1d2b24; --line: #2b3d34;
+    --ink: #e8f0ea; --dim: #93a89b; --gold: #d9b26a; --good: #57b98a; --bad: #d3705f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font-family: "Segoe UI", Tahoma, system-ui, sans-serif; line-height: 1.7; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 28px 20px 80px; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 22px; }
+  h1 { font-size: 26px; margin: 0 0 6px; font-weight: 600; letter-spacing: .2px; }
+  h1 small { color: var(--gold); font-weight: 400; font-size: 15px; }
+  .sub { color: var(--dim); font-size: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+           padding: 18px; margin-bottom: 16px; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  label { font-size: 13px; color: var(--dim); display: block; margin-bottom: 6px; }
+  select, input[type=range] { width: 100%; }
+  select { background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
+           border-radius: 9px; padding: 9px 11px; font-size: 14px; }
+  .field { flex: 1 1 180px; min-width: 160px; }
+  button { background: var(--gold); color: #1a1206; border: 0; border-radius: 10px;
+           padding: 11px 18px; font-size: 15px; font-weight: 600; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button:active { transform: translateY(1px); }
+  .verdict { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+  .badge { padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .badge.good { background: rgba(87,185,138,.15); color: var(--good); border: 1px solid rgba(87,185,138,.4); }
+  .badge.bad  { background: rgba(211,112,95,.13); color: var(--bad);  border: 1px solid rgba(211,112,95,.4); }
+  .badge.wait { background: rgba(147,168,155,.12); color: var(--dim); border: 1px solid var(--line); }
+  .ayah { font-family: "Traditional Arabic", "Amiri", serif; font-size: 23px; line-height: 2.1;
+          color: var(--ink); }
+  .units { font-family: ui-monospace, monospace; direction: ltr; text-align: left; font-size: 12.5px;
+           color: var(--dim); background: #0b110e; border: 1px solid var(--line); border-radius: 9px;
+           padding: 10px; overflow-wrap: anywhere; max-height: 96px; overflow: auto; }
+  .hits { display: grid; gap: 10px; }
+  .hit { display: grid; grid-template-columns: 26px 1fr auto; gap: 12px; align-items: center;
+         background: var(--panel2); border: 1px solid var(--line); border-radius: 11px; padding: 11px 13px; }
+  .hit.win { border-color: rgba(87,185,138,.45); }
+  .rank { color: var(--dim); font-size: 13px; text-align: center; }
+  .bar { height: 6px; border-radius: 4px; background: #0b110e; margin-top: 6px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #7c6a3f, var(--gold)); }
+  .meta { font-size: 12.5px; color: var(--dim); margin-top: 4px; }
+  .score { font-variant-numeric: tabular-nums; font-size: 15px; color: var(--gold); }
+  .truthline { font-family: "Traditional Arabic", "Amiri", serif; font-size: 20px; }
+  .note { font-size: 12.5px; color: var(--dim); }
+  .k { color: var(--gold); }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 10px; color: var(--dim); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 620px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>تلاوة <small>— أين أنا في المصحف؟</small></h1>
+    <div class="sub">
+      محرّك يستمع إلى مقطع من التلاوة دون أن يعرف موضعه، ثم يبحث في
+      <span class="k">٦٢٣٦ آية</span> و<span class="k">٣١١٬٨٨٦</span> صوتًا ويعود بالآية والموضع.
+      البيانات الحقيقية من أصول التطبيق نفسها. لا نموذج صوتي هنا: الصوت محاكى، والموضع حقيقي.
+    </div>
+  </header>
+
+  <div class="panel">
+    <div class="row">
+      <div class="field">
+        <label>الآية</label>
+        <select id="ayah"></select>
+      </div>
+      <div class="field">
+        <label>شكل المقطع</label>
+        <select id="shape">
+          <option value="middle">من منتصف الآية (٤٠ صوتًا)</option>
+          <option value="start">من بداية الآية (٦٠ صوتًا)</option>
+          <option value="short">كلمتان فقط (١٥ صوتًا)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>نسبة الخطأ في الأصوات: <span id="noiseLabel">10%</span></label>
+        <input id="noise" type="range" min="0" max="40" step="5" value="10">
+      </div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button id="go">اقرأ وجرّب</button>
+      <button id="rand" class="ghost">آية عشوائية</button>
+      <button id="again" class="ghost">نفس الآية بخطأ آخر</button>
+      <span class="note" id="timing"></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>الحكم</h2>
+    <div class="verdict" id="verdict"><span class="badge wait">في الانتظار…</span></div>
+    <div class="meta" id="verdictNote"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <h2>ما قيل فعلًا</h2>
+      <div class="truthline" id="truthText">—</div>
+      <div class="meta" id="truthMeta"></div>
+    </div>
+    <div class="panel">
+      <h2>ما سمعه المحرّك</h2>
+      <div class="units" id="heard">—</div>
+      <div class="meta">الأصوات كما وصلت، بعد إسقاط نسبة الخطأ المختارة.</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>أفضل ثلاثة احتمالات</h2>
+    <div class="hits" id="hits"><div class="note">—</div></div>
+    <div class="meta" id="hitNote"></div>
+  </div>
+
+  <div class="panel">
+    <h2>لماذا هذا مهم</h2>
+    <div class="note">
+      اقرأ اليوم يعرف الصفحة ويسأل: «هل هذه الكلمة صحيحة؟». هنا السؤال معكوس:
+      «أنا لا أعرف الصفحة — أين أنا؟». وقياس هذه الصفحة على بيانات حقيقية يعطي رقمًا صريحًا:
+      عندما يقول المحرّك «مطمئن» فهو مصيب في <span class="k">٩٣–١٠٠٪</span> من الحالات،
+      وحين لا يكون متأكدًا فهو يصمت بدل أن يقلب الصفحة على القارئ.
+      التفاصيل في <code>docs/MEASUREMENTS-QURAN.md</code>.
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let ayat = [];
+
+async function loadAyat() {
+  ayat = await (await fetch('/api/ayat')).json();
+  const sel = $('ayah');
+  sel.innerHTML = ayat.slice(0, 4000).map(k => `<option value="${k}">${k}</option>`).join('');
+  sel.value = ayat.includes('2:255') ? '2:255' : ayat[0];
+}
+
+function shapeParams() {
+  const v = $('shape').value;
+  if (v === 'start') return { shape: 'start', length: 60 };
+  if (v === 'short') return { shape: 'middle', length: 15 };
+  return { shape: 'middle', length: 40 };
+}
+
+let seed = 1;
+
+async function run(randomAyah) {
+  const { shape, length } = shapeParams();
+  const noise = (+$('noise').value) / 100;
+  const params = new URLSearchParams({ shape, length, noise, seed });
+  if (!randomAyah) params.set('ayah', $('ayah').value);
+  $('timing').textContent = '…';
+  const data = await (await fetch('/api/locate?' + params)).json();
+  if (data.error) { $('verdict').innerHTML = `<span class="badge bad">${data.error}</span>`; return; }
+  if (randomAyah) { $('ayah').value = data.truth.ayah; }
+
+  $('timing').textContent = `البحث ${data.ms} مللي ثانية · نافذة ${length} صوتًا · خطأ ${Math.round(noise*100)}%`;
+  $('truthText').textContent = data.truth.text;
+  $('truthMeta').textContent = `الآية ${data.truth.ayah} — ${data.truth.units} صوتًا — المقطع يبدأ عند الصوت ${data.truth.start}`;
+  $('heard').textContent = data.truth.heard.join(' · ');
+
+  const top = data.hits[0];
+  let badge, note;
+  if (!data.confident) {
+    badge = `<span class="badge wait">صامت — لا يقلب الصفحة</span>`;
+    note = top ? `أعلى درجة ${top.score.toFixed(2)} تحت عتبة الثقة ٠٫٦٠. المحرّك يفضّل الانتظار على أن يخطئ.` : 'لا نتيجة.';
+  } else if (data.correct) {
+    badge = `<span class="badge good">مطمئن ومصيب</span>`;
+    note = `الآية ${top.ayah} بدرجة ${top.score.toFixed(2)}، والموضع داخل الآية عند الصوت ${top.place}` +
+           (top.place_error !== null ? ` (الخطأ ${top.place_error} صوتًا).` : '.');
+  } else {
+    badge = `<span class="badge bad">مطمئن ومخطئ</span>`;
+    note = `قال ${top.ayah} والصواب ${data.truth.ayah} — وهذا أسوأ ما يمكن أن يفعله محرّك.`;
+  }
+  $('verdict').innerHTML = badge + `<span class="note">${data.correct ? 'الصواب في النتيجة' : 'الصواب ليس الأول'}</span>`;
+  $('verdictNote').textContent = note;
+
+  $('hits').innerHTML = data.hits.map((h, i) => `
+    <div class="hit ${i === 0 ? 'win' : ''}">
+      <div class="rank">${i + 1}</div>
+      <div>
+        <div class="truthline">${h.text || '—'}</div>
+        <div class="meta">
+          ${h.ayah} · ${h.units} صوتًا · طابق ${h.matched} · موضع ${h.place}
+          ${h.correct_ayah ? '<span style="color:var(--good)">← الصواب</span>' : ''}
+        </div>
+        <div class="bar"><i style="width:${Math.round(h.score * 100)}%"></i></div>
+      </div>
+      <div class="score">${h.score.toFixed(2)}</div>
+    </div>`).join('');
+  $('hitNote').textContent = 'الدرجة = نسبة أصوات الآية التي رُتّبت فعلًا في المقطع؛ والاسترجاع أولًا (٣-غرام) ثم مطابقة دقيقة داخل أفضل أربعة مرشحين.';
+}
+
+$('go').onclick = () => run(false);
+$('rand').onclick = () => { seed = Math.floor(Math.random() * 1e6); run(true); };
+$('again').onclick = () => { seed = Math.floor(Math.random() * 1e6); run(false); };
+$('noise').oninput = () => { $('noiseLabel').textContent = $('noise').value + '%'; };
+$('shape').onchange = () => run(false);
+$('ayah').onchange = () => run(false);
+loadAyat().then(() => run(false));
+</script>
+</body>
+</html>

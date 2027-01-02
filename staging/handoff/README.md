@@ -11,6 +11,8 @@ later on your machine; this is that arrangement, made explicit.
 | `staging/matn/` | **متن** — feasibility study and prototype for hadith-matn memorisation | study + experiments |
 | `staging/matn/tools/` | the measurement harness that produced every number in `matn/docs/measurements/` | scripts |
 | `staging/matn/prototype/` | two trackers built for E3/E3b: whole-matn lock, and the phrase-level variant that lost | prototype |
+| `staging/asr/` | **the front-end question** — TinyASR read from its own model file, the recogniser survey, and what word error does to a session | research + tooling |
+| `staging/tilawa/` | **whole-Quran localisation MVP** — find the ayah and the position from the sounds alone, on the app's real assets, with a live demo page | working MVP + numbers |
 
 ## Separating them
 
