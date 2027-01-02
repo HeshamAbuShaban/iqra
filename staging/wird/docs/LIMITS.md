@@ -12,6 +12,26 @@ counting, cooldown and watermark behaviour. It proves nothing about recognising 
 
 The honest sentence: *the logic is tested; the system is unmeasured.*
 
+## 1a. Word-level noise is worse, and that is the shape a real recogniser has
+
+`MEASUREMENTS-WORDS.md` applies errors to whole words instead of units, because
+an ASR emits text: a dropped word removes a contiguous block of units, a
+substituted word replaces it with another word's units. Four seeds per rate, 27
+short adhkar:
+
+| word error rate | adhkar tracked | repeat counts right |
+|---|---|---|
+| 0% | 27.0 / 27 | 16 / 16 |
+| 5% | 19.2 / 27 (15–25) | 6.5 / 16 |
+| 9% | 10.0 / 27 (4–22) | 4.2 / 16 |
+| 15% | 4.2 / 27 | 1.8 / 16 |
+| 31.6% | 0.2 / 27 | 0 / 16 |
+
+5% is TinyASR's best-case Arabic word error (FLEURS, read MSA); 31.6% is its
+Egyptian colloquial figure. So even the best on-device Arabic recogniser we have
+is not enough on its own — which is the engine's problem to fix, and it is why
+`staging/asr/docs/RECOGNISER-OPTIONS.md` says: do not integrate a recogniser yet.
+
 ## 1b. The engine does not survive its own noise model for a whole session
 
 Measured on the real morning corpus (27 short adhkar, `docs/MEASUREMENTS-ADHKAR.md`): a clean session

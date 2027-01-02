@@ -54,6 +54,22 @@ sweep achieves it, write that down and change the product claim.
 - [ ] morning / evening / sleep corpora with verified references
 - [ ] reviewer name and date per entry
 
+## Phase 1b — one recogniser behind an interface (researched, not started)
+
+- [x] survey the Arabic on-device options and verify licences
+      (`staging/asr/docs/RECOGNISER-OPTIONS.md`); TinyASR leads: Apache-2.0,
+      29.8 MiB Arabic pack, 12 dialect tags including `ar-EG`, context biasing,
+      word timestamps
+- [x] read the Arabic pack end to end in Python (`staging/asr/tools/inspect_tzf.py`):
+      72.5M params, 795 tensors, 12,320 pieces, soft VAD thresholds (0.10/0.06)
+- [ ] a `Recogniser` interface with a stub implementation that emits units from a
+      fixture — testable in CI with no model, no phone, no audio
+- [ ] TinyASR `ar-EG` behind a JNI shim, shipped as a 30 MB asset
+- [ ] measure on real recordings before claiming anything
+
+**Exit:** a session on real audio from a real person, with the numbers published
+next to the simulated ones in `MEASUREMENTS-WORDS.md`.
+
 ## Phase 2b — retrieval (done, 2027-01-01)
 
 - [x] `engine/retrieval.py`: unit 3-gram inverted index, IDF scoring, common-gram pruning
