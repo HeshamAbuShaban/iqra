@@ -13,6 +13,7 @@ later on your machine; this is that arrangement, made explicit.
 | `staging/matn/prototype/` | two trackers built for E3/E3b: whole-matn lock, and the phrase-level variant that lost | prototype |
 | `staging/asr/` | **the front-end question** — TinyASR read from its own model file, the recogniser survey, and what word error does to a session | research + tooling |
 | `staging/tilawa/` | **whole-Quran localisation MVP** — find the ayah and the position from the sounds alone, on the app's real assets, with a live demo page | working MVP + numbers |
+| `staging/mvp/` | **وِرد ومتن — the shippable slice** — text in, decision out: a live adhkar session over Wird's real engine (34 adhkar) and a hadith-matn checker over An-Nawawi's forty (42 records, Unlicense), with abstention. No ASR model, no downloads, page on `:8100` | working MVP + numbers |
 
 ## Separating them
 
