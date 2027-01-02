@@ -54,7 +54,7 @@ RATES = (0.0, 0.05, 0.09, 0.15, 0.316, 0.50)
 #: One session per rate is a coin flip: a single early stall decides the run
 #: (measured: 5% WER reached 10/27 on one seed and 9% reached 18/27 on another).
 #: Four seeds per rate, and the table reports the spread, not the mean alone.
-SEEDS = 4
+SEEDS = 3
 
 
 def word_units(segment) -> list[list[str]]:

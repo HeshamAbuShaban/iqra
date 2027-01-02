@@ -92,19 +92,23 @@ TinyASR's published Arabic word error rates (December 2026):
 | aggregate Arabic in the wider benchmark | 9.3% |
 | Casablanca (EG) — Egyptian colloquial | 31.6% |
 
-Run through the Wird tracker (`staging/wird/docs/MEASUREMENTS-WORDS.md`, four
+Run through the Wird tracker (`staging/wird/docs/MEASUREMENTS-WORDS.md`, three
 seeds per rate, 27 short adhkar):
 
 | word error rate | adhkar tracked | repeat counts right |
 |---|---|---|
 | 0% | 27.0 / 27 | 16 / 16 |
-| 5% | 19.2 / 27 (15–25) | 6.5 / 16 |
-| 9% | 10.0 / 27 (4–22) | 4.2 / 16 |
-| 15% | 4.2 / 27 | 1.8 / 16 |
-| 31.6% | 0.2 / 27 | 0 / 16 |
+| 5% | 17.3 / 27 (15–20) | 5.0 / 16 |
+| 9% | 10.0 / 27 (4–22) | 4.3 / 16 |
+| 15% | 3.0 / 27 (2–4) | 1.0 / 16 |
+| 31.6% | 0.3 / 27 (0–1) | 0 / 16 |
+
+The spread is as much the finding as the mean: at 5% one seed tracks 20 of 27 and
+another 15, because a single early stall decides the rest of the session.
 
 So: **TinyASR's best-case Arabic number leaves the engine unable to count
-repeats, and its Egyptian colloquial number leaves it unable to track at all.**
+repeats reliably (5 of 16), and its Egyptian colloquial number leaves it unable
+to track at all.**
 This is not a reason to discard TinyASR — it is the best on-device Arabic ASR
 available under a permissive licence — but it settles the order of work: the
 engine's noise tolerance has to be fixed before any recogniser is plugged in,

@@ -31,7 +31,7 @@ recreates the exact file (31,288,207 bytes,
   library can be built in this sandbox.
 * Measured instead: what word error rates do to the tracker
   (`staging/wird/docs/MEASUREMENTS-WORDS.md`). At 5% WER — TinyASR's best MSA
-  figure — 19.2 of 27 adhkar are tracked; at the Egyptian colloquial 31.6%, 0.2.
+  figure — 17.3 of 27 adhkar are tracked; at the Egyptian colloquial 31.6%, 0.3.
 
 ## The next honest step
 

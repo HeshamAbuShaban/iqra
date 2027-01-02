@@ -16,16 +16,16 @@ The honest sentence: *the logic is tested; the system is unmeasured.*
 
 `MEASUREMENTS-WORDS.md` applies errors to whole words instead of units, because
 an ASR emits text: a dropped word removes a contiguous block of units, a
-substituted word replaces it with another word's units. Four seeds per rate, 27
-short adhkar:
+substituted word replaces it with another word's units. Three seeds per rate, 27
+short adhkar (the seed set is in the tool; the spread matters more than the mean):
 
 | word error rate | adhkar tracked | repeat counts right |
 |---|---|---|
 | 0% | 27.0 / 27 | 16 / 16 |
-| 5% | 19.2 / 27 (15–25) | 6.5 / 16 |
-| 9% | 10.0 / 27 (4–22) | 4.2 / 16 |
-| 15% | 4.2 / 27 | 1.8 / 16 |
-| 31.6% | 0.2 / 27 | 0 / 16 |
+| 5% | 17.3 / 27 (15–20) | 5.0 / 16 |
+| 9% | 10.0 / 27 (4–22) | 4.3 / 16 |
+| 15% | 3.0 / 27 (2–4) | 1.0 / 16 |
+| 31.6% | 0.3 / 27 (0–1) | 0 / 16 |
 
 5% is TinyASR's best-case Arabic word error (FLEURS, read MSA); 31.6% is its
 Egyptian colloquial figure. So even the best on-device Arabic recogniser we have
@@ -54,6 +54,12 @@ So the current design is honest but weak, and the fix is structural, not a nudge
   a dhikr) and **still advanced at 30% noise**. Two requirements pull against each other: at 10% error
   a correct recitation only renders ~90%, so the bar cannot go much above 0.85, and at 30% error a
   short dhikr still renders ~70% plus insertions, which reaches 0.85 once gaps are allowed.
+* **taking jumps on evidence instead of on quiet did not fix it either.** Removing the "three
+  quiet windows" gate so a candidate that meets its own evidence rule can take over changed 5% word
+  error from 18.5 to 17.3 of 27 and 15% from 4.2 to 3.0 — inside the noise, and not up. Reverted.
+  With the search result below, the conclusion is sharp: **the per-window score is the wrong
+  statistic for both latching and recovery**, which is why every rule built on top of it moves
+  nothing. Cumulative evidence is the only lever left, and it needs the joint calibration.
 * **searching the whole corpus does not fix it.** Measured (`MEASUREMENTS-SEARCH.md`): band,
   eager re-anchor and search-every-window produce *identical* outcomes at 5% and 9% word error, while
   searching costs 1.6-2.7× the time. The mechanism, instrumented: the global search was offered 411

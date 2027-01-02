@@ -36,10 +36,10 @@ because there is no audio yet.
 
 ## What TinyASR does *not* solve
 
-Our own measurement (`staging/wird/docs/MEASUREMENTS-WORDS.md`, four seeds per
+Our own measurement (`staging/wird/docs/MEASUREMENTS-WORDS.md`, three seeds per
 rate, 27 adhkar): at 5% word error — TinyASR's best Arabic figure — the tracker
-tracks 19.2 of 27 adhkar and gets 6.5 of 16 repeat counts right. At the Egyptian
-colloquial 31.6% it tracks 0.2 of 27.
+tracks 17.3 of 27 adhkar and gets 5.0 of 16 repeat counts right. At the Egyptian
+colloquial 31.6% it tracks 0.3 of 27.
 
 So the recogniser is not the whole gap. Two independent things must be true:
 

@@ -24,9 +24,12 @@ dhikr to latch (`docs/CALIBRATION-NOISE.md`).
       against a false-advance number, not against a fixture's opinion of what 30% should do.
 - [x] ruled out the search: global search per window, and eager re-anchor, change nothing
       (`MEASUREMENTS-SEARCH.md`); the binding constraint is the "still the same dhikr" evidence rule
-- [ ] **the actual next change:** require a compact, sufficiently long span — not a bare score — for
-      "still the same dhikr", so shared adhkar vocabulary stops resetting the quiet counter; measure
-      `false_advance` in the same run, because the two move together
+- [x] tried jumps on evidence rather than on quiet: no improvement (5% WER 18.5 → 17.3 of 27,
+      15% 4.2 → 3.0), reverted. The per-window score is the wrong statistic for *recovery* too
+- [ ] **the actual next change:** cumulative evidence over the pass (ordered, one-to-one, with a
+      bounded gap allowance and a bounded audio budget), calibrated **jointly** against
+      `MEASUREMENTS-WORDS.md` and the gate's 30%-noise fixture, which is the only instrument that
+      reads both a real corpus and the safety rules
 - [ ] its own checks first: 30% noise must still hold, ambient sound must still never complete,
       identical neighbours must still not double-count
 - [ ] only then compare false-advance vs latch rate against the per-window bar on the same corpus
