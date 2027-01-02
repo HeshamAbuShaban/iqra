@@ -38,3 +38,11 @@ recreates the exact file (31,288,207 bytes,
 A `Recogniser` interface in the app with two implementations: a stub that replays
 a fixture's units (testable in CI today), and the TinyASR `ar-EG` path behind a
 JNI shim. Then real recordings, then the numbers.
+
+## Reference sources
+
+`vendor/tinyasr-src/` keeps the eight Rust files we actually read (format reader,
+fbank, session, file, text, onnx, lib, compat) at upstream commit
+`82df8aaa266baacd80f54f80459028dd24e55b31`, Apache-2.0, so the port in
+`tools/inspect_tzf.py` can be checked without network access. Nothing imports
+them; they are reference, not build input.
